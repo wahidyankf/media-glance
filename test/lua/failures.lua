@@ -1,7 +1,10 @@
-local root = vim.fn.tempname() .. '-protocol-unit'
-vim.fn.mkdir(root, 'p')
-vim.fn.writefile({ '# fallback' }, root .. '/README.md')
-root = vim.uv.fs_realpath(root)
+local memory = dofile 'test/lua/memory-host.lua'
+local host = memory.new()
+local root = '/memory/protocol-unit'
+host:make_dirs(root)
+host:write_lines(root .. '/README.md', { '# fallback' })
+host:install()
+host.executables['/bin/sh'] = true
 local record = {
   type = 'ready',
   version = 1,
@@ -159,7 +162,7 @@ local function run()
   media.list()
   flush()
   assert(browser_urls[#browser_urls]:find('file=README.md', 1, true), 'unsaved buffer missed README fallback')
-  vim.fn.delete(root .. '/README.md')
+  host:remove(root .. '/README.md')
   media.list()
   flush()
   assert(not browser_urls[#browser_urls]:find '?', 'chooser retained stale file')
@@ -240,5 +243,5 @@ vim.fn.stdpath = originals.stdpath
 vim.fn.executable = originals.executable
 package.loaded['telescope.actions'] = nil
 vim.bo.filetype = ''
-vim.fn.delete(root, 'rf')
+host:restore()
 assert(ok, failure)

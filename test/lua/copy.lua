@@ -1,9 +1,11 @@
-vim.opt.rtp:prepend(vim.fn.getcwd())
-local root = vim.fn.tempname() .. '-copy-fixture'
-vim.fn.mkdir(root, 'p')
-root = vim.uv.fs_realpath(root)
-vim.fn.writefile({ '# fixture' }, root .. '/README.md')
-vim.fn.writefile({ '# active' }, root .. '/active #1.md')
+local memory = dofile 'test/lua/memory-host.lua'
+local host = memory.new()
+local root = '/memory/copy-fixture'
+host:make_dirs(root)
+host:write_lines(root .. '/README.md', { '# fixture' })
+host:write_lines(root .. '/active #1.md', { '# active' })
+host.executables['/bin/sh'] = true
+host:install()
 local original_cwd = vim.fn.getcwd(-1, -1)
 local originals = {
   system = vim.system,
@@ -36,15 +38,13 @@ local function cleanup()
   vim.fn.jobstart, vim.fn.chansend, vim.fn.chanclose, vim.fn.setreg =
     originals.jobstart, originals.chansend, originals.chanclose, originals.setreg
   vim.api.nvim_set_current_dir(original_cwd)
-  vim.fn.delete(root, 'rf')
+  host:restore()
 end
 local function expect(value, message)
   assert(value, message)
 end
 local function settle()
-  vim.wait(20, function()
-    return false
-  end, 1)
+  host:flush()
 end
 local function run()
   vim.system = function(args, _, callback)
@@ -90,7 +90,7 @@ local function run()
     table.insert(setregs, { name, value })
   end
   vim.api.nvim_set_current_dir(root)
-  vim.cmd.edit(vim.fn.fnameescape(root .. '/active #1.md'))
+  host:edit(root .. '/active #1.md')
   local media = require 'media-glance'
   media.setup({ binary = '/bin/sh' })
   expect(vim.fn.exists ':MediaGlanceCopy' == 2, 'MediaGlanceCopy command missing')

@@ -1,11 +1,12 @@
-vim.opt.rtp:prepend(vim.fn.getcwd())
-local root = vim.fn.tempname() .. ' media fixture with a workspace path longer than a narrow server picker'
-vim.fn.mkdir(root, 'p')
-root = vim.uv.fs_realpath(root)
-vim.fn.writefile({ '# fixture' }, root .. '/README.md')
-vim.fn.writefile({ '# active' }, root .. '/active #1.md')
-vim.fn.mkdir(root .. '/nested', 'p')
-vim.fn.writefile({ '# second focused file' }, root .. '/nested/focused #2.md')
+local memory = dofile 'test/lua/memory-host.lua'
+local host = memory.new()
+local root = '/memory/workspace/media fixture with a workspace path longer than a narrow server picker'
+host:make_dirs(root .. '/nested')
+host:write_lines(root .. '/README.md', { '# fixture' })
+host:write_lines(root .. '/active #1.md', { '# active' })
+host:write_lines(root .. '/nested/focused #2.md', { '# second focused file' })
+host.executables['/bin/sh'] = true
+host:install()
 local original_cwd = vim.fn.getcwd(-1, -1)
 local originals = {
   system = vim.system,
@@ -47,15 +48,13 @@ local function cleanup()
   vim.fn.jobstart, vim.fn.chansend, vim.fn.chanclose = originals.jobstart, originals.chansend, originals.chanclose
   vim.defer_fn = originals.defer_fn
   vim.api.nvim_set_current_dir(original_cwd)
-  vim.fn.delete(root, 'rf')
+  host:restore()
 end
 local function expect(value, message)
   assert(value, message)
 end
 local function settle()
-  vim.wait(20, function()
-    return false
-  end, 1)
+  host:flush()
 end
 local function run()
   vim.system = function(args, _, callback)
@@ -115,7 +114,7 @@ local function run()
     return 1
   end
   vim.api.nvim_set_current_dir(root)
-  vim.cmd.edit(vim.fn.fnameescape(root .. '/active #1.md'))
+  host:edit(root .. '/active #1.md')
   local media = require 'media-glance'
   media.setup({ binary = locator_ready and '/bin/sh' or '/missing-build' })
   locator_ready = false
@@ -140,7 +139,7 @@ local function run()
   job.options.on_stdout(101, { encoded:sub(18), '' })
   settle()
   expect(#browsers == 1 and browsers[1]:find 'active%%20%%231.md', 'ready did not open encoded active path')
-  vim.cmd.edit(vim.fn.fnameescape(root .. '/nested/focused #2.md'))
+  host:edit(root .. '/nested/focused #2.md')
   vim.api.nvim_set_current_dir(original_cwd)
   media.open()
   expect(next_job == 101 and #browsers == 2, 'repeat open changed server after cwd change')
