@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://github.com/wahidyankf/rhino/releases/download/v0.19.0/rhino-repo-config-v2.schema.json
+schema: rhino/repo-config/v2
+
+repository: {}
+
+scan:
+  exclude-directories:
+    - .deps
+    - node_modules
+    - web/vendor
+    - build
+    - dist
+    - .coverage
+    - worktrees
+    - test-results
+    - playwright-report
+
+policies:
+  behaviour:
+    corpus:
+      - specs/behaviours
+    levels:
+      unit:
+        - boundary_test.go
+        - lifecycle_unit_test.go
+        - search_test.go
+        - watch_unit_test.go
+        - workspace_test.go
+        - workspace_unit_test.go
+        - internal/media/files_test.go
+        - internal/media/render_test.go
+        - internal/media/syntax_test.go
+        - test/lua/unit.lua
+        - test/lua/core.lua
+        - test/lua/installer.lua
+        - test/lua/failures.lua
+        - test/lua/copy.lua
+        - test/unit/*.test.mjs
+      integration:
+        - "*_integration_test.go"
+        - test/lua/integration.lua
+        - test/integration/*.test.mjs
+      e2e:
+        - test/browser/*.spec.mjs
