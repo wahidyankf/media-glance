@@ -14,20 +14,27 @@ import test from "node:test";
 
 function command(name, args, cwd) {
   const result = spawnSync(name, args, { cwd, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
+  assert.equal(result.status, 0, redact(result.stderr));
+  return redact(result.stdout).trim();
 }
 
-// A token-shaped marker assembled at run time, so this file never holds a whole
-// token. It has the public-safety scanner's own canary shape.
+// A token-shaped marker assembled at run time from the six fragments of the
+// catalog's public inert canary: the credential that write_inert_credential in
+// ose-rules' scripts/public-safety/tests/run.sh writes. The fragments are public
+// and inert, and the marker has the public-safety scanner's canary shape.
+// The helper below keeps the marker out of any message a failing assertion prints.
 const marker = [
   "ghp",
   "_",
-  "7mQ2vN9rA",
-  "5xK8bT3wC",
-  "6dR1zH4pF",
-  "0sJ7uL2eV",
+  "8nW3cP6aB",
+  "4yL9dU2xD",
+  "7eS0qJ5rG",
+  "1tM8vK3fZ",
 ].join("");
+
+function redact(text) {
+  return text.split(marker).join("<canary>");
+}
 
 test("installed pre-push hook refuses a pushed leak and accepts a clean follow-up", () => {
   const root = mkdtempSync(join(tmpdir(), "media-glance-git path-"));
@@ -58,11 +65,12 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
       cwd: repo,
       encoding: "utf8",
     });
-    const output = leaked.stdout + leaked.stderr;
+    const rawOutput = leaked.stdout + leaked.stderr;
+    const output = redact(rawOutput);
     assert.notEqual(leaked.status, 0, output);
     assert.match(output, /\[public-safety\] finding/);
     assert.doesNotMatch(
-      output,
+      rawOutput,
       new RegExp(marker.slice(4, 13)),
       "the scanner must not print the value",
     );
