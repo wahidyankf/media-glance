@@ -119,6 +119,7 @@ func TestMediaModuleIsServedAsExecutableJavaScript(t *testing.T) {
 	}
 }
 
+// @scenario specs/behaviours/command-line.feature: Serve opens the initial file when it is a regular file in the root
 func TestInitialFileReadinessURLSelectsContainedFile(t *testing.T) {
 	for _, test := range []struct {
 		name, initial, selected  string

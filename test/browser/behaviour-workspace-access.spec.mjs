@@ -1,0 +1,351 @@
+import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { expect, test } from "@playwright/test";
+import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
+
+const execFileAsync = promisify(execFile);
+const excludedFolders = [".git", "node_modules", ".cache", "worktrees"];
+
+function directiveSources(policy, name) {
+  const found = policy
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.split(/\s+/)[0] === name);
+  return found ? found.split(/\s+/).slice(1) : [];
+}
+
+function expectSafetyHeaders(headers) {
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["cache-control"]).toBe("no-store");
+  expect(headers["referrer-policy"]).toBe("no-referrer");
+}
+
+// @scenario specs/behaviours/workspace-access.feature: Requests outside the access token path are not found
+test("requests outside the access token path are not found", async ({
+  request,
+}) => {
+  const server = await goaStart({ files: { "a.md": "# A" } });
+  try {
+    for (const path of ["/", "/api/info", "/v/not-the-token/api/info"]) {
+      const response = await request.get(new URL(path, server.ready.url).href);
+      expect(response.status(), path).toBe(404);
+    }
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: Every response carries the safety headers
+// The foreign host row cannot be sent from a browser; the integration suite sends that header.
+test("the viewer page and a request outside the token carry the safety headers", async ({
+  request,
+}) => {
+  const server = await goaStart({ files: { "a.md": "# A" } });
+  try {
+    expectSafetyHeaders((await request.get(server.ready.url)).headers());
+    expectSafetyHeaders(
+      (
+        await request.get(new URL("/api/info", server.ready.url).href)
+      ).headers(),
+    );
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: The viewer page allows scripts only from its own origin
+test("the viewer page allows scripts only from its own origin", async ({
+  request,
+}) => {
+  const server = await goaStart({ files: { "a.md": "# A" } });
+  try {
+    const response = await request.get(server.ready.url);
+    expect(
+      directiveSources(
+        response.headers()["content-security-policy"],
+        "script-src",
+      ),
+    ).toEqual(["'self'"]);
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: Remote images may load from any host
+test("the viewer page allows images from https and http sources", async ({
+  request,
+}) => {
+  const server = await goaStart({ files: { "a.md": "# A" } });
+  try {
+    const response = await request.get(server.ready.url);
+    expect(
+      directiveSources(
+        response.headers()["content-security-policy"],
+        "img-src",
+      ),
+    ).toEqual(expect.arrayContaining(["https:", "http:"]));
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: A raw HTML file is served as sandboxed plain text
+test("a raw HTML file is served as sandboxed plain text", async ({
+  request,
+}) => {
+  const server = await goaStart({
+    files: { "page.html": "<script>bad()</script>" },
+  });
+  try {
+    const response = await request.get(
+      goaAt(server.ready, "api/raw?path=page.html"),
+    );
+    expect(response.headers()["content-type"]).toBe(
+      "text/plain; charset=utf-8",
+    );
+    expect(response.headers()["content-security-policy"]).toMatch(/^sandbox/);
+    expect(await response.text()).toBe("<script>bad()</script>");
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: Raw HTML in a Markdown document is shown as escaped text
+test("raw HTML in a Markdown document shows as text and runs no script", async ({
+  page,
+}) => {
+  const server = await goaStart({
+    files: { "doc.md": "# Doc\n\n<script>bad()</script>\n" },
+    initial: "doc.md",
+  });
+  try {
+    await page.goto(server.ready.url);
+    await expect(page.locator(".document")).toContainText(
+      "<script>bad()</script>",
+    );
+    expect(await page.locator(".document script").count()).toBe(0);
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: A caller holding the viewer URL can read workspace files
+test("a caller holding the viewer URL reads the details and content of notes.md", async ({
+  request,
+}) => {
+  const server = await goaStart({
+    files: { "notes.md": "# Notes\n\nsecret words\n" },
+  });
+  try {
+    const details = await (
+      await request.get(goaAt(server.ready, "api/file?path=notes.md"))
+    ).json();
+    expect(details).toMatchObject({
+      path: "notes.md",
+      name: "notes.md",
+      kind: "markdown",
+    });
+    expect(details.html).toContain("secret words");
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: Folders are listed before files in case-insensitive name order
+test("folders are listed before files in case-insensitive name order", async ({
+  page,
+}) => {
+  const server = await goaStart({
+    files: { "beta.md": "b", "Alpha.md": "a" },
+    dirs: ["docs", "Assets"],
+  });
+  try {
+    await page.goto(server.ready.url);
+    await expect(page.locator("#tree > div > button.entry")).toHaveText([
+      "Assets",
+      "docs",
+      "Alpha.md",
+      "beta.md",
+    ]);
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: Excluded folder names are left out of the explorer listing
+test("excluded folder names are left out of the explorer listing", async ({
+  page,
+}) => {
+  for (const folder of excludedFolders) {
+    const server = await goaStart({
+      files: { "visible.md": "v", [folder + "/inside.md"]: "x" },
+    });
+    try {
+      await page.goto(server.ready.url);
+      await expect(page.locator("#tree"), folder).toContainText("visible.md");
+      const names = await page.locator("#tree button.entry").allTextContents();
+      expect(names, folder).not.toContain(folder);
+    } finally {
+      expect(await server.stop()).toBe(0);
+    }
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: Excluded folder names are left out of search results
+test("excluded folder names are left out of search results", async ({
+  request,
+}) => {
+  for (const folder of excludedFolders) {
+    const server = await goaStart({ files: { [folder + "/target.md"]: "x" } });
+    try {
+      const result = await (
+        await request.get(goaAt(server.ready, "api/search?q=target"))
+      ).json();
+      expect(
+        result.entries.map((entry) => entry.path),
+        folder,
+      ).not.toContain(folder + "/target.md");
+    } finally {
+      expect(await server.stop()).toBe(0);
+    }
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: Other hidden folders appear in the explorer listing
+test("other hidden folders appear in the explorer listing", async ({
+  page,
+}) => {
+  const server = await goaStart({
+    files: { ".notes/inside.md": "x", "visible.md": "v" },
+  });
+  try {
+    await page.goto(server.ready.url);
+    await expect(page.locator("#tree > div > button.entry")).toHaveText([
+      ".notes",
+      "visible.md",
+    ]);
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: A file in an excluded folder is still readable by its path
+test("a file in an excluded folder is still readable by its path", async ({
+  request,
+}) => {
+  const server = await goaStart({
+    files: { "node_modules/pkg/readme.md": "# Readme\n\npackage words\n" },
+  });
+  try {
+    const path = encodeURIComponent("node_modules/pkg/readme.md");
+    const details = await (
+      await request.get(goaAt(server.ready, "api/file?path=" + path))
+    ).json();
+    expect(details).toMatchObject({ name: "readme.md", kind: "markdown" });
+    expect(details.html).toContain("package words");
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: A path that leaves the workspace is refused
+test("a path that leaves the workspace is refused", async ({ request }) => {
+  const server = await goaStart({ files: { "notes.md": "# Notes" } });
+  try {
+    for (const value of ["../outside.md", "/etc/hosts", "notes.md%00"]) {
+      const response = await request.get(
+        goaAt(server.ready, "api/file?path=" + value),
+      );
+      expect(response.status(), value).toBe(404);
+      expect(await response.text(), value).toContain("file is unavailable");
+    }
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: A symbolic link that points outside the workspace is refused
+test("a symbolic link that points outside the workspace is refused", async ({
+  request,
+}) => {
+  const outside = await mkdtemp(join(tmpdir(), "goa-outside-"));
+  await writeFile(join(outside, "secret.md"), "# Secret");
+  const server = await goaStart({
+    prepare: async (root) => {
+      await symlink(join(outside, "secret.md"), join(root, "alias.md"));
+      return [];
+    },
+  });
+  try {
+    const response = await request.get(
+      goaAt(server.ready, "api/file?path=alias.md"),
+    );
+    expect(response.status()).toBe(404);
+    expect(await response.text()).toContain("file is unavailable");
+  } finally {
+    expect(await server.stop()).toBe(0);
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: A special file in the workspace cannot be viewed
+test("a named pipe or socket file in the workspace cannot be viewed", async ({
+  request,
+}) => {
+  const makers = {
+    "named pipe": async (path) => {
+      await execFileAsync("mkfifo", [path]);
+      return async () => {};
+    },
+    "socket file": async (path) => {
+      const listener = createServer();
+      listener.listen(path);
+      await once(listener, "listening");
+      return () => new Promise((done) => listener.close(done));
+    },
+  };
+  for (const [kind, make] of Object.entries(makers)) {
+    const server = await goaStart({
+      prepare: async (root) => [await make(join(root, "special-entry"))],
+    });
+    try {
+      const response = await request.get(
+        goaAt(server.ready, "api/file?path=special-entry"),
+      );
+      expect(response.status(), kind).toBe(404);
+      expect(await response.text(), kind).toContain("file is unavailable");
+    } finally {
+      expect(await server.stop()).toBe(0);
+    }
+  }
+});
+
+// @scenario specs/behaviours/workspace-access.feature: A file that cannot be shown inline is offered as a download
+test("a file that cannot be shown inline is offered as a download", async ({
+  request,
+}) => {
+  const variants = [
+    "a".repeat(2 * 1024 * 1024 + 1),
+    "binary" + String.fromCharCode(0) + "data",
+    Buffer.from([0x6e, 0xff, 0xfe]),
+  ];
+  const server = await goaStart({ files: { "sample.dat": "placeholder" } });
+  try {
+    for (const content of variants) {
+      await writeFile(join(server.root, "sample.dat"), content);
+      const details = await (
+        await request.get(goaAt(server.ready, "api/file?path=sample.dat"))
+      ).json();
+      expect(details.kind).toBe("download");
+      expect(details).not.toHaveProperty("html");
+      expect(details).not.toHaveProperty("text");
+    }
+  } finally {
+    expect(await server.stop()).toBe(0);
+  }
+});

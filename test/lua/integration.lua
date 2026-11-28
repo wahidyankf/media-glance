@@ -88,6 +88,7 @@ local function start()
   assert(rpc(index, [[return vim.fn.exists(':MediaGlanceInstall') == 2]]), 'public installer command missing')
   return index
 end
+-- @scenario specs/behaviours/editor-commands.feature: Picker rows show root, owner process, session label and port
 local function expect_picker_labels(index)
   local contents = rpc(
     index,
@@ -140,6 +141,7 @@ local function run()
     return rpc(one, 'return picker ~= nil')
   end, 'list key did not open picker')
   expect_picker_labels(one)
+  -- @scenario specs/behaviours/editor-commands.feature: The picker opens the file that was focused before it opened
   keys(one, '<CR>')
   wait(function()
     return #rpc(one, 'return browser_urls') == 4
@@ -150,6 +152,7 @@ local function run()
     return rpc(one, 'return picker ~= nil')
   end, 'close key did not open picker')
   expect_picker_labels(one)
+  -- @scenario specs/behaviours/editor-commands.feature: Escape cancels a server picker without acting
   keys(one, '<Esc>')
   wait(function()
     return rpc(one, 'return picker == nil')
@@ -383,5 +386,8 @@ end)
 cleanup_step(function()
   assert(vim.fn.delete(fixture, 'rf') == 0 and not vim.uv.fs_stat(fixture), 'fixture removal failed')
 end)
+-- The behaviour scenarios run after the fixture above is removed, each in its own child Neovim processes.
+local behaviour_ok, behaviour_failure = xpcall(dofile, debug.traceback, 'test/lua/behaviour-integration.lua')
+assert(behaviour_ok, behaviour_failure)
 assert(#cleanup_failures == 0, table.concat(cleanup_failures, '\n'))
 assert(ok, failure)

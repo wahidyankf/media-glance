@@ -89,6 +89,7 @@ local function run()
   path, failure = installer.install(directory)
   assert(not path and failure:find 'unsupported', 'Windows accepted')
   host.platform = { sysname = 'Darwin', machine = 'arm64' }
+  -- @scenario specs/behaviours/installer.feature: Install accepts a checksum file holding one digest and the asset name
   path, failure = installer.install(directory)
   assert(
     path == directory .. '/v0.6.0/media-glance' and not failure,
@@ -133,6 +134,7 @@ local function run()
   path, failure = installer.install(directory)
   assert(path == directory .. '/v0.6.0/media-glance' and not failure, 'valid release was not installed')
   assert(host:executable(path) == 1, 'installed binary is not executable')
+  -- @scenario specs/behaviours/editor-commands.feature: The installer uses sha256sum when shasum is not on the path
   host.platform = { sysname = 'Linux', machine = 'aarch64' }
   hash_command = 'sha256sum'
   use_tools()

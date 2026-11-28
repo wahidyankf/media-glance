@@ -1,0 +1,278 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mediaViewers } from "../../web/media.js";
+import {
+  behaviourViewer,
+  boot,
+  markdownFile,
+  mediaFixture,
+  settle,
+  setViewport,
+  standaloneFile,
+} from "./behaviour-viewer-dom.mjs";
+
+const behaviourMediaButton = (f, label) =>
+  f.w.document.querySelector(`[aria-label="${label}"]`);
+const behaviourMediaReadout = (f) =>
+  f.w.document.querySelector("output").textContent;
+const behaviourMediaPanel = (f) => f.w.document.querySelector("#panel");
+
+async function behaviourMediaOpen(name, kind, files = {}) {
+  const f = behaviourViewer(
+    { [name]: standaloneFile(name, kind), ...files },
+    { url: `http://127.0.0.1:57300/v/token/?file=${name}` },
+  );
+  const app = await boot(f.w);
+  return { f, app };
+}
+
+// @scenario specs/behaviours/media-viewer.feature: An image file is shown as an image
+test("Image files, SVG included, are shown as images named after the file", async () => {
+  for (const name of ["photo.png", "diagram.svg"]) {
+    const { f, app } = await behaviourMediaOpen(name, "image");
+    assert.equal(f.w.document.querySelector(".file-title").textContent, name);
+    const image = f.w.document.querySelector("img");
+    assert.equal(image.alt, name);
+    assert.match(
+      image.getAttribute("src"),
+      new RegExp(`api/raw\\?path=${name}&revision=`),
+    );
+    app.dispose();
+    f.close();
+  }
+});
+
+// @scenario specs/behaviours/media-viewer.feature: A PDF file is shown in an embedded frame titled with its name
+test("A PDF file is shown in an embedded frame titled with the file name", async () => {
+  const { f, app } = await behaviourMediaOpen("report.pdf", "pdf");
+  const frame = f.w.document.querySelector("iframe");
+  assert.equal(frame.title, "report.pdf");
+  assert.match(frame.getAttribute("src"), /api\/raw\?path=report\.pdf/);
+  app.dispose();
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Audio and video files get the browser player controls
+test("Audio and video files get the browser's own player controls", async () => {
+  for (const [name, tag] of [
+    ["clip.mp3", "audio"],
+    ["clip.mp4", "video"],
+  ]) {
+    const { f, app } = await behaviourMediaOpen(name, tag);
+    const player = f.w.document.querySelector(tag);
+    assert.equal(player.controls, true, name);
+    assert.equal(f.w.document.querySelector("iframe"), null);
+    app.dispose();
+    f.close();
+  }
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Each image keeps its own zoom, pan and expanded state
+test("Zooming one image leaves the other image at 100 percent of fit", () => {
+  const f = behaviourViewer({});
+  setViewport(f.w, 1000, 1000);
+  const first = f.w.document.createElement("img");
+  const second = f.w.document.createElement("img");
+  for (const [image, alt] of [
+    [first, "first"],
+    [second, "second"],
+  ]) {
+    image.src = `api/raw?path=${alt}.png`;
+    image.alt = alt;
+    Object.defineProperties(image, {
+      naturalWidth: { value: 400 },
+      naturalHeight: { value: 300 },
+      complete: { value: true },
+    });
+    behaviourMediaPanel(f).append(image);
+  }
+  const state = { items: new Map(), expanded: null };
+  const viewers = mediaViewers(state, f.w);
+  viewers.image(first);
+  viewers.image(second);
+  behaviourMediaButton(f, "Zoom in first").click();
+  const readouts = [...f.w.document.querySelectorAll("output")].map(
+    (output) => output.textContent,
+  );
+  assert.deepEqual(readouts, ["125%", "100%"]);
+  assert.equal(state.items.size, 2);
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Each zoom step multiplies the image size by 1.25
+test("One zoom step draws a 400 by 300 image at 500 by 375 pixels", () => {
+  const f = mediaFixture();
+  const viewers = mediaViewers({ items: new Map(), expanded: null }, f.w);
+  viewers.image(f.image);
+  behaviourMediaButton(f, "Zoom in Example").click();
+  assert.equal(f.image.style.width, "500px");
+  assert.equal(f.image.style.height, "375px");
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Zoom stops at 25 percent and 800 percent of fit
+test("Zoom stops at 800 percent after ten zoom-ins and at 25 percent after ten zoom-outs", () => {
+  for (const [label, times, readout] of [
+    ["Zoom in Example", 10, "800%"],
+    ["Zoom out Example", 10, "25%"],
+  ]) {
+    const f = mediaFixture();
+    mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+    for (let press = 0; press < times; press += 1)
+      behaviourMediaButton(f, label).click();
+    assert.equal(behaviourMediaReadout(f), readout, label);
+    f.close();
+  }
+});
+
+// @scenario specs/behaviours/media-viewer.feature: The zoom readout shows the size as a percent of fit
+test("The zoom readout starts at 100 percent and shows 125 percent after one zoom-in", () => {
+  const f = mediaFixture();
+  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  assert.equal(behaviourMediaReadout(f), "100%");
+  behaviourMediaButton(f, "Zoom in Example").click();
+  assert.equal(behaviourMediaReadout(f), "125%");
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: The zoom button for a direction is disabled at its limit
+test("The zoom-out button is disabled at 25 percent and the zoom-in button at 800 percent", () => {
+  const f = mediaFixture();
+  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  for (let press = 0; press < 10; press += 1)
+    behaviourMediaButton(f, "Zoom out Example").click();
+  assert.equal(behaviourMediaButton(f, "Zoom out Example").disabled, true);
+  assert.equal(behaviourMediaButton(f, "Zoom in Example").disabled, false);
+  for (let press = 0; press < 20; press += 1)
+    behaviourMediaButton(f, "Zoom in Example").click();
+  assert.equal(behaviourMediaButton(f, "Zoom in Example").disabled, true);
+  assert.equal(behaviourMediaButton(f, "Zoom out Example").disabled, false);
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Fit resets the zoom and the scroll position
+test("Fit resets the zoom to 100 percent and the scroll to the top left corner", () => {
+  const f = mediaFixture();
+  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  for (let press = 0; press < 3; press += 1)
+    behaviourMediaButton(f, "Zoom in Example").click();
+  const viewport = f.w.document.querySelector(".media-viewport");
+  viewport.scrollLeft = 120;
+  viewport.scrollTop = 40;
+  viewport.dispatchEvent(new f.w.Event("scroll"));
+  assert.equal(behaviourMediaReadout(f), "195%");
+  behaviourMediaButton(f, "Fit Example").click();
+  assert.equal(behaviourMediaReadout(f), "100%");
+  assert.equal(viewport.scrollLeft, 0);
+  assert.equal(viewport.scrollTop, 0);
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Fit never enlarges an image past its natural size
+test("Fit draws a 400 by 300 image at 400 by 300 pixels in a much larger window", () => {
+  const f = mediaFixture();
+  setViewport(f.w, 3000, 3000);
+  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  behaviourMediaButton(f, "Fit Example").click();
+  assert.equal(f.image.style.width, "400px");
+  assert.equal(f.image.style.height, "300px");
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Expand opens the image in a modal view
+test("Expand shows the image in a modal view whose button reads Close", () => {
+  const f = mediaFixture();
+  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  behaviourMediaButton(f, "Expand Example").click();
+  const dialog = f.w.document.querySelector(".media-dialog");
+  assert.equal(dialog.open, true);
+  assert.ok(dialog.contains(f.image));
+  const expand = behaviourMediaButton(f, "Close expanded view");
+  assert.equal(expand.textContent, "Close");
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Escape or the Close button returns the image to the document and restores focus
+test("Escape or the Close button returns the image to the document and restores focus", () => {
+  for (const action of ["Escape", "Close"]) {
+    const f = mediaFixture();
+    mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+    behaviourMediaButton(f, "Expand Example").click();
+    if (action === "Escape")
+      f.w.document
+        .querySelector(".media-dialog")
+        .dispatchEvent(new f.w.Event("cancel", { cancelable: true }));
+    else behaviourMediaButton(f, "Close expanded view").click();
+    assert.equal(f.w.document.querySelector(".media-dialog"), null, action);
+    assert.equal(
+      behaviourMediaPanel(f)
+        .querySelector(".media-viewer")
+        .classList.contains("is-expanded"),
+      false,
+    );
+    assert.ok(behaviourMediaPanel(f).contains(f.image), action);
+    assert.equal(
+      f.w.document.activeElement,
+      behaviourMediaButton(f, "Expand Example"),
+      action,
+    );
+    f.close();
+  }
+});
+
+// @scenario specs/behaviours/media-viewer.feature: Zoom and expanded state survive a refresh of the same file
+test("A refreshed image keeps its zoom and its expanded view", async () => {
+  const f = mediaFixture();
+  const state = { items: new Map(), expanded: null };
+  const viewers = mediaViewers(state, f.w);
+  viewers.image(f.image);
+  behaviourMediaButton(f, "Zoom in Example").click();
+  behaviourMediaButton(f, "Expand Example").click();
+  viewers.dispose(true);
+  behaviourMediaPanel(f).replaceChildren();
+  const refreshed = f.w.document.createElement("img");
+  refreshed.src = f.image.src.replace("revision=2", "revision=3");
+  refreshed.alt = "Example";
+  Object.defineProperties(refreshed, {
+    naturalWidth: { value: 400 },
+    naturalHeight: { value: 300 },
+    complete: { value: true },
+  });
+  behaviourMediaPanel(f).append(refreshed);
+  mediaViewers(state, f.w).image(refreshed);
+  await settle();
+  assert.equal(behaviourMediaReadout(f), "125%");
+  assert.ok(f.w.document.querySelector(".media-dialog"));
+  f.close();
+});
+
+// @scenario specs/behaviours/media-viewer.feature: An unsupported or binary file offers only a download
+test("Unsupported and binary files say they are available to download", async () => {
+  for (const name of ["data.bin", "archive.zip"]) {
+    const { f, app } = await behaviourMediaOpen(name, "download");
+    assert.match(
+      behaviourMediaPanel(f).textContent,
+      /This file is available to download\./,
+    );
+    assert.equal(f.w.document.querySelector("img, iframe, audio, video"), null);
+    app.dispose();
+    f.close();
+  }
+});
+
+// @scenario specs/behaviours/media-viewer.feature: A media file keeps a Download file link beside its player
+test("A video keeps a Download file link after its player", async () => {
+  const { f, app } = await behaviourMediaOpen("clip.mp4", "video");
+  const player = f.w.document.querySelector("video");
+  const link = [...f.w.document.querySelectorAll("a")].find(
+    (anchor) => anchor.textContent === "Download file",
+  );
+  assert.ok(link, "a Download file link is offered");
+  assert.equal(link.parentElement, player.parentElement);
+  assert.ok(
+    player.compareDocumentPosition(link) & f.w.Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  assert.match(link.href, /download=1$/);
+  app.dispose();
+  f.close();
+});

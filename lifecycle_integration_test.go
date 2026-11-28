@@ -107,6 +107,7 @@ func stoppedProcess(t *testing.T, process *processFixture) {
 	}
 }
 
+// @scenario specs/behaviours/server-lifecycle.feature: The registry record is removed when the server stops
 func TestProcessEOFStopAndIndependentSessions(t *testing.T) {
 	root := t.TempDir()
 	state := t.TempDir()

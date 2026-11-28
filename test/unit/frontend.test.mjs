@@ -116,6 +116,7 @@ const markdown = (html) => ({
   url: "api/raw?path=doc.md",
 });
 
+// @scenario specs/behaviours/markdown-and-code.feature: HTTP and HTTPS links open in a new tab without a referrer
 test("external HTTP links request a separate context safely, preserving local and mailto links", async () => {
   const f = fixture({
     "doc.md": markdown(
@@ -154,6 +155,10 @@ test("external HTTP links request a separate context safely, preserving local an
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/theme.feature: The page opens in the system mode when no choice is saved
+// @scenario specs/behaviours/theme.feature: A saved light or dark choice overrides the system preference
+// @scenario specs/behaviours/theme.feature: An invalid saved theme value falls back to the system preference
+// @scenario specs/behaviours/theme.feature: The header button names the mode it switches to
 test("theme follows the system initially, persists manual choices and tolerates invalid or denied storage", async () => {
   for (const scenario of [
     { systemDark: true, saved: null, initial: "dark" },
@@ -329,6 +334,9 @@ test("expanded media has no theme selector and preserves the header-selected mod
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/markdown-and-code.feature: Copy puts the exact text on the clipboard with tabs and newlines kept
+// @scenario specs/behaviours/markdown-and-code.feature: Copy reports whether the clipboard accepted the text
+// @scenario specs/behaviours/markdown-and-code.feature: The Copy button is disabled while a copy is pending
 test("code copy uses exact rendered code, reports results and ignores obsolete pending controls", async () => {
   const code = 'GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n';
   const f = fixture({
@@ -1139,6 +1147,7 @@ test("Ctrl+K and the visible trigger open the finder and focus its query, while 
   }
 });
 
+// @scenario specs/behaviours/file-finder.feature: A search query longer than 256 characters is refused before it is sent
 test("finder prompts on an empty query, reports partial matches, and navigates by keyboard", async () => {
   const f = fixture({
     "doc.md": markdown("Finder fixture"),
@@ -1215,6 +1224,7 @@ test("finder prompts on an empty query, reports partial matches, and navigates b
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-finder.feature: A search response that arrives after the query changed is ignored
 test("finder debounces and ignores an obsolete response, while errors stay in the dialog", async () => {
   let releaseOld;
   const f = fixture({ "doc.md": markdown("Finder fixture") });
@@ -1337,6 +1347,7 @@ test("Enter on a finder control does not activate the query selection", async ()
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-finder.feature: Escape closes the finder and returns focus to the control that opened it
 test("Escape closes the finder and restores focus to its opener", async () => {
   const f = fixture({ "doc.md": markdown("Finder fixture") });
   const opener = f.w.document.querySelector("#search-files");
@@ -1461,6 +1472,7 @@ const sidebarPlatforms = [
   { platform: "Win32", acting: "ctrlKey", ignored: "metaKey" },
 ];
 
+// @scenario specs/behaviours/explorer-sidebar.feature: The header button names the next action and reports the sidebar state
 test("sidebar restores a saved hidden or shown choice and defaults to shown without usable storage", async () => {
   for (const scenario of [
     {
@@ -1498,6 +1510,7 @@ test("sidebar restores a saved hidden or shown choice and defaults to shown with
   }
 });
 
+// @scenario specs/behaviours/explorer-sidebar.feature: A hidden sidebar stays hidden after the page reloads
 test("the sidebar button toggles, persists the choice across reloads, and keeps working when writes are denied", async () => {
   for (const scenario of [{ deniedWrite: false }, { deniedWrite: true }]) {
     const f = fixture({ "doc.md": markdown("Sidebar fixture") });
@@ -1564,6 +1577,7 @@ test("Cmd+B on macOS and Ctrl+B elsewhere toggle the sidebar and prevent default
   }
 });
 
+// @scenario specs/behaviours/explorer-sidebar.feature: The sidebar shortcut does nothing in these situations
 test("the sidebar shortcut ignores other modifiers and other keys", async () => {
   for (const { platform, acting } of sidebarPlatforms) {
     const f = fixture({ "doc.md": markdown("Sidebar fixture") });
@@ -1586,6 +1600,7 @@ test("the sidebar shortcut ignores other modifiers and other keys", async () => 
   }
 });
 
+// @scenario specs/behaviours/explorer-sidebar.feature: The sidebar shortcut does nothing in these situations
 test("the sidebar shortcut yields to an open file finder and to editable text", async () => {
   const f = fixture({ "doc.md": markdown("Sidebar fixture") });
   const app = await boot(f.w);
@@ -1959,6 +1974,9 @@ function deferredFile() {
   return { response, release };
 }
 
+// @scenario specs/behaviours/file-history.feature: Ctrl+O goes back to the file opened before the current one
+// @scenario specs/behaviours/file-history.feature: Ctrl+I goes forward again after going back
+// @scenario specs/behaviours/file-history.feature: Opening a different file adds it to the history
 test("Ctrl+O and Ctrl+I step through opened files in the order A to B to C", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);
@@ -1984,6 +2002,7 @@ test("Ctrl+O and Ctrl+I step through opened files in the order A to B to C", asy
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-history.feature: Opening a file after going back drops the forward files
 test("going back and then opening a new file drops the forward entries", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);
@@ -2003,6 +2022,7 @@ test("going back and then opening a new file drops the forward entries", async (
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-history.feature: Ctrl+O and Ctrl+I do nothing at either end of the history
 test("Ctrl+O and Ctrl+I at the ends of the history stay put and are still consumed", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);
@@ -2025,6 +2045,7 @@ test("Ctrl+O and Ctrl+I at the ends of the history stay put and are still consum
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-history.feature: Reopening the current file adds nothing to the history
 test("re-opening the current file adds no entry", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);
@@ -2040,6 +2061,7 @@ test("re-opening the current file adds no entry", async () => {
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-history.feature: A file that no longer opens is skipped and removed from the history
 test("a file that can no longer be opened is dropped and the next entry in the same direction is used", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);
@@ -2094,6 +2116,7 @@ test("when every earlier entry is missing, Ctrl+O stays on the current file", as
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-history.feature: Ctrl+O and Ctrl+I do nothing in the finder, a text field or with another modifier
 test("Ctrl+O and Ctrl+I are ignored while the finder dialog is open", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);
@@ -2117,6 +2140,7 @@ test("Ctrl+O and Ctrl+I are ignored while the finder dialog is open", async () =
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-history.feature: Ctrl+O and Ctrl+I do nothing in the finder, a text field or with another modifier
 test("Ctrl+O and Ctrl+I are ignored in editable text and act on non-editable content", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);
@@ -2147,6 +2171,8 @@ test("Ctrl+O and Ctrl+I are ignored in editable text and act on non-editable con
   f.dom.window.close();
 });
 
+// @scenario specs/behaviours/file-history.feature: Ctrl+O and Ctrl+I do nothing in the finder, a text field or with another modifier
+// @scenario specs/behaviours/file-history.feature: On macOS Ctrl+O still goes back through the history
 test("Meta, Alt, Shift and Ctrl+Shift combinations are ignored, and Ctrl+O works the same on macOS and elsewhere", async () => {
   for (const platform of ["MacIntel", "Win32"]) {
     const f = historyFixture("a.md");
@@ -2178,6 +2204,7 @@ test("Meta, Alt, Shift and Ctrl+Shift combinations are ignored, and Ctrl+O works
   }
 });
 
+// @scenario specs/behaviours/file-history.feature: Browser Back moves the position without adding a history entry
 test("popstate to the previous or next entry moves the position without recording a visit", async () => {
   const f = historyFixture("a.md");
   const app = await boot(f.w);

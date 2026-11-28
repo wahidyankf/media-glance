@@ -44,6 +44,7 @@ func TestRenderMarkdown(t *testing.T) {
 	}
 }
 
+// @scenario specs/behaviours/markdown-and-code.feature: Fenced code is highlighted only for a known language
 func TestRenderMarkdownHighlightsCodeFencesWithoutChangingText(t *testing.T) {
 	source := []byte("```go\n\tif value := \"<tag>\"; value != \"\" {\n\t\tprintln(value)\n\t}\n```\n")
 	result, _, err := RenderMarkdown(source, "example.md")
@@ -66,6 +67,7 @@ func TestRenderMarkdownHighlightsCodeFencesWithoutChangingText(t *testing.T) {
 	}
 }
 
+// @scenario specs/behaviours/markdown-and-code.feature: Fenced code is highlighted only for a known language
 func TestRenderMarkdownKeepsUnknownCodeFencePlainAndMermaidSpecial(t *testing.T) {
 	source := []byte("```unknown-lang\n\t<safe>\n```\n\n```mermaid\ngraph TD; A-->B\n```\n")
 	result, _, err := RenderMarkdown(source, "example.md")

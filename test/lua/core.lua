@@ -127,6 +127,7 @@ local function run()
   media.open()
   local job = jobs[101]
   expect(job ~= nil, 'open did not start the server')
+  -- @scenario specs/behaviours/editor-commands.feature: The binary option replaces the cached executable
   expect(job.args[1] == '/bin/sh' and job.args[2] == 'serve', 'runtime did not use cached binary directly')
   expect(job.args[4] == root, 'server root did not use global workspace cwd')
   expect(job.args[10] == root .. '/active #1.md', 'initial file lost path spaces or characters')
@@ -151,6 +152,7 @@ local function run()
   foreign.instance, foreign.ownerPid, foreign.port, foreign.url =
     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 99999, 57301, 'http://127.0.0.1:57301/v/' .. string.rep('b', 64) .. '/'
   servers = { foreign, record }
+  -- @scenario specs/behaviours/editor-commands.feature: Picker rows show root, owner process, session label and port
   local function expect_picker_labels(action)
     expect(picker_options.prompt:find(action, 1, true), 'wrong picker action prompt')
     expect(#picker_items == 2, 'picker omitted a running server')
@@ -161,6 +163,7 @@ local function run()
       expect(label == expected, action .. ' picker did not preserve workspace/owner with a trailing colon port')
     end
   end
+  -- @scenario specs/behaviours/editor-commands.feature: Escape cancels a server picker without acting
   chosen = nil
   media.close()
   settle()
@@ -174,6 +177,7 @@ local function run()
     commands[#commands][2] == 'stop' and commands[#commands][6] == foreign.instance,
     'selected close stopped the wrong instance'
   )
+  -- @scenario specs/behaviours/editor-commands.feature: The picker opens the file that was focused before it opened
   chosen = 1
   media.list()
   settle()

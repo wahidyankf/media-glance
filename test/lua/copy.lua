@@ -95,10 +95,12 @@ local function run()
   media.setup({ binary = '/bin/sh' })
   expect(vim.fn.exists ':MediaGlanceCopy' == 2, 'MediaGlanceCopy command missing')
   expect(vim.fn.exists ':MediaCopy' == 2, 'MediaCopy command missing')
+  -- @scenario specs/behaviours/editor-commands.feature: Enter confirms the highlighted server in a picker
   chosen = 1
   media.copy()
   settle()
   expect(#setregs == 1 and setregs[1][1] == '+', 'copy did not yank to the system clipboard')
+  -- @scenario specs/behaviours/editor-commands.feature: Copy puts the server URL with the focused file in the plus register
   local copied = setregs[1][2]
   expect(copied:find('file=active%%20%%231.md', 1, false), 'copy missed the focused file query')
   expect(
@@ -110,6 +112,7 @@ local function run()
   settle()
   expect(#browsers == 1, 'list selection did not open the selected server')
   expect(browsers[1] == copied, 'copy URL differs from the URL open would open')
+  -- @scenario specs/behaviours/editor-commands.feature: Copy notifies the URL at information level even if the clipboard fails
   fail_clipboard = true
   media.copy()
   settle()
@@ -126,6 +129,7 @@ local function run()
   media.copy()
   settle()
   expect(#setregs == 1 and #notices == 2, 'cancelled copy yanked or notified')
+  -- @scenario specs/behaviours/editor-commands.feature: Copy starts and stops no server
   for _, args in ipairs(commands) do
     expect(args[2] == 'list', 'copy touched server lifecycle')
   end

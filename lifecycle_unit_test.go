@@ -100,6 +100,8 @@ func TestCLIValidationAndVersion(t *testing.T) {
 	host.args = nil
 	main()
 }
+
+// @scenario specs/behaviours/server-lifecycle.feature: Serve binds the loopback address on the first free port
 func TestListenPortAllocation(t *testing.T) {
 	fakeHost(t)
 	calls := 0

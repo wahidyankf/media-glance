@@ -456,6 +456,7 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
   }
 });
 
+// @scenario specs/behaviours/mermaid.feature: An explicit fill on an ER entity applies to every attribute row
 test("explicit ER fills and label colors remain readable while unstyled rows keep theme stripes", async ({
   page,
 }) => {

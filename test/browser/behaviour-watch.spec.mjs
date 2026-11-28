@@ -1,0 +1,389 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+
+const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const binary = join(repository, "build", "media-glance");
+// A 1 by 1 transparent PNG, enough for the viewer to treat the file as an image.
+const picture = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+// A viewer over a fresh workspace. The workspace sits in its own scratch folder, so a test can lock that folder.
+async function watchViewer(files = {}) {
+  const scratch = await mkdtemp(join(tmpdir(), "media-glance-watch-"));
+  const root = join(scratch, "workspace");
+  const state = await mkdtemp(join(tmpdir(), "media-glance-watch-state-"));
+  await mkdir(root);
+  for (const [name, content] of Object.entries(files))
+    await watchWrite({ root }, name, content);
+  const child = spawn(
+    binary,
+    [
+      "serve",
+      "--root",
+      root,
+      "--state-dir",
+      state,
+      "--owner-pid",
+      String(process.pid),
+    ],
+    { stdio: ["pipe", "pipe", "pipe"] },
+  );
+  child.stderr.resume();
+  const lines = createInterface({ input: child.stdout });
+  const [line] = await Promise.race([
+    once(lines, "line"),
+    once(child, "exit").then(() => {
+      throw new Error("viewer exited before its readiness record");
+    }),
+  ]);
+  return {
+    child,
+    root,
+    scratch,
+    ready: JSON.parse(line),
+    async stop() {
+      lines.close();
+      await chmod(scratch, 0o700).catch(() => {});
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, "exit");
+        child.stdin.end();
+        const killer = setTimeout(() => child.kill("SIGKILL"), 5000);
+        await exited;
+        clearTimeout(killer);
+      }
+      await rm(scratch, { recursive: true, force: true });
+      await rm(state, { recursive: true, force: true });
+    },
+  };
+}
+
+async function watchWrite(viewer, name, content) {
+  const target = join(viewer.root, name);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, content);
+}
+
+// The page address for a viewer, opening the given file when one is named.
+function watchPage(ready, file = "") {
+  const address = new URL(ready.url);
+  if (file) address.searchParams.set("file", file);
+  return address.href;
+}
+
+// Records every request the page sends, with the time it was sent.
+function watchRequests(page) {
+  const sent = [];
+  page.on("request", (request) =>
+    sent.push({ url: request.url(), at: Date.now() }),
+  );
+  return sent;
+}
+
+function watchCount(sent, fragment) {
+  return sent.filter((request) => request.url.includes(fragment)).length;
+}
+
+// @scenario specs/behaviours/file-watching.feature: A watcher failure is shown to the reader and the browser reconnects
+test("behaviour watch: a watcher failure shows its message and the page reconnects once the watcher can read", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({ "notes.md": "# Notes\n" });
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready, "notes.md"));
+    const status = page.locator("#status");
+    await expect(status).toHaveText("Live");
+    // The change is made while the folder is readable. Then the parent folder loses search permission,
+    // so the next reconciliation of the watched root fails, and the reconnection attempts fail too.
+    await chmod(join(viewer.root, "notes.md"), 0o600);
+    await chmod(viewer.scratch, 0);
+    await expect(status).toHaveText(
+      "Live update watcher failed; reconnecting",
+      { timeout: 15000 },
+    );
+    const attempts = watchCount(sent, "api/events");
+    await expect
+      .poll(() => watchCount(sent, "api/events"), { timeout: 15000 })
+      .toBeGreaterThan(attempts);
+    await chmod(viewer.scratch, 0o700);
+    await expect(status).toHaveText("Live", { timeout: 20000 });
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: The page refreshes and shows Live each time its stream opens
+test("behaviour watch: a stream that opens again refreshes the tree and the open file", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({
+    "docs/a.md": "# A\n",
+    "docs/guide.md": "# Guide\n",
+  });
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready, "docs/guide.md"));
+    await expect(page.locator("#status")).toHaveText("Live");
+    const filesBefore = watchCount(sent, "api/file");
+    // Expanding the folder opens a new stream, and each stream that opens refreshes the page.
+    const docsFolder = page
+      .locator("#tree .folder")
+      .filter({ hasText: /^docs$/ });
+    await expect(docsFolder).toBeVisible();
+    await docsFolder.click();
+    await expect
+      .poll(() => watchCount(sent, "api/file"))
+      .toBeGreaterThan(filesBefore);
+    await expect(page.locator("#status")).toHaveText("Live");
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: Reconnection waits longer after each failure up to 5 seconds
+test("behaviour watch: reconnections wait 1, 2, 4, 5 and 5 seconds after failures and the status reads Reconnecting", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({ "notes.md": "# Notes\n" });
+  const sent = watchRequests(page);
+  await page.goto(watchPage(viewer.ready, "notes.md"));
+  await expect(page.locator("#status")).toHaveText("Live");
+  const before = watchCount(sent, "api/events");
+  // Stopping the viewer makes every later stream request fail, and the page keeps retrying.
+  const killed = Date.now();
+  viewer.child.kill("SIGKILL");
+  await once(viewer.child, "exit");
+  await expect
+    .poll(() => watchCount(sent, "api/events"), { timeout: 60000 })
+    .toBeGreaterThanOrEqual(before + 5);
+  const attempts = sent
+    .filter((request) => request.url.includes("api/events"))
+    .slice(before)
+    .map((request) => request.at);
+  // The first wait runs from the failed stream to the first retry. Each later wait runs between two retries.
+  const waits = [1000, 2000, 4000, 5000, 5000];
+  const gaps = waits.map((_, index) =>
+    index === 0 ? attempts[0] - killed : attempts[index] - attempts[index - 1],
+  );
+  for (const [index, wait] of waits.entries()) {
+    expect(
+      gaps[index],
+      `wait after failure ${index + 1}`,
+    ).toBeGreaterThanOrEqual(wait - 300);
+    expect(gaps[index], `wait after failure ${index + 1}`).toBeLessThanOrEqual(
+      wait + 900,
+    );
+  }
+  await expect(page.locator("#status")).toHaveText("Reconnecting…");
+  await viewer.stop();
+});
+
+// @scenario specs/behaviours/file-watching.feature: Changes that arrive during a refresh cause one more refresh
+test("behaviour watch: changes during a held refresh cause exactly one more refresh", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({ "notes.md": "# Notes\n" });
+  try {
+    let holding = false;
+    let release = () => {};
+    const gate = new Promise((resolveGate) => {
+      release = resolveGate;
+    });
+    let treeRequests = 0;
+    await page.route("**/api/tree**", async (route) => {
+      treeRequests += 1;
+      if (holding) await gate;
+      await route.continue();
+    });
+    await page.goto(watchPage(viewer.ready));
+    await expect(page.locator("#status")).toHaveText("Live");
+    const base = treeRequests;
+    holding = true;
+    await watchWrite(viewer, "one.md", "1\n");
+    await expect.poll(() => treeRequests).toBe(base + 1);
+    await watchWrite(viewer, "two.md", "2\n");
+    await page.waitForTimeout(600);
+    await watchWrite(viewer, "three.md", "3\n");
+    await page.waitForTimeout(600);
+    expect(treeRequests).toBe(base + 1);
+    holding = false;
+    release();
+    await expect.poll(() => treeRequests, { timeout: 10000 }).toBe(base + 2);
+    await page.waitForTimeout(1200);
+    expect(treeRequests).toBe(base + 2);
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
+test("behaviour watch: a refresh keeps the sidebar scroll position", async ({
+  page,
+}) => {
+  const files = {};
+  for (let index = 0; index < 120; index += 1)
+    files[`entry-${String(index).padStart(3, "0")}.md`] = "# Entry\n";
+  const viewer = await watchViewer(files);
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready));
+    await expect(page.locator("#status")).toHaveText("Live");
+    const sidebar = page.locator("nav");
+    await sidebar.evaluate((element) => {
+      element.scrollTop = 200;
+    });
+    expect(await sidebar.evaluate((element) => element.scrollTop)).toBe(200);
+    const trees = watchCount(sent, "api/tree");
+    await watchWrite(viewer, "entry-120.md", "# Entry\n");
+    await expect
+      .poll(() => watchCount(sent, "api/tree"))
+      .toBeGreaterThan(trees);
+    await expect(page.locator("#tree")).toContainText("entry-120.md");
+    expect(await sidebar.evaluate((element) => element.scrollTop)).toBe(200);
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
+test("behaviour watch: a refresh keeps the document scroll position", async ({
+  page,
+}) => {
+  const paragraphs = Array.from(
+    { length: 300 },
+    (_, index) => `Paragraph ${index} of a long document.\n`,
+  ).join("\n");
+  const viewer = await watchViewer({ "long.md": `# Long\n\n${paragraphs}` });
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready, "long.md"));
+    await expect(page.locator("#status")).toHaveText("Live");
+    const panel = page.locator("#panel");
+    await panel.evaluate((element) => {
+      element.scrollTop = 500;
+    });
+    const files = watchCount(sent, "api/file");
+    await watchWrite(viewer, "other.md", "# Other\n");
+    await expect
+      .poll(() => watchCount(sent, "api/file"))
+      .toBeGreaterThan(files);
+    await expect(page.locator("#status")).toHaveText("Live");
+    expect(await panel.evaluate((element) => element.scrollTop)).toBe(500);
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
+test("behaviour watch: a refresh keeps an image zoom level", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({ "pic.png": picture });
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready, "pic.png"));
+    await expect(page.getByRole("button", { name: /^Zoom in / })).toBeVisible();
+    await page.getByRole("button", { name: /^Zoom in / }).click();
+    await page.getByRole("button", { name: /^Zoom in / }).click();
+    const percent = page.locator('[aria-label="Zoom relative to fit"]');
+    const zoomed = await percent.textContent();
+    expect(zoomed).not.toBe("100%");
+    const files = watchCount(sent, "api/file");
+    await watchWrite(viewer, "other.md", "# Other\n");
+    await expect
+      .poll(() => watchCount(sent, "api/file"))
+      .toBeGreaterThan(files);
+    await expect(page.locator("#status")).toHaveText("Live");
+    await expect(percent).toHaveText(zoomed);
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
+test("behaviour watch: a refresh keeps an image in its expanded view", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({ "pic.png": picture });
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready, "pic.png"));
+    await page.getByRole("button", { name: /^Expand / }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const files = watchCount(sent, "api/file");
+    await watchWrite(viewer, "other.md", "# Other\n");
+    await expect
+      .poll(() => watchCount(sent, "api/file"))
+      .toBeGreaterThan(files);
+    await expect(page.locator("#status")).toHaveText("Live");
+    await expect(page.getByRole("dialog")).toBeVisible();
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
+test("behaviour watch: a folder expanded in the explorer reports changes saved in it", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({ "docs/a.md": "# A\n" });
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready));
+    await expect(page.locator("#status")).toHaveText("Live");
+    const docsFolder = page
+      .locator("#tree .folder")
+      .filter({ hasText: /^docs$/ });
+    await expect(docsFolder).toBeVisible();
+    await docsFolder.click();
+    await expect
+      .poll(() =>
+        sent.some(
+          (request) =>
+            request.url.includes("api/events") && request.url.includes("docs"),
+        ),
+      )
+      .toBe(true);
+    await expect(page.locator("#status")).toHaveText("Live");
+    await watchWrite(viewer, "docs/new.md", "# New\n");
+    await expect(page.locator("#tree")).toContainText("new.md", {
+      timeout: 10000,
+    });
+  } finally {
+    await viewer.stop();
+  }
+});
+
+// @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
+test("behaviour watch: a file opened in the viewer reports changes saved in its folder", async ({
+  page,
+}) => {
+  const viewer = await watchViewer({ "reports/notes.md": "# Notes\n" });
+  try {
+    const sent = watchRequests(page);
+    await page.goto(watchPage(viewer.ready, "reports/notes.md"));
+    await expect(page.locator("#status")).toHaveText("Live");
+    expect(
+      sent.some(
+        (request) =>
+          request.url.includes("api/events") &&
+          request.url.includes("path=reports%2Fnotes.md"),
+      ),
+    ).toBe(true);
+    const files = watchCount(sent, "api/file");
+    await watchWrite(viewer, "reports/extra.md", "# Extra\n");
+    await expect
+      .poll(() => watchCount(sent, "api/file"), { timeout: 10000 })
+      .toBeGreaterThan(files);
+  } finally {
+    await viewer.stop();
+  }
+});
