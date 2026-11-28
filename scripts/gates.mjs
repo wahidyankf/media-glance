@@ -145,6 +145,7 @@ export const registry = [
     cmd(["shfmt", "-d", ...shellFiles]),
   ]),
   entry("unit-go", ["pull-request"], "affected", "unit", (ctx) => [
+    cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),
     { ensure: ".coverage" },
     { remove: ".coverage/go.out" },
     cmd(
@@ -179,6 +180,7 @@ export const registry = [
     { coverage: "lua" },
   ]),
   entry("unit-js", ["pull-request"], "affected", "unit", (ctx) => [
+    cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),
     { ensure: ".coverage" },
     { remove: ".coverage/js" },
     cmd([
@@ -203,29 +205,51 @@ export const registry = [
   entry("behaviour-coverage", ["pull-request"], "global", "behaviour", () => [
     cmd(["./rhino", "behaviour", "coverage", "validate"]),
   ]),
-  entry("integration-go", ["pull-request"], "affected", "integration", () => [
-    cmd(
-      [
-        "go",
-        "test",
-        "-count=1",
-        "-parallel=2",
-        "-race",
-        "-tags=integration",
-        "./...",
-      ],
-      { env: goEnv },
-    ),
-  ]),
-  entry("integration-lua", ["pull-request"], "affected", "integration", () => [
-    cmd(["nvim", "--headless", "-u", "NONE", "-l", "test/lua/integration.lua"]),
-  ]),
+  entry(
+    "integration-go",
+    ["pull-request"],
+    "affected",
+    "integration",
+    (ctx) => [
+      cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),
+      cmd(
+        [
+          "go",
+          "test",
+          "-count=1",
+          "-parallel=2",
+          "-race",
+          "-tags=integration",
+          "./...",
+        ],
+        { env: goEnv },
+      ),
+    ],
+  ),
+  entry(
+    "integration-lua",
+    ["pull-request"],
+    "affected",
+    "integration",
+    (ctx) => [
+      cmd([ctx.execPath, "scripts/cli.mjs", "build"]),
+      cmd([
+        "nvim",
+        "--headless",
+        "-u",
+        "NONE",
+        "-l",
+        "test/lua/integration.lua",
+      ]),
+    ],
+  ),
   entry(
     "integration-js",
     ["pull-request"],
     "affected",
     "integration",
     (ctx) => [
+      cmd([ctx.execPath, "scripts/cli.mjs", "build"]),
       cmd([
         ctx.execPath,
         "--test",

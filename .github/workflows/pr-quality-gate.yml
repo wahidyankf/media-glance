@@ -98,7 +98,6 @@ jobs:
           go-version: 1.26.8
       - run: npm ci
       - run: npm run tools
-      - run: npm run build
       - name: Allow unprivileged user namespaces
         # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
         # unshare -rn, so the sysctl is set here, and the check fails the job if the namespace still cannot be made.
@@ -243,7 +242,6 @@ jobs:
           go-version: 1.26.8
       - run: npm ci
       - run: npm run tools
-      - run: npm run build
       - name: Run integration-go
         run: node scripts/cli.mjs gate pull-request --entry integration-go
 
@@ -297,7 +295,6 @@ jobs:
           printf '%s  %s\n' "$sha" .deps/nvim.tar.gz | shasum -a 256 -c -
           tar -xzf .deps/nvim.tar.gz -C .deps
           printf '%s\n' "$PWD/.deps/$asset/bin" >> "$GITHUB_PATH"
-      - run: npm run build
       - name: Run integration-lua
         run: node scripts/cli.mjs gate pull-request --entry integration-lua
 
@@ -324,8 +321,6 @@ jobs:
           go-version: 1.26.8
       - run: npm ci
       - run: npm run tools
-      # The integration tests and the browser journeys serve build/media-glance, so the viewer is built first.
-      - run: npm run build
       # Chromium and its system dependencies, installed into the project-local cache.
       - run: npm run browser:install
       - name: Run integration-js

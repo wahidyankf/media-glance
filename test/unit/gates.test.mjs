@@ -123,16 +123,39 @@ test("the lint gate runs the hermetic scan and makes Biome fail on warnings", ()
   );
 });
 
-test("each unit entry runs under the network denial the host gives it", () => {
+test("each unit entry runs its test command under the network denial the host gives it", () => {
   const denial = ["unshare", "-rn", "--"];
   for (const id of ["unit-go", "unit-lua", "unit-js"]) {
     const item = registry.find((entry) => entry.id === id);
     const commands = item.run
       .argv(ctx({ networkDenial: () => denial }))
       .filter((step) => step.argv)
-      .map((step) => step.argv);
+      .map((step) => step.argv)
+      .filter((argv) => argv.join(" ") !== "/node scripts/cli.mjs vendor");
     assert.equal(commands.length, 1, id);
     assert.deepEqual(commands[0].slice(0, 3), denial, id);
+  }
+});
+
+test("each entry whose tests or compilation import web/vendor generates it first, from node_modules", () => {
+  for (const id of ["unit-go", "unit-js", "integration-go"]) {
+    const item = registry.find((entry) => entry.id === id);
+    assert.deepEqual(
+      item.run.argv(ctx())[0],
+      { argv: ["/node", "scripts/cli.mjs", "vendor"] },
+      id,
+    );
+  }
+});
+
+test("each entry that runs the built binary builds it first, so web/vendor is embedded", () => {
+  for (const id of ["integration-lua", "integration-js"]) {
+    const item = registry.find((entry) => entry.id === id);
+    assert.deepEqual(
+      item.run.argv(ctx())[0],
+      { argv: ["/node", "scripts/cli.mjs", "build"] },
+      id,
+    );
   }
 });
 
@@ -156,10 +179,12 @@ test("the e2e entry runs the real installer test under nvim and no browser", () 
   ]);
 });
 
-test("integration-js runs the Node integration tests, then every browser journey", () => {
+test("integration-js builds the binary, runs the Node integration tests, then every browser journey", () => {
   const item = registry.find((entry) => entry.id === "integration-js");
-  const commands = item.run.argv(ctx()).filter((step) => step.argv);
-  assert.equal(commands.length, 2);
+  const all = item.run.argv(ctx()).filter((step) => step.argv);
+  assert.equal(all.length, 3);
+  assert.deepEqual(all[0].argv.slice(1), ["scripts/cli.mjs", "build"]);
+  const commands = all.slice(1);
   assert.deepEqual(commands[0].argv.slice(1), [
     "--test",
     "--test-concurrency=2",
