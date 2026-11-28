@@ -45,16 +45,14 @@ result in `build/media-glance`. Source builds need development tools; running th
 ## Checks
 
 ```bash
-npm run test:js
-npm run check:unit
-npm run check:fast
-npm run check:integration
-npm run test:browser
-npm run check:complete
+npm run test:quick
+npm run test:integration
+npm run test:e2e
+npm run test:behaviour:coverage
 ```
 
-`check:unit` regenerates reports and requires at least 99% independently for Go statements, Lua executable lines,
-and JavaScript executable lines. Integration and end-to-end tests do not count toward that number. The gate includes
+`test:quick` checks formatting and lint, then runs the Go, Lua, and JavaScript unit suites, then the behaviour check.
+Each unit suite regenerates its own report and requires at least 99% for its runtime's statements or executable lines. Integration and end-to-end tests do not count toward that number. The gate includes
 all authored production sources, including command entry points, installer, lifecycle, frontend, and build tooling.
 Only vendor, generated output, fixtures, and test code are excluded. Missing, stale, empty, or incomplete reports fail.
 
@@ -63,12 +61,11 @@ Only vendor, generated output, fixtures, and test code are excluded. Missing, st
 The supported agent harness is `muse`. `.muse/hooks.json` sends every `PreToolUse` tool call through the
 `.muse` adapter to `scripts/agent-policy-hook.sh --harness muse`. Read, write, and shell inputs referencing
 a `.env` file are denied; other valid payloads are allowed and failures refuse the tool. Verify with
-`bash .muse/hooks/run-policy-hook.test.sh`; `check:fast` runs it.
+`bash .muse/hooks/run-policy-hook.test.sh`; `test:quick` runs it in its lint-format entry.
 
-`check:fast` checks formatting and lint. `check:integration` runs the Go race and integration suites, isolated Neovim
-runtime tests, and a real Git fixture that proves the installed hook refuses failed coverage. Browser tests exercise
-focused files, Mermaid, independent media zoom, external writes, sidebar position, and stale navigation responses.
-`check:complete` builds the binary and runs all these gates.
+`test:integration` runs the Go race and integration suites, the isolated Neovim runtime tests, and the Node integration
+tests. `test:e2e` runs the browser tests, which exercise focused files, Mermaid, independent media zoom, external writes,
+sidebar position, and stale navigation responses. Each target calls `scripts/cli.mjs` directly; no alias exists.
 
 Resource regression tests repeatedly open streams, change watcher sets, and render files. They require watcher and
 file-descriptor cleanup, bounded settled goroutine counts, and post-GC retained heap within a 2 MiB growth budget.

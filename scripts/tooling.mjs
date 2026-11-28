@@ -1,7 +1,3 @@
-import { checked } from "./command.mjs";
-
-export { checked } from "./command.mjs";
-
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -13,8 +9,16 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { checked } from "./command.mjs";
+import { checkCoverage, inventory } from "./coverage.mjs";
+import { parseGateArgs, runSurface, runTarget } from "./gate-runner.mjs";
+import { targets as gateTargets } from "./gates.mjs";
 import { installTools } from "./tools.mjs";
+import { formatFinding, runWiring } from "./wiring.mjs";
+
+export { checked } from "./command.mjs";
+export { checkCoverage, inventory } from "./coverage.mjs";
 
 export const version = "v0.6.0";
 export const targets = [
@@ -23,30 +27,7 @@ export const targets = [
   "linux_arm64",
   "linux_amd64",
 ];
-export function inventory(root, directory, suffix) {
-  const result = [];
-  for (const entry of readdirSync(join(root, directory), {
-    withFileTypes: true,
-  }).sort((a, b) => a.name.localeCompare(b.name))) {
-    const name = join(directory, entry.name);
-    if (
-      [
-        "vendor",
-        "node_modules",
-        ".git",
-        ".deps",
-        ".coverage",
-        "worktrees",
-        "build",
-        "dist",
-      ].includes(entry.name)
-    )
-      continue;
-    if (entry.isDirectory()) result.push(...inventory(root, name, suffix));
-    else if (suffix.test(entry.name)) result.push(name.split("\\").join("/"));
-  }
-  return result;
-}
+
 export function vendor(
   root,
   io = { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync },
@@ -130,103 +111,6 @@ export function build(
     run,
   );
 }
-export function checkCoverage(
-  root,
-  since,
-  io = { readFileSync, statSync },
-  sources,
-) {
-  const files = sources ?? {
-    go: inventory(root, ".", /\.go$/).filter(
-      (p) =>
-        !p.includes("/worktrees/") &&
-        !p.startsWith("worktrees/") &&
-        !p.endsWith("_test.go") &&
-        !p.startsWith("node_modules/"),
-    ),
-    lua: inventory(root, "lua", /\.lua$/),
-    js: [
-      ...inventory(root, "web", /\.js$/),
-      ...inventory(root, "scripts", /\.mjs$/),
-    ],
-  };
-  const reports = {
-    go: ".coverage/go.out",
-    lua: ".coverage/lua.json",
-    js: ".coverage/js/coverage-summary.json",
-  };
-  const outcomes = {};
-  for (const lang of ["go", "lua", "js"]) {
-    const path = join(root, reports[lang]);
-    if (io.statSync(path).mtimeMs < since)
-      throw new Error(`${lang} coverage report is stale`);
-    const coveredFiles = new Map();
-    let covered = 0,
-      total = 0;
-    if (lang === "go") {
-      const lines = io.readFileSync(path, "utf8").trim().split("\n");
-      if (!/^mode: (set|count|atomic)$/.test(lines[0]))
-        throw new Error("Malformed Go coverage mode");
-      const blocks = new Map();
-      for (const line of lines.slice(1)) {
-        const match = line.match(/^(.+):(\d+\.\d+,\d+\.\d+) (\d+) (\d+)$/);
-        if (!match) throw new Error("Malformed Go coverage");
-        const file = match[1].replace(
-          /^github\.com\/wahidyankf\/media-glance\//,
-          "",
-        );
-        if (!files.go.includes(file))
-          throw new Error(`Unexpected go coverage source: ${file}`);
-        const count = Number(match[3]);
-        const key = `${file}:${match[2]}`;
-        const previous = blocks.get(key);
-        if (previous && previous.count !== count)
-          throw new Error("Inconsistent Go coverage block");
-        blocks.set(key, {
-          count,
-          covered: Boolean(previous?.covered || Number(match[4]) > 0),
-        });
-        coveredFiles.set(file, true);
-      }
-      for (const block of blocks.values()) {
-        total += block.count;
-        if (block.covered) covered += block.count;
-      }
-    } else {
-      const report = JSON.parse(io.readFileSync(path, "utf8"));
-      const entries = lang === "lua" ? report.files : report;
-      for (const [name, data] of Object.entries(entries)) {
-        if (name === "total") continue;
-        const normalized = name.startsWith(root)
-          ? relative(root, name).split("\\").join("/")
-          : name;
-        const metric = lang === "lua" ? data : data.lines;
-        if (
-          !metric ||
-          !Number.isInteger(metric.covered) ||
-          !Number.isInteger(metric.total) ||
-          metric.covered < 0 ||
-          metric.total < metric.covered
-        )
-          throw new Error(`Invalid ${lang} coverage counts`);
-        if (!files[lang].includes(normalized))
-          throw new Error(`Unexpected ${lang} coverage source: ${normalized}`);
-        coveredFiles.set(normalized, true);
-        covered += metric.covered;
-        total += metric.total;
-      }
-    }
-    if (
-      !files[lang].length ||
-      files[lang].some((file) => !coveredFiles.has(file))
-    )
-      throw new Error(`${lang} coverage source inventory is incomplete`);
-    if (!total || covered * 100 < total * 99)
-      throw new Error(`${lang} coverage below 99%: ${covered}/${total}`);
-    outcomes[lang] = { covered, total, percent: (covered / total) * 100 };
-  }
-  return outcomes;
-}
 export function release(
   root,
   run = spawnSync,
@@ -269,6 +153,7 @@ export function release(
   }
   io.writeFileSync(join(destination, "checksums.txt"), manifest);
 }
+
 export function dispatch(
   command,
   root,
@@ -276,9 +161,21 @@ export function dispatch(
   io = { mkdirSync, rmSync },
   now = Date.now,
   tools = installTools,
+  args = [],
 ) {
-  const exec = (cmd, args, opts = {}) =>
-    checked(cmd, args, { cwd: root, ...opts }, run);
+  const exec = (cmd, argv, opts = {}) =>
+    checked(cmd, argv, { cwd: root, ...opts }, run);
+  const out = io.out ?? console.log;
+  const gateDeps = () => ({
+    root,
+    run,
+    io: { mkdirSync, rmSync, readFileSync, statSync, ...io },
+    now,
+    readStdin: () => readFileSync(0, "utf8"),
+    inventory,
+    git: (argv) =>
+      exec("git", argv, { stdio: "pipe", encoding: "utf8" }).stdout.trim(),
+  });
   if (command === "tools") return tools(root);
   if (command === "setup")
     return exec("git", ["config", "core.hooksPath", ".husky"]);
@@ -292,139 +189,20 @@ export function dispatch(
     vendor(root);
     return release(root, run);
   }
-  if (command === "fast") {
-    exec("npx", ["--no-install", "biome", "ci", "."]);
-    exec("npx", ["--no-install", "prettier", "--check", "**/*.{md,yml,yaml}"]);
-    for (const file of [
-      ...inventory(root, "web", /\.js$/),
-      ...inventory(root, "scripts", /\.mjs$/),
-    ])
-      exec(process.execPath, ["--check", file]);
-    exec("go", ["vet", "./..."], {
-      env: { ...process.env, GOTOOLCHAIN: "go1.26.8" },
-    });
-    exec("golangci-lint", ["run"], {
-      env: { ...process.env, GOTOOLCHAIN: "go1.26.8" },
-    });
-    const format = exec("gofmt", ["-l", "."], {
-      stdio: "pipe",
-      encoding: "utf8",
-    });
-    if (format.stdout.trim())
-      throw new Error(`gofmt required: ${format.stdout}`);
-    exec(join(root, ".deps/bin/stylua"), ["--check", "lua", "test/lua"]);
-    const runtime = exec(
-      "nvim",
-      [
-        "--headless",
-        "-u",
-        "NONE",
-        "-c",
-        "lua io.write(vim.env.VIMRUNTIME)",
-        "-c",
-        "qa",
-      ],
-      { stdio: "pipe", encoding: "utf8" },
-    ).stdout.trim();
-    if (!runtime) throw new Error("Neovim runtime path was empty");
-    exec(
-      join(root, ".deps/lua-language-server/bin/lua-language-server"),
-      [
-        "--check=.",
-        "--configpath=.luarc.json",
-        "--checklevel=Warning",
-        "--logpath=.coverage/luals",
-      ],
-      { env: { ...process.env, VIMRUNTIME: runtime } },
-    );
-    const shells = [
-      ".husky/pre-push",
-      ".husky/pre-commit",
-      ".husky/commit-msg",
-      "scripts/agent-policy-hook.sh",
-      ".muse/hooks/run-policy-hook.sh",
-      ".muse/hooks/run-policy-hook.test.sh",
-    ];
-    exec("bash", [".muse/hooks/run-policy-hook.test.sh"]);
-    exec("bash", ["-n", ...shells]);
-    exec("shellcheck", shells);
-    exec("shfmt", ["-d", ...shells]);
-    return;
+  if (command === "wiring") {
+    const findings = io.wiring ? io.wiring() : runWiring(root);
+    for (const item of findings) out(formatFinding(item));
+    if (findings.length)
+      throw new Error(`wiring: ${findings.length} finding(s)`);
+    return findings;
   }
-  if (command === "unit") {
-    const start = now();
-    io.rmSync(join(root, ".coverage"), { recursive: true, force: true });
-    io.mkdirSync(join(root, ".coverage"), { recursive: true });
-    exec(
-      "go",
-      [
-        "test",
-        "-count=1",
-        "-p=2",
-        "-parallel=2",
-        "-coverpkg=.,./internal/...",
-        "-coverprofile=.coverage/go.out",
-        ".",
-        "./internal/...",
-      ],
-      { env: { ...process.env, GOTOOLCHAIN: "go1.26.8" } },
-    );
-    exec("nvim", ["--headless", "-u", "NONE", "-l", "test/lua/unit.lua"]);
-    exec("npx", [
-      "--no-install",
-      "c8",
-      "--all",
-      "--include=web/*.js",
-      "--include=scripts/*.mjs",
-      "--exclude=web/vendor/**",
-      "--reports-dir=.coverage/js",
-      "--reporter=json-summary",
-      "--reporter=text",
-      "node",
-      "--test",
-      "--test-concurrency=2",
-      "test/unit/*.test.mjs",
-    ]);
-    return checkCoverage(root, start);
-  }
-  if (command === "integration") {
-    exec(
-      "go",
-      [
-        "test",
-        "-count=1",
-        "-parallel=2",
-        "-race",
-        "-tags=integration",
-        "./...",
-      ],
-      {
-        env: { ...process.env, GOTOOLCHAIN: "go1.26.8" },
-      },
-    );
-    exec(process.execPath, [
-      "--test",
-      "--test-concurrency=2",
-      "test/integration/*.test.mjs",
-    ]);
-    return exec("nvim", [
-      "--headless",
-      "-u",
-      "NONE",
-      "-l",
-      "test/lua/integration.lua",
-    ]);
-  }
-  if (command === "browser" || command === "browser-install")
+  if (command === "gate") return runSurface(parseGateArgs(args), gateDeps());
+  if (Object.hasOwn(gateTargets, command))
+    return runTarget(command, gateDeps());
+  if (command === "browser-install")
     return exec(
       "npx",
-      [
-        "--no-install",
-        "playwright",
-        ...(command === "browser"
-          ? ["test", "--workers=1"]
-          : ["install", "--with-deps", "chromium"]),
-      ],
+      ["--no-install", "playwright", "install", "--with-deps", "chromium"],
       {
         env: {
           ...process.env,
@@ -433,27 +211,26 @@ export function dispatch(
         },
       },
     );
-  if (command === "complete") {
-    for (const step of ["build", "unit", "fast", "integration", "browser"])
-      dispatch(step, root, run, io, now);
-    return;
-  }
   throw new Error(`Unknown command: ${command}`);
 }
+
 export function main(args, root, options = {}) {
   try {
-    if (args.length !== 1)
+    const [command, ...rest] = args;
+    if (!command || (rest.length > 0 && command !== "gate"))
       throw new Error(
-        "Usage: node scripts/cli.mjs <setup|tools|vendor|build|unit|fast|integration|browser|browser-install|complete|release>",
+        "Usage: node scripts/cli.mjs <setup|tools|vendor|build|release|browser-install|wiring|test-quick|test-integration|test-e2e|test-behaviour-coverage|gate <surface>>",
       );
     return {
       code: 0,
       result: dispatch(
-        args[0],
+        command,
         resolve(root),
         options.run,
         options.io,
         options.now,
+        undefined,
+        rest,
       ),
     };
   } catch (error) {

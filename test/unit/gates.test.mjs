@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  localAllowed,
+  registry,
+  shellFiles,
+  surfaces,
+  targets,
+} from "../../scripts/gates.mjs";
+import { checkWiring } from "../../scripts/wiring.mjs";
+
+const SHA_A = "a".repeat(40);
+const SHA_B = "b".repeat(40);
+const ctx = (extra = {}) => ({
+  root: "/repo",
+  base: SHA_A,
+  head: SHA_B,
+  messageFile: "/repo/.git/MSG",
+  ranges: [{ base: SHA_A, head: SHA_B }],
+  captured: { VIMRUNTIME: "/rt" },
+  inventory: () => ["web/app.js"],
+  ...extra,
+});
+
+test("every entry has a unique ID, declared surfaces, and an argv builder", () => {
+  const ids = registry.map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const item of registry) {
+    assert.ok(item.surfaces.length > 0, item.id);
+    for (const surface of item.surfaces)
+      assert.ok(surfaces.includes(surface), item.id);
+    assert.equal(typeof item.run.argv, "function", item.id);
+  }
+});
+
+test("every target names registry entries, and every local entry is allowed on its surface", () => {
+  for (const ids of Object.values(targets))
+    for (const id of ids)
+      assert.ok(
+        registry.some((item) => item.id === id),
+        id,
+      );
+  for (const [surface, ids] of Object.entries(localAllowed))
+    for (const id of ids) {
+      const item = registry.find((candidate) => candidate.id === id);
+      assert.ok(item.surfaces.includes(surface), `${id} on ${surface}`);
+    }
+  assert.deepEqual(
+    checkWiring({ hooks: [], workflows: [] }).filter((f) => f.rule === "W07"),
+    [],
+  );
+});
+
+test("every entry builds steps that are commands, directories, or runtime coverage", () => {
+  for (const item of registry) {
+    for (const step of item.run.argv(ctx())) {
+      const kinds = ["argv", "ensure", "remove", "coverage"].filter(
+        (kind) => step[kind] !== undefined,
+      );
+      assert.equal(kinds.length, 1, `${item.id} step`);
+      if (step.argv) {
+        assert.ok(step.argv.length > 0, item.id);
+        for (const part of step.argv)
+          assert.equal(typeof part, "string", item.id);
+      }
+    }
+  }
+});
+
+test("the leak scanner runs once per pushed range with its surface set", () => {
+  const leak = registry.find((item) => item.id === "leak-scan");
+  const steps = leak.run.argv(ctx());
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].env.RHINO_GATE_SURFACE, "pre-push");
+  assert.deepEqual(leak.run.argv(ctx({ ranges: [] })), []);
+});
+
+test("the message entries demand their inputs and the Lua language server gets the captured runtime", () => {
+  const message = registry.find((item) => item.id === "commit-message");
+  assert.throws(
+    () => message.run.argv(ctx({ messageFile: undefined })),
+    /--message-file is required/,
+  );
+  const format = registry.find((item) => item.id === "lint-format");
+  const steps = format.run.argv(ctx());
+  const server = steps.find(
+    (step) => step.argv && step.argv[0].endsWith("lua-language-server"),
+  );
+  assert.equal(server.env(ctx()).VIMRUNTIME, "/rt");
+  assert.ok(
+    steps.some(
+      (step) => step.argv && step.argv.includes("gofmt") && step.mustBeSilent,
+    ),
+  );
+  assert.ok(shellFiles.includes("scripts/public-safety/check.sh"));
+});
+
+test("the pull-request range entries demand a base and a head", () => {
+  const messages = registry.find((item) => item.id === "commit-messages");
+  assert.throws(
+    () => messages.run.argv(ctx({ base: undefined })),
+    /--base is required/,
+  );
+  const range = registry.find((item) => item.id === "leak-scan-range");
+  assert.throws(
+    () => range.run.argv(ctx({ head: undefined })),
+    /--head is required/,
+  );
+  assert.equal(range.run.argv(ctx()).length, 2);
+});

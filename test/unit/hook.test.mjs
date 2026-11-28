@@ -11,8 +11,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-test("pre-push runs unit then fast, and stops for failed coverage in any runtime", () => {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-hook path-"));
+// Runs one hook with fixture git and node commands on PATH. The fixture node
+// logs the arguments and any standard input it receives, then exits with the
+// status the case names, so the hook's dispatch and its failure are observable.
+function runHook(hookName, { args = [], stdin = "", exit = 0 }) {
+  const root = mkdtempSync(join(tmpdir(), "media-glance-hook-"));
   const bin = join(root, "bin");
   mkdirSync(bin);
   writeFileSync(
@@ -21,90 +24,74 @@ test("pre-push runs unit then fast, and stops for failed coverage in any runtime
     { mode: 0o700 },
   );
   writeFileSync(
-    join(bin, "npm"),
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FIXTURE_LOG"\nif [[ "$2" == check:unit && -n "$FAIL_LANGUAGE" ]]; then printf "%s coverage below 99%%\\n" "$FAIL_LANGUAGE" >&2; exit 1; fi\nif [[ "$2" == check:fast && "$FAIL_FAST" == 1 ]]; then exit 2; fi\n',
+    join(bin, "node"),
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FIXTURE_LOG"\ncat >> "$FIXTURE_LOG"\nexit "$FIXTURE_EXIT"\n',
     { mode: 0o700 },
   );
   const log = join(root, "log");
-  const hook = resolve(".husky/pre-push");
+  writeFileSync(log, "");
   try {
-    for (const lang of ["go", "lua", "js", ""]) {
-      writeFileSync(log, "");
-      const result = spawnSync("bash", [hook], {
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          PATH: bin + ":" + process.env.PATH,
-          FIXTURE_ROOT: root,
-          FIXTURE_LOG: log,
-          FAIL_LANGUAGE: lang,
-          FAIL_FAST: "0",
-        },
-      });
-      assert.equal(result.status, lang ? 1 : 0);
-      assert.equal(
-        readFileSync(log, "utf8"),
-        lang ? "run check:unit\n" : "run check:unit\nrun check:fast\n",
-      );
-      if (lang)
-        assert.match(result.stderr, new RegExp(lang + " coverage below"));
-    }
-    writeFileSync(log, "");
-    const bad = spawnSync("bash", [hook], {
+    const result = spawnSync("bash", [resolve(".husky", hookName), ...args], {
+      encoding: "utf8",
+      input: stdin,
       env: {
         ...process.env,
-        PATH: bin + ":" + process.env.PATH,
+        PATH: `${bin}:${process.env.PATH}`,
         FIXTURE_ROOT: root,
         FIXTURE_LOG: log,
-        FAIL_LANGUAGE: "",
-        FAIL_FAST: "1",
+        FIXTURE_EXIT: String(exit),
       },
     });
-    assert.equal(bad.status, 2);
+    return { status: result.status, dispatched: readFileSync(log, "utf8") };
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("every hook is a one-line caller of the gate runner", () => {
+  for (const hook of ["pre-commit", "commit-msg", "pre-push"]) {
+    const text = readFileSync(resolve(".husky", hook), "utf8");
+    const calls = text.split("\n").filter((line) => line.includes("cli.mjs"));
+    assert.equal(calls.length, 1, hook);
+    assert.match(
+      calls[0],
+      new RegExp(`^node scripts/cli.mjs gate ${hook}`),
+      hook,
+    );
+    assert.ok(
+      !text.includes("npm run"),
+      `${hook} must not run a script directly`,
+    );
   }
 });
 
-test("pre-commit lints staged files through lint-staged and propagates failures", () => {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-precommit-"));
-  const bin = join(root, "bin");
-  mkdirSync(bin);
-  writeFileSync(
-    join(bin, "git"),
-    '#!/usr/bin/env bash\nif [[ "$1" == rev-parse ]]; then printf "%s\\n" "$FIXTURE_ROOT"; else exit 2; fi\n',
-    { mode: 0o700 },
+test("pre-push hands the pushed range on standard input to the gate runner", () => {
+  const stdin = "refs/heads/main aaaa refs/heads/main bbbb\n";
+  const ok = runHook("pre-push", { stdin });
+  assert.equal(ok.status, 0);
+  assert.equal(
+    ok.dispatched,
+    `scripts/cli.mjs gate pre-push --push-updates-stdin\n${stdin}`,
   );
-  writeFileSync(
-    join(bin, "npx"),
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FIXTURE_LOG"\nif [[ "$FAIL_LINT" == 1 ]]; then exit 3; fi\n',
-    { mode: 0o700 },
+  assert.equal(runHook("pre-push", { stdin, exit: 4 }).status, 4);
+});
+
+test("pre-commit dispatches the staged-file gate and propagates its failure", () => {
+  const ok = runHook("pre-commit", {});
+  assert.equal(ok.status, 0);
+  assert.equal(ok.dispatched, "scripts/cli.mjs gate pre-commit\n");
+  assert.equal(runHook("pre-commit", { exit: 3 }).status, 3);
+});
+
+test("commit-msg dispatches the message file to the gate runner and refuses failures", () => {
+  const message = "/repo/.git/COMMIT_EDITMSG";
+  const ok = runHook("commit-msg", { args: [message] });
+  assert.equal(ok.status, 0);
+  assert.equal(
+    ok.dispatched,
+    `scripts/cli.mjs gate commit-msg --message-file ${message}\n`,
   );
-  const log = join(root, "log");
-  const hook = resolve(".husky/pre-commit");
-  const base = {
-    ...process["env"],
-    PATH: bin + ":" + process["env"].PATH,
-    FIXTURE_ROOT: root,
-    FIXTURE_LOG: log,
-  };
-  try {
-    writeFileSync(log, "");
-    const result = spawnSync("bash", [hook], {
-      encoding: "utf8",
-      env: { ...base, FAIL_LINT: "0" },
-    });
-    assert.equal(result.status, 0);
-    assert.equal(readFileSync(log, "utf8"), "--no-install lint-staged\n");
-    writeFileSync(log, "");
-    const bad = spawnSync("bash", [hook], {
-      encoding: "utf8",
-      env: { ...base, FAIL_LINT: "1" },
-    });
-    assert.equal(bad.status, 3);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  assert.equal(runHook("commit-msg", { args: [message], exit: 3 }).status, 3);
 });
 
 test("lint-staged pins husky tooling and checks staged sources with biome", () => {
@@ -123,9 +110,9 @@ test("lint-staged pins husky tooling and checks staged sources with biome", () =
   assert.ok(staged, "package.json must declare a lint-staged map");
   assert.ok(
     staged["*.{js,mjs,cjs,json,css,html}"].some((command) =>
-      command.includes("biome check --write"),
+      command.includes("biome format --write"),
     ),
-    "staged sources must be checked with biome",
+    "staged sources must be formatted with biome",
   );
   assert.ok(
     staged["*.{md,yml,yaml}"].some((command) =>
@@ -161,52 +148,6 @@ test("lint-staged pins husky tooling and checks staged sources with biome", () =
     staged["*.lua"].some((command) => command.includes("stylua")),
     "staged lua sources must be formatted with stylua",
   );
-});
-
-test("commit-msg lints the message file through commitlint and refuses failures", () => {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-commitmsg-"));
-  const bin = join(root, "bin");
-  mkdirSync(bin);
-  writeFileSync(
-    join(bin, "git"),
-    '#!/usr/bin/env bash\nif [[ "$1" == rev-parse ]]; then printf "%s\\n" "$FIXTURE_ROOT"; else exit 2; fi\n',
-    { mode: 0o700 },
-  );
-  writeFileSync(
-    join(bin, "npx"),
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FIXTURE_LOG"\nif [[ "$FAIL_LINT" == 1 ]]; then exit 3; fi\n',
-    { mode: 0o700 },
-  );
-  const log = join(root, "log");
-  const message = join(root, "COMMIT_EDITMSG");
-  writeFileSync(message, "feat: add conventional commit enforcement\n");
-  const hook = resolve(".husky/commit-msg");
-  const base = {
-    ...process["env"],
-    PATH: bin + ":" + process["env"].PATH,
-    FIXTURE_ROOT: root,
-    FIXTURE_LOG: log,
-  };
-  try {
-    writeFileSync(log, "");
-    const result = spawnSync("bash", [hook, message], {
-      encoding: "utf8",
-      env: { ...base, FAIL_LINT: "0" },
-    });
-    assert.equal(result.status, 0);
-    assert.equal(
-      readFileSync(log, "utf8"),
-      `--no-install commitlint --edit ${message}\n`,
-    );
-    writeFileSync(log, "");
-    const bad = spawnSync("bash", [hook, message], {
-      encoding: "utf8",
-      env: { ...base, FAIL_LINT: "1" },
-    });
-    assert.equal(bad.status, 3);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });
 
 test("commitlint pins conventional config for commit messages", () => {

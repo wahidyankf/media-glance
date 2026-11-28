@@ -289,7 +289,7 @@ test("source and release builds select targets, checksums and stop on build fail
     assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/);
     assert.throws(() => release(root, () => ({ status: 3 })), /exited 3/);
   }));
-test("gate commands run in order with fresh reports and propagate format or command failures", () =>
+test("test targets run their entries in order with fresh reports and refuse a missing report", () =>
   scratch((root) => {
     vendorFixture(root);
     const calls = [];
@@ -298,9 +298,9 @@ test("gate commands run in order with fresh reports and propagate format or comm
       if (args.includes("-o"))
         writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
       if (
-        command === "go" &&
-        args[0] === "test" &&
-        !args.includes("-tags=integration")
+        (command === "go" && args.includes("-coverprofile=.coverage/go.out")) ||
+        args.includes("test/lua/unit.lua") ||
+        args.includes("c8")
       )
         reports(root);
       return {
@@ -308,49 +308,41 @@ test("gate commands run in order with fresh reports and propagate format or comm
         stdout: command === "nvim" ? "/synthetic/runtime" : "",
       };
     };
-    for (const command of [
-      "setup",
-      "vendor",
-      "build",
-      "release",
-      "fast",
-      "unit",
-      "integration",
-      "browser",
-      "browser-install",
-      "complete",
-    ]) {
-      dispatch(command, root, run, undefined, () => 0);
-    }
-    assert.ok(calls.some((call) => call.command === "git"));
-    assert.ok(calls.some((call) => call.args.includes("-race")));
-    const goTests = calls.filter(
-      (call) => call.command === "go" && call.args[0] === "test",
+    dispatch("test-quick", root, run, undefined, () => 0);
+    const at = (predicate) => calls.findIndex((call) => predicate(call));
+    const quick = [
+      at((call) => call.args.includes("biome")),
+      at((call) => call.args.includes("-coverprofile=.coverage/go.out")),
+      at((call) => call.args.includes("test/lua/unit.lua")),
+      at((call) => call.args.includes("c8")),
+      at((call) => call.command === "./rhino" || call.args.includes("./rhino")),
+    ];
+    assert.deepEqual(
+      quick,
+      [...quick].sort((a, b) => a - b),
     );
-    assert.ok(goTests.length >= 4);
-    for (const call of goTests)
-      assert.ok(
-        call.args.includes("-count=1"),
-        `Go tests must bypass cached results: ${call.args.join(" ")}`,
-      );
-    const unitGoTest = goTests.find((call) =>
-      call.args.includes("-coverprofile=.coverage/go.out"),
-    );
-    assert.ok(unitGoTest, "unit gate must record a Go coverage profile");
     assert.ok(
-      !unitGoTest.args.includes("./..."),
-      "unit Go tests must not scan node_modules Go sources",
+      quick.every((index) => index >= 0),
+      quick.join(" "),
     );
-    assert.ok(unitGoTest.args.includes("."));
-    assert.ok(unitGoTest.args.includes("./internal/..."));
+    assert.ok(calls.some((call) => call.args.includes("-race")) === false);
+    dispatch("test-integration", root, run, undefined, () => 0);
+    dispatch("test-e2e", root, run, undefined, () => 0);
+    dispatch("test-behaviour-coverage", root, run, undefined, () => 0);
+    assert.ok(calls.some((call) => call.args.includes("-race")));
+    assert.ok(calls.some((call) => call.args.includes("playwright")));
+    for (const call of calls.filter(
+      (item) => item.command === "go" && item.args[0] === "test",
+    ))
+      assert.ok(call.args.includes("-count=1"), call.args.join(" "));
     assert.ok(
       calls.some(
         (call) =>
           call.command === "npx" &&
-          call.args.includes("biome") &&
-          call.args.includes("ci"),
+          call.args.includes("prettier") &&
+          call.args.includes("**/*.{md,yml,yaml}"),
       ),
-      "fast gate must check sources with biome ci",
+      "lint-format must check documents with prettier",
     );
     assert.ok(
       calls.some(
@@ -359,42 +351,94 @@ test("gate commands run in order with fresh reports and propagate format or comm
           call.args[0] === "-n" &&
           call.args.includes(".husky/commit-msg"),
       ),
-      "fast gate must syntax-check the commit-msg hook",
-    );
-    assert.ok(
-      !calls.some((call) => call.args.includes("eslint")),
-      "gates must not invoke eslint",
+      "lint-format must syntax-check the commit-msg hook",
     );
     assert.ok(
       calls.some(
         (call) =>
-          call.command === "npx" &&
-          call.args.includes("prettier") &&
-          call.args.includes("**/*.{md,yml,yaml}"),
+          call.command === "bash" &&
+          call.args.includes("scripts/public-safety/check.sh"),
       ),
-      "fast gate must check documents with prettier",
+      "lint-format must syntax-check the public-safety scanner",
     );
-    assert.ok(calls.some((call) => call.args.includes("test/lua/unit.lua")));
+    assert.ok(!calls.some((call) => call.args.includes("eslint")));
+    assert.ok(
+      calls.some((call) =>
+        call.args.some((arg) => arg === "test/lua/integration.lua"),
+      ),
+    );
     assert.throws(
       () =>
-        dispatch("fast", root, (cmd) => ({
-          status: 0,
-          stdout: cmd === "gofmt" ? "main.go" : "",
-        })),
-      /gofmt required/,
+        dispatch(
+          "test-quick",
+          root,
+          (command, args) => ({
+            status: 0,
+            stdout: command === "gofmt" ? "main.go" : "",
+          }),
+          undefined,
+          () => 0,
+        ),
+      /entry lint-format failed: gofmt printed output/,
     );
     assert.throws(
-      () => dispatch("fast", root, () => ({ status: 0, stdout: "" })),
-      /runtime path was empty/,
+      () =>
+        dispatch(
+          "test-quick",
+          root,
+          () => ({ status: 0, stdout: "" }),
+          undefined,
+          () => 0,
+        ),
+      /entry lint-format failed: nvim printed no VIMRUNTIME/,
     );
+    assert.throws(
+      () =>
+        dispatch(
+          "test-quick",
+          root,
+          (command, args) => {
+            if (
+              args.includes("-coverprofile=.coverage/go.out") ||
+              args.includes("test/lua/unit.lua")
+            )
+              reports(root);
+            return {
+              status: args.includes("c8") ? 1 : 0,
+              stdout: command === "nvim" ? "/synthetic/runtime" : "",
+            };
+          },
+          undefined,
+          () => 0,
+        ),
+      /entry unit-js failed/,
+    );
+    assert.throws(
+      () =>
+        dispatch(
+          "test-quick",
+          root,
+          (command, args) => ({
+            status: 0,
+            stdout: command === "nvim" ? "/synthetic/runtime" : "",
+          }),
+          undefined,
+          () => 0,
+        ),
+      /entry unit-go failed: go coverage report is stale|ENOENT/,
+    );
+    assert.throws(() => dispatch("fast", root, run), /Unknown command/);
+    assert.throws(() => dispatch("unit", root, run), /Unknown command/);
+    assert.throws(() => dispatch("complete", root, run), /Unknown command/);
+    assert.throws(() => dispatch("missing", root, run), /Unknown/);
     let installed = false;
     dispatch("tools", root, run, undefined, Date.now, () => {
       installed = true;
     });
     assert.ok(installed);
-    assert.throws(() => dispatch("missing", root, run), /Unknown/);
     assert.equal(main([], root).code, 1);
     assert.equal(main(["missing"], root).code, 1);
+    assert.equal(main(["test-quick", "extra"], root).code, 1);
     assert.equal(main(["setup"], root, { run }).code, 0);
   }));
 
@@ -414,4 +458,54 @@ test("Go coverage merges duplicated package blocks and rejects inconsistent bloc
     assert.throws(() => checkCoverage(root, 0), /mode/);
     reports(root, { go: "mode: set\nother.go:1.1,1.2 1 1\n" });
     assert.throws(() => checkCoverage(root, 0), /Unexpected/);
+  }));
+test("wiring prints each finding and fails the run, and passes when none is found", () =>
+  scratch((root) => {
+    const lines = [];
+    const finding = {
+      path: "scripts/gates.mjs",
+      line: 7,
+      rule: "W07",
+      field: "pre-push",
+      message: "entry unit",
+    };
+    assert.throws(
+      () =>
+        dispatch("wiring", root, undefined, {
+          out: (line) => lines.push(line),
+          wiring: () => [finding],
+        }),
+      /wiring: 1 finding/,
+    );
+    assert.deepEqual(lines, ["scripts/gates.mjs:7 W07 pre-push entry unit"]);
+    assert.deepEqual(
+      dispatch("wiring", root, undefined, { wiring: () => [] }),
+      [],
+    );
+    assert.throws(
+      () => dispatch("wiring", root, undefined, { out: () => {} }),
+      /wiring: \d+ finding/,
+    );
+  }));
+
+test("build, release, and browser install dispatch their commands", () =>
+  scratch((root) => {
+    vendorFixture(root);
+    const calls = [];
+    const run = (command, args, opts) => {
+      calls.push({ command, args, opts });
+      if (args.includes("-o"))
+        writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
+      return { status: 0, stdout: "" };
+    };
+    dispatch("build", root, run, undefined, () => 0);
+    dispatch("release", root, run);
+    dispatch("browser-install", root, run);
+    assert.ok(calls.some((call) => call.args.includes("-trimpath")));
+    const install = calls.find((call) => call.args.includes("install"));
+    assert.equal(install.command, "npx");
+    assert.equal(
+      install.opts.env.PLAYWRIGHT_BROWSERS_PATH,
+      join(root, ".deps/playwright"),
+    );
   }));
