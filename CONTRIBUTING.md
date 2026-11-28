@@ -58,6 +58,10 @@ Each unit suite regenerates its own report and requires at least 99% for its run
 all authored production sources, including command entry points, installer, lifecycle, frontend, and build tooling.
 Only vendor, generated output, fixtures, and test code are excluded. Missing, stale, empty, or incomplete reports fail.
 
+Where the host allows it, the unit suites run with the network denied, using `unshare -rn`. In CI on Linux a denial
+that cannot be made fails the unit entry. On macOS there is no `unshare`, so the lint layer, which bans network calls
+in unit tests, is the control there.
+
 ## Gate inventory
 
 Each command runs as `node scripts/cli.mjs <command>`. Each row is one entry of the registry in `scripts/gates.mjs`.

@@ -199,7 +199,12 @@ export function dispatch(
     git: (argv) =>
       exec("git", argv, { stdio: "pipe", encoding: "utf8" }).stdout.trim(),
     networkDenial: () =>
-      networkDenialPrefix({ run, platform: host.platform, log: out }),
+      networkDenialPrefix({
+        run,
+        platform: host.platform,
+        env: host.env,
+        log: out,
+      }),
   });
   if (command === "tools") return tools(root);
   if (command === "setup")

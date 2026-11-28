@@ -76,9 +76,15 @@ jobs:
         run: node scripts/cli.mjs gate pull-request --entry lint-format
 
   unit-go:
-    name: unit-go
-    runs-on: ubuntu-24.04
+    name: unit-go (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,6 +99,14 @@ jobs:
       - run: npm ci
       - run: npm run tools
       - run: npm run build
+      - name: Allow unprivileged user namespaces
+        # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
+        # unshare -rn, so the sysctl is set here, and the check fails the job if the namespace still cannot be made.
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -rn true
       - name: Run unit-go
         run: node scripts/cli.mjs gate pull-request --entry unit-go
 
@@ -146,13 +160,27 @@ jobs:
           printf '%s  %s\n' "$sha" .deps/nvim.tar.gz | shasum -a 256 -c -
           tar -xzf .deps/nvim.tar.gz -C .deps
           printf '%s\n' "$PWD/.deps/$asset/bin" >> "$GITHUB_PATH"
+      - name: Allow unprivileged user namespaces
+        # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
+        # unshare -rn, so the sysctl is set here, and the check fails the job if the namespace still cannot be made.
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -rn true
       - name: Run unit-lua
         run: node scripts/cli.mjs gate pull-request --entry unit-lua
 
   unit-js:
-    name: unit-js
-    runs-on: ubuntu-24.04
+    name: unit-js (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,6 +194,14 @@ jobs:
           go-version: 1.26.8
       - run: npm ci
       - run: npm run tools
+      - name: Allow unprivileged user namespaces
+        # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
+        # unshare -rn, so the sysctl is set here, and the check fails the job if the namespace still cannot be made.
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -rn true
       - name: Run unit-js
         run: node scripts/cli.mjs gate pull-request --entry unit-js
 
@@ -185,9 +221,15 @@ jobs:
         run: node scripts/cli.mjs gate pull-request --entry behaviour-coverage
 
   integration-go:
-    name: integration-go
-    runs-on: ubuntu-24.04
+    name: integration-go (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -260,9 +302,15 @@ jobs:
         run: node scripts/cli.mjs gate pull-request --entry integration-lua
 
   integration-js:
-    name: integration-js
-    runs-on: ubuntu-24.04
+    name: integration-js (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

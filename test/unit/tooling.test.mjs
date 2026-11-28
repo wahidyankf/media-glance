@@ -619,3 +619,42 @@ test("hermetic-scan runs the scan over the repository and fails on a finding", (
     `test/unit/a.test.mjs:1: banned call ${["Date", ".now("].join("")} in a unit test`,
   ]);
 });
+
+test("a unit gate entry in CI fails when the unshare probe fails, and a local run only warns", () =>
+  scratch((root, fs) => {
+    const probes = [];
+    const run = (command, argv) => {
+      probes.push([command, ...argv]);
+      return { status: 1, stdout: "" };
+    };
+    assert.throws(
+      () =>
+        dispatch(
+          "gate",
+          root,
+          run,
+          dispatchIo(fs, { host: { ...host, env: { CI: "true" } } }),
+          clock,
+          undefined,
+          ["pull-request", "--entry", "unit-js"],
+        ),
+      /entry unit-js failed: network denial unavailable in CI/,
+    );
+    assert.deepEqual(probes, [["unshare", "-rn", "true"]]);
+
+    const lines = [];
+    assert.throws(
+      () =>
+        dispatch(
+          "gate",
+          root,
+          run,
+          dispatchIo(fs, { out: (line) => lines.push(line) }),
+          clock,
+          undefined,
+          ["pull-request", "--entry", "unit-js"],
+        ),
+      /entry unit-js failed/,
+    );
+    assert.deepEqual(lines, ["network denial not feasible on this host"]);
+  }));

@@ -11,10 +11,17 @@ on manual dispatch. Both use native contributor tools and pin GitHub Actions to 
 `quality-gate` job is the single required check. It fails unless every other job succeeds, and a skipped or cancelled
 job counts as a failure.
 
-The Lua unit and integration jobs run on Linux with Neovim 0.10.4 and 0.12.5, and on macOS with Neovim 0.12.5. The other
-jobs run on Linux. The Go jobs, the Lua integration job, and the integration-js job build the viewer first, because
-their tests serve the built binary and the embedded browser assets. The integration-js job also installs Chromium with
-`npm run browser:install` and runs the browser journeys.
+The unit-go, unit-js, integration-go, and integration-js jobs run on `ubuntu-24.04` and `macos-15`. The Lua unit and
+integration jobs run on Linux with Neovim 0.10.4 and 0.12.5, and on macOS with Neovim 0.12.5. The other jobs run on
+Linux. The Go jobs, the Lua integration job, and the integration-js job build the viewer first, because their tests
+serve the built binary and the embedded browser assets. The integration-js job also installs Chromium with `npm run
+browser:install` and runs the browser journeys.
+
+The unit-go, unit-lua, and unit-js jobs deny the network to their unit tests with `unshare -rn` where the host allows
+it. On the Linux legs, a step first sets `kernel.apparmor_restrict_unprivileged_userns=0`, because Ubuntu 24.04
+otherwise blocks unprivileged user namespaces, and then checks that `unshare -rn true` works. In CI, a denial that
+cannot be made fails its entry. macOS has no `unshare`, so its legs print the platform limit and rely on the lint
+layer, which bans network calls in unit tests.
 
 The commit-message and leak-scan jobs check the pull request's base and head commits. On a push they check the pushed
 range. On a tag push or a manual run they check the commits since the merge base with `origin/main`.
