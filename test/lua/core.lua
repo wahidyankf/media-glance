@@ -7,7 +7,7 @@ host:write_lines(root .. '/active #1.md', { '# active' })
 host:write_lines(root .. '/nested/focused #2.md', { '# second focused file' })
 host.executables['/bin/sh'] = true
 host:install()
-local original_cwd = vim.fn.getcwd(-1, -1)
+local original_cwd = host.cwd
 local originals = {
   system = vim.system,
   defer_fn = vim.defer_fn,
@@ -35,7 +35,7 @@ local record = {
   root = root,
   port = 57300,
   url = 'http://127.0.0.1:57300/v/' .. string.rep('a', 64) .. '/',
-  ownerPid = vim.fn.getpid(),
+  ownerPid = host.pid,
   pid = 12345,
 }
 

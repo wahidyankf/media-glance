@@ -6,7 +6,63 @@ run:
     - integration
 linters:
   default: standard
+  enable:
+    - depguard
+    - forbidigo
   settings:
+    depguard:
+      rules:
+        unit-tests:
+          files:
+            - "$test"
+          deny:
+            - pkg: os/exec
+              desc: unit tests must not start processes; inject a double
+            - pkg: database/sql
+              desc: unit tests must not reach a database; inject a double
     errcheck:
       check-blank: true
       check-type-assertions: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|Tick|NewTicker|NewTimer)$
+          msg: unit tests must not read or wait on the clock; inject a clock
+        - pattern: ^os\.(Getenv|Setenv|LookupEnv|Environ|Args|Stdin|ReadFile|WriteFile|Open|OpenFile|Create|Mkdir|MkdirAll|MkdirTemp|CreateTemp|Remove|RemoveAll|ReadDir|Stat|Lstat|NewFile|OpenRoot)$
+          msg: unit tests must not touch the environment, the process, or the file system; inject a double
+        - pattern: ^exec\.(Command|CommandContext)$
+          msg: unit tests must not start processes; inject a double
+        - pattern: ^\w+\.(Listen|ListenPacket|ListenTCP|ListenUDP|ListenUnix|ListenUnixgram|ListenMulticastUDP|ListenConfig|Dial|DialTimeout|DialTCP|DialUDP|DialUnix|DialIP|Dialer|Lookup\w+|Resolver|DefaultResolver)$
+          pkg: ^net$
+          msg: unit tests must not open sockets or resolve names; inject a double
+        - pattern: ^(Dial|DialContext|Listen|ListenPacket|Lookup\w+)$
+          pkg: ^net$
+          msg: unit tests must not open sockets or resolve names; inject a double
+        - pattern: ^\w+\.(Get|Post|PostForm|Head|ListenAndServe|ListenAndServeTLS|Serve|ServeTLS)$
+          pkg: ^net/http$
+          msg: unit tests must not make HTTP calls or serve; inject a double
+        - pattern: ^\w+\.Default(Client|Transport)$
+          pkg: ^net/http$
+          msg: unit tests must not use the shared HTTP client or transport; inject a double
+        - pattern: ^(Do|Post|PostForm|Head)$
+          pkg: ^net/http$
+          msg: unit tests must not make HTTP calls; inject a double
+        - pattern: ^\w+\.(NewServer|NewTLSServer|NewUnstartedServer)$
+          pkg: ^net/http/httptest$
+          msg: unit tests must not start test servers; inject a double
+        - pattern: ^rand\.
+          pkg: ^(math/rand|math/rand/v2|crypto/rand)$
+          msg: unit tests must not draw randomness; inject a seeded source or a value
+        - pattern: \.TempDir$
+          pkg: ^testing$
+          msg: unit tests must not create temporary directories; inject a double
+  exclusions:
+    rules:
+      - linters:
+          - depguard
+          - forbidigo
+        path-except: _test\.go$
+      - linters:
+          - depguard
+          - forbidigo
+        path: _integration_test\.go$

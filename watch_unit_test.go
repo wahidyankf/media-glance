@@ -249,9 +249,27 @@ func TestWatchListChangedResubscribes(t *testing.T) {
 	v.events(w, unitRequest(v, "GET", "api/events?dirs=[]").WithContext(ctx))
 }
 
-func TestDefaultWatchTimerStopsBeforeItFires(t *testing.T) {
-	timer := newWatchTimer(time.Hour)
-	if !timer.Stop() {
-		t.Fatal("new watch timer had already fired")
+func TestWatchStreamDrainsInitialTimerThatAlreadyFired(t *testing.T) {
+	v := unitViewer(t)
+	fakeSubscription(t)
+	saved := host
+	t.Cleanup(func() { host = saved })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fired := make(chan time.Time, 1)
+	fired <- time.Time{}
+	host.newTimer = func(time.Duration) *watchTimer {
+		return &watchTimer{
+			C: fired,
+			stop: func() bool {
+				cancel()
+				return false
+			},
+			reset: func(time.Duration) bool { return false },
+		}
+	}
+	v.events(&streamResponse{}, unitRequest(v, "GET", "api/events?dirs=[]").WithContext(ctx))
+	if len(fired) != 0 {
+		t.Fatal("initial timer that had already fired was not drained")
 	}
 }

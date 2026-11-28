@@ -349,3 +349,19 @@ func (d *readSizeTrackingDir) ReadDir(n int) ([]os.DirEntry, error) {
 	*d.sizes = append(*d.sizes, n)
 	return d.memoryReadDir.ReadDir(n)
 }
+
+func TestSearchSkipsNonRegularEntries(t *testing.T) {
+	v := unitViewer(t)
+	workspace, ok := v.files.(*memoryWorkspace)
+	if !ok {
+		t.Fatal("viewer workspace has unexpected type")
+	}
+	files := workspace.files
+	files["pipes"] = &fstest.MapFile{Mode: fs.ModeDir | 0700}
+	files["pipes/needle.fifo"] = &fstest.MapFile{Mode: fs.ModeNamedPipe | 0600}
+	files["pipes/needle.go"] = &fstest.MapFile{Data: []byte("package pipes\n")}
+	entries, incomplete := v.searchWorkspace(context.Background(), "needle", defaultSearchLimits, host.now)
+	if incomplete || len(entries) != 1 || entries[0].Path != "pipes/needle.go" {
+		t.Fatalf("entries=%+v incomplete=%t", entries, incomplete)
+	}
+}

@@ -57,6 +57,46 @@
       }
     },
     {
+      "includes": ["test/unit/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:fs": "Unit tests do not read the file system; inject a double.",
+                  "node:fs/promises": "Unit tests do not read the file system; inject a double.",
+                  "node:child_process": "Unit tests do not start processes; inject a double.",
+                  "node:os": "Unit tests do not read the host; inject a double.",
+                  "node:net": "Unit tests do not open sockets; inject a double.",
+                  "node:http": "Unit tests do not make HTTP calls; inject a double.",
+                  "node:https": "Unit tests do not make HTTP calls; inject a double.",
+                  "node:dns": "Unit tests do not resolve names; inject a double.",
+                  "node:worker_threads": "Unit tests do not start threads; inject a double.",
+                  "node:cluster": "Unit tests do not start processes; inject a double."
+                }
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "process": "Unit tests do not read the process; pass the value in.",
+                  "fetch": "Unit tests do not make network calls; inject a double.",
+                  "XMLHttpRequest": "Unit tests do not make network calls; inject a double.",
+                  "WebSocket": "Unit tests do not open sockets; inject a double.",
+                  "setTimeout": "Unit tests do not wait on timers; await a promise instead.",
+                  "setInterval": "Unit tests do not wait on timers; await a promise instead.",
+                  "setImmediate": "Unit tests do not wait on timers; await a promise instead."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["test/browser/journey.mjs"],
       "javascript": {
         "globals": ["document", "getComputedStyle", "innerWidth"]

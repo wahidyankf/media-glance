@@ -12,7 +12,7 @@ local record = {
   root = root,
   port = 57300,
   url = 'http://127.0.0.1:57300/v/' .. string.rep('a', 64) .. '/',
-  ownerPid = vim.fn.getpid(),
+  ownerPid = host.pid,
   pid = 12,
 }
 local originals = {

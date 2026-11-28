@@ -20,6 +20,7 @@ const ctx = (extra = {}) => ({
   ranges: [{ base: SHA_A, head: SHA_B }],
   captured: { VIMRUNTIME: "/rt" },
   inventory: () => ["web/app.js"],
+  networkDenial: () => [],
   ...extra,
 });
 
@@ -108,4 +109,38 @@ test("the pull-request range entries demand a base and a head", () => {
     /--head is required/,
   );
   assert.equal(range.run.argv(ctx()).length, 2);
+});
+
+test("the lint gate runs the hermetic scan and makes Biome fail on warnings", () => {
+  const item = registry.find((entry) => entry.id === "lint-format");
+  const commands = item.run
+    .argv(ctx())
+    .filter((step) => step.argv)
+    .map((step) => step.argv.join(" "));
+  assert.ok(commands.includes("/node scripts/cli.mjs hermetic-scan"));
+  assert.ok(
+    commands.includes("npx --no-install biome ci --error-on-warnings ."),
+  );
+});
+
+test("each unit entry runs under the network denial the host gives it", () => {
+  const denial = ["unshare", "-rn", "--"];
+  for (const id of ["unit-go", "unit-lua", "unit-js"]) {
+    const item = registry.find((entry) => entry.id === id);
+    const commands = item.run
+      .argv(ctx({ networkDenial: () => denial }))
+      .filter((step) => step.argv)
+      .map((step) => step.argv);
+    assert.equal(commands.length, 1, id);
+    assert.deepEqual(commands[0].slice(0, 3), denial, id);
+  }
+});
+
+test("a host without a denial runs each unit command unchanged", () => {
+  const item = registry.find((entry) => entry.id === "unit-lua");
+  const commands = item.run
+    .argv(ctx())
+    .filter((step) => step.argv)
+    .map((step) => step.argv);
+  assert.equal(commands[0][0], "nvim");
 });

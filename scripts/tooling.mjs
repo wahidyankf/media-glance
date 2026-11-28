@@ -14,6 +14,8 @@ import { checked } from "./command.mjs";
 import { checkCoverage, inventory } from "./coverage.mjs";
 import { parseGateArgs, runSurface, runTarget } from "./gate-runner.mjs";
 import { targets as gateTargets } from "./gates.mjs";
+import { runScan } from "./hermetic-scan.mjs";
+import { networkDenialPrefix } from "./network-denial.mjs";
 import { installTools } from "./tools.mjs";
 import { formatFinding, runWiring } from "./wiring.mjs";
 
@@ -196,6 +198,8 @@ export function dispatch(
       inventory(base, directory, suffix, fsIo),
     git: (argv) =>
       exec("git", argv, { stdio: "pipe", encoding: "utf8" }).stdout.trim(),
+    networkDenial: () =>
+      networkDenialPrefix({ run, platform: host.platform, log: out }),
   });
   if (command === "tools") return tools(root);
   if (command === "setup")
@@ -216,6 +220,17 @@ export function dispatch(
     if (findings.length)
       throw new Error(`wiring: ${findings.length} finding(s)`);
     return findings;
+  }
+  if (command === "hermetic-scan") {
+    const code = runScan(
+      {
+        readText: (path) => fsIo.readFileSync(join(root, path), "utf8"),
+        listDir: (directory) => fsIo.readdirSync(join(root, directory)),
+      },
+      out,
+    );
+    if (code !== 0) throw new Error("hermetic-scan: findings above");
+    return code;
   }
   if (command === "gate") return runSurface(parseGateArgs(args), gateDeps());
   if (Object.hasOwn(gateTargets, command))

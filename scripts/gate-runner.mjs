@@ -60,9 +60,19 @@ export function pushRanges(text, mergeBase) {
   return ranges;
 }
 
+// The network prefix of the unit commands, probed once per run and only when a unit entry asks for it.
+function networkDenialOnce(deps) {
+  let prefix;
+  return () => {
+    prefix ??= deps.networkDenial ? deps.networkDenial() : [];
+    return prefix;
+  };
+}
+
 function contextFor(surface, options, deps) {
   const ctx = {
     root: deps.root,
+    networkDenial: networkDenialOnce(deps),
     base: options.base,
     head: options.head,
     messageFile: options.messageFile,

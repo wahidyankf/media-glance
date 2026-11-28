@@ -100,12 +100,13 @@ export const registry = [
     ctx.ranges.map((range) => cmd([scanner], { env: scan("pre-push", range) })),
   ),
   entry("lint-format", ["pull-request"], "global", "lint", (ctx) => [
-    cmd(["npx", "--no-install", "biome", "ci", "."]),
+    cmd(["npx", "--no-install", "biome", "ci", "--error-on-warnings", "."]),
     cmd(["npx", "--no-install", "prettier", "--check", "**/*.{md,yml,yaml}"]),
     ...ctx
       .inventory("web", /\.js$/)
       .concat(ctx.inventory("scripts", /\.mjs$/))
       .map((file) => cmd([ctx.execPath, "--check", file])),
+    cmd([ctx.execPath, "scripts/cli.mjs", "hermetic-scan"]),
     cmd(["go", "vet", "./..."], { env: goEnv }),
     cmd(["golangci-lint", "run"], { env: goEnv }),
     cmd(["gofmt", "-l", "."], { mustBeSilent: true }),
@@ -143,11 +144,12 @@ export const registry = [
     cmd(["shellcheck", "--severity=warning", ...publicSafetyFiles]),
     cmd(["shfmt", "-d", ...shellFiles]),
   ]),
-  entry("unit-go", ["pull-request"], "affected", "unit", () => [
+  entry("unit-go", ["pull-request"], "affected", "unit", (ctx) => [
     { ensure: ".coverage" },
     { remove: ".coverage/go.out" },
     cmd(
       [
+        ...ctx.networkDenial(),
         "go",
         "test",
         "-count=1",
@@ -162,16 +164,25 @@ export const registry = [
     ),
     { coverage: "go" },
   ]),
-  entry("unit-lua", ["pull-request"], "affected", "unit", () => [
+  entry("unit-lua", ["pull-request"], "affected", "unit", (ctx) => [
     { ensure: ".coverage" },
     { remove: ".coverage/lua.json" },
-    cmd(["nvim", "--headless", "-u", "NONE", "-l", "test/lua/unit.lua"]),
+    cmd([
+      ...ctx.networkDenial(),
+      "nvim",
+      "--headless",
+      "-u",
+      "NONE",
+      "-l",
+      "test/lua/unit.lua",
+    ]),
     { coverage: "lua" },
   ]),
-  entry("unit-js", ["pull-request"], "affected", "unit", () => [
+  entry("unit-js", ["pull-request"], "affected", "unit", (ctx) => [
     { ensure: ".coverage" },
     { remove: ".coverage/js" },
     cmd([
+      ...ctx.networkDenial(),
       "npx",
       "--no-install",
       "c8",

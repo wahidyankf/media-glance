@@ -467,7 +467,7 @@ func TestPortsOccupiedAndFull(t *testing.T) {
 		t.Fatal("full range unexpectedly allocated")
 	}
 	if len(held) < 2 {
-		t.Skip("range almost fully occupied by other applications")
+		t.Fatal("range almost fully occupied by other applications: the scenario needs two free ports")
 	}
 	if err := held[len(held)-1].Close(); err != nil {
 		t.Fatal(err)

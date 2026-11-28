@@ -6,7 +6,7 @@ host:write_lines(root .. '/README.md', { '# fixture' })
 host:write_lines(root .. '/active #1.md', { '# active' })
 host.executables['/bin/sh'] = true
 host:install()
-local original_cwd = vim.fn.getcwd(-1, -1)
+local original_cwd = host.cwd
 local originals = {
   system = vim.system,
   select = vim.ui.select,
@@ -27,7 +27,7 @@ local record = {
   root = root,
   port = 57300,
   url = 'http://127.0.0.1:57300/v/' .. string.rep('a', 64) .. '/',
-  ownerPid = vim.fn.getpid(),
+  ownerPid = host.pid,
   pid = 12345,
 }
 local servers = { record }

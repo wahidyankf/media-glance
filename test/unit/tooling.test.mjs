@@ -301,6 +301,7 @@ test("test targets run their entries in order with fresh reports and refuse a mi
     const calls = [];
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
+      if (command === "unshare") return { status: 1, stdout: "" };
       if (args.includes("-o"))
         fs.writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
       if (
@@ -314,7 +315,7 @@ test("test targets run their entries in order with fresh reports and refuse a mi
         stdout: command === "nvim" ? "/synthetic/runtime" : "",
       };
     };
-    const io = dispatchIo(fs);
+    const io = dispatchIo(fs, { out: () => {} });
     dispatch("test-quick", root, run, io, clock);
     const at = (predicate) => calls.findIndex((call) => predicate(call));
     const quick = [
@@ -549,3 +550,67 @@ test("build, release, and browser install dispatch their commands", () =>
       join(root, ".deps/playwright"),
     );
   }));
+
+function scanReaders(files) {
+  return {
+    readFileSync: (path) => {
+      if (!Object.hasOwn(files, path))
+        throw new Error(`no fixture for ${path}`);
+      return files[path];
+    },
+    readdirSync: (directory) =>
+      Object.keys(files)
+        .filter((path) => path.startsWith(`${directory}/`))
+        .map((path) => path.slice(directory.length + 1))
+        .filter((name) => !name.includes("/")),
+  };
+}
+
+test("hermetic-scan runs the scan over the repository and fails on a finding", () => {
+  const specs = [
+    "unit.lua",
+    "core.lua",
+    "installer.lua",
+    "failures.lua",
+    "copy.lua",
+    "memory-host.lua",
+  ];
+  const lua = Object.fromEntries(
+    specs.map((name) => [`/repo/test/lua/${name}`, ""]),
+  );
+  const lines = [];
+  const io = (files) =>
+    dispatchIo(memoryFs(), {
+      ...scanReaders(files),
+      out: (line) => lines.push(line),
+    });
+  assert.equal(
+    dispatch(
+      "hermetic-scan",
+      "/repo",
+      noSubprocess,
+      io({ ...lua, "/repo/test/unit/a.test.mjs": "const x = 1;\n" }),
+      clock,
+    ),
+    0,
+  );
+  assert.deepEqual(lines, [
+    "hermetic scan: 6 Lua specs and 1 JavaScript unit tests are clean",
+  ]);
+  lines.length = 0;
+  const banned = ["Date", ".now()"].join("");
+  assert.throws(
+    () =>
+      dispatch(
+        "hermetic-scan",
+        "/repo",
+        noSubprocess,
+        io({ ...lua, "/repo/test/unit/a.test.mjs": `const x = ${banned};\n` }),
+        clock,
+      ),
+    /hermetic-scan: findings above/,
+  );
+  assert.deepEqual(lines, [
+    `test/unit/a.test.mjs:1: banned call ${["Date", ".now("].join("")} in a unit test`,
+  ]);
+});

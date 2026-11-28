@@ -106,7 +106,8 @@ function fixture(files = {}, tree = []) {
   };
 }
 async function settle() {
-  await new Promise((resolve) => setImmediate(resolve));
+  // The fixture runs its events on promise chains, not timers, so yielding a fixed number of turns drains them.
+  for (let turn = 0; turn < 100; turn += 1) await null;
 }
 const markdown = (html) => ({
   path: "doc.md",
