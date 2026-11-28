@@ -5,7 +5,7 @@ import { registry, surfaces, targets } from "./gates.mjs";
 
 // Runs registry entries for a hook, a workflow selector, or a test target.
 // Every run stops at its first failing entry and names it. The dependencies
-// (run, io, clock, stdin, git, inventory) are injected so the runner is tested
+// (run, io, clock, env, execPath, stdin, git, inventory) are injected so the runner is tested
 // without a process, a file system, or a repository.
 const zero = /^0+$/;
 const selectorFlags = {
@@ -66,6 +66,7 @@ function contextFor(surface, options, deps) {
     base: options.base,
     head: options.head,
     messageFile: options.messageFile,
+    execPath: deps.execPath,
     inventory: (directory, suffix) =>
       deps.inventory(deps.root, directory, suffix),
     captured: {},
@@ -97,7 +98,7 @@ function runStep(step, ctx, deps) {
   const [command, ...args] = step.argv;
   const declared =
     typeof step.env === "function" ? step.env(ctx) : (step.env ?? {});
-  const env = { ...process.env };
+  const env = { ...deps.env };
   for (const [name, value] of Object.entries(declared)) {
     if (value === undefined) delete env[name];
     else env[name] = value;

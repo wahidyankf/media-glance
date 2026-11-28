@@ -94,6 +94,7 @@ export function build(
   run = spawnSync,
   platform = process.platform,
   arch = process.arch,
+  env = process.env,
 ) {
   checked(
     "go",
@@ -101,7 +102,7 @@ export function build(
     {
       cwd: root,
       env: {
-        ...process.env,
+        ...env,
         CGO_ENABLED: "0",
         GOTOOLCHAIN: "go1.26.8",
         GOOS: platform,
@@ -115,6 +116,7 @@ export function release(
   root,
   run = spawnSync,
   io = { readFileSync, writeFileSync, mkdirSync },
+  env = process.env,
 ) {
   const destination = join(root, "dist");
   io.mkdirSync(destination, { recursive: true });
@@ -135,7 +137,7 @@ export function release(
       {
         cwd: root,
         env: {
-          ...process.env,
+          ...env,
           CGO_ENABLED: "0",
           GOTOOLCHAIN: "go1.26.8",
           GOOS: platform,
@@ -163,31 +165,50 @@ export function dispatch(
   tools = installTools,
   args = [],
 ) {
+  const host = io.host ?? {
+    platform: process.platform,
+    arch: process.arch,
+    env: process.env,
+    execPath: process.execPath,
+  };
+  const fsIo = {
+    mkdirSync,
+    rmSync,
+    readFileSync,
+    statSync,
+    readdirSync,
+    writeFileSync,
+    cpSync,
+    ...io,
+  };
   const exec = (cmd, argv, opts = {}) =>
     checked(cmd, argv, { cwd: root, ...opts }, run);
   const out = io.out ?? console.log;
   const gateDeps = () => ({
     root,
     run,
-    io: { mkdirSync, rmSync, readFileSync, statSync, ...io },
+    io: fsIo,
     now,
+    env: host.env,
+    execPath: host.execPath,
     readStdin: () => readFileSync(0, "utf8"),
-    inventory,
+    inventory: (base, directory, suffix) =>
+      inventory(base, directory, suffix, fsIo),
     git: (argv) =>
       exec("git", argv, { stdio: "pipe", encoding: "utf8" }).stdout.trim(),
   });
   if (command === "tools") return tools(root);
   if (command === "setup")
     return exec("git", ["config", "core.hooksPath", ".husky"]);
-  if (command === "vendor") return vendor(root);
+  if (command === "vendor") return vendor(root, fsIo);
   if (command === "build") {
-    vendor(root);
+    vendor(root, fsIo);
     io.mkdirSync(join(root, "build"), { recursive: true });
-    return build(root, run);
+    return build(root, run, host.platform, host.arch, host.env);
   }
   if (command === "release") {
-    vendor(root);
-    return release(root, run);
+    vendor(root, fsIo);
+    return release(root, run, fsIo, host.env);
   }
   if (command === "wiring") {
     const findings = io.wiring ? io.wiring() : runWiring(root);
@@ -205,7 +226,7 @@ export function dispatch(
       ["--no-install", "playwright", "install", "--with-deps", "chromium"],
       {
         env: {
-          ...process.env,
+          ...host.env,
           PLAYWRIGHT_BROWSERS_PATH: join(root, ".deps/playwright"),
           PLAYWRIGHT_SKIP_BROWSER_GC: "1",
         },

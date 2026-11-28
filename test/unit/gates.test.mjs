@@ -16,6 +16,7 @@ const ctx = (extra = {}) => ({
   base: SHA_A,
   head: SHA_B,
   messageFile: "/repo/.git/MSG",
+  execPath: "/node",
   ranges: [{ base: SHA_A, head: SHA_B }],
   captured: { VIMRUNTIME: "/rt" },
   inventory: () => ["web/app.js"],

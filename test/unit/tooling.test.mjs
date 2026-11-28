@@ -1,12 +1,4 @@
 import assert from "node:assert/strict";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -19,17 +11,28 @@ import {
   release,
   vendor,
 } from "../../scripts/tooling.mjs";
+import { memoryFs } from "./memory-fs.mjs";
 
+// The host every dispatch test runs on, given in full so no test reads the process.
+const host = { platform: "linux", arch: "x64", env: {}, execPath: "/node" };
 const ok = () => ({ status: 0, stdout: "" });
+const clock = () => 0;
+const noSubprocess = () => assert.fail("this command runs no subprocess");
+const dispatchIo = (fs, extra = {}) => ({ ...fs, host, ...extra });
+const options = (run, fs, extra = {}) => ({
+  run,
+  io: dispatchIo(fs),
+  now: clock,
+  ...extra,
+});
+
+// A fresh in-memory tree rooted at /repo for one case.
 function scratch(fn) {
-  const dir = mkdtempSync(join(tmpdir(), "media-glance-unit-"));
-  try {
-    return fn(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const fs = memoryFs();
+  fs.mkdirSync("/repo", { recursive: true });
+  return fn("/repo", fs);
 }
-function source(root) {
+function source(fs, root) {
   for (const dir of [
     "scripts",
     "web",
@@ -38,27 +41,27 @@ function source(root) {
     "node_modules",
     "test/lua",
   ])
-    mkdirSync(join(root, dir), { recursive: true });
-  writeFileSync(join(root, "web/app.js"), "");
-  writeFileSync(join(root, "scripts/tool.mjs"), "");
-  writeFileSync(join(root, "lua/init.lua"), "");
-  writeFileSync(join(root, "main.go"), "");
-  writeFileSync(join(root, "main_test.go"), "");
+    fs.mkdirSync(join(root, dir), { recursive: true });
+  fs.writeFileSync(join(root, "web/app.js"), "");
+  fs.writeFileSync(join(root, "scripts/tool.mjs"), "");
+  fs.writeFileSync(join(root, "lua/init.lua"), "");
+  fs.writeFileSync(join(root, "main.go"), "");
+  fs.writeFileSync(join(root, "main_test.go"), "");
 }
-function reports(root, alter = {}) {
-  mkdirSync(join(root, ".coverage/js"), { recursive: true });
-  writeFileSync(
+function reports(fs, root, alter = {}) {
+  fs.mkdirSync(join(root, ".coverage/js"), { recursive: true });
+  fs.writeFileSync(
     join(root, ".coverage/go.out"),
     alter.go ??
       "mode: set\ngithub.com/wahidyankf/media-glance/main.go:1.1,1.2 100 1\n",
   );
-  writeFileSync(
+  fs.writeFileSync(
     join(root, ".coverage/lua.json"),
     JSON.stringify(
       alter.lua ?? { files: { "lua/init.lua": { covered: 99, total: 100 } } },
     ),
   );
-  writeFileSync(
+  fs.writeFileSync(
     join(root, ".coverage/js/coverage-summary.json"),
     JSON.stringify(
       alter.js ?? {
@@ -71,53 +74,53 @@ function reports(root, alter = {}) {
     ),
   );
 }
-function vendorFixture(root) {
-  source(root);
-  writeFileSync(
+function vendorFixture(fs, root) {
+  source(fs, root);
+  fs.writeFileSync(
     join(root, "package.json"),
     JSON.stringify({
       devDependencies: { mermaid: "11.16.1", katex: "0.18.3" },
     }),
   );
   for (const name of ["mermaid", "katex"]) {
-    mkdirSync(join(root, "node_modules", name, "dist"), { recursive: true });
-    writeFileSync(
+    fs.mkdirSync(join(root, "node_modules", name, "dist"), { recursive: true });
+    fs.writeFileSync(
       join(root, "node_modules", name, "package.json"),
       JSON.stringify({ version: name === "mermaid" ? "11.16.1" : "0.18.3" }),
     );
   }
-  mkdirSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min"), {
+  fs.mkdirSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min"), {
     recursive: true,
   });
-  writeFileSync(
+  fs.writeFileSync(
     join(root, "node_modules/mermaid/dist/mermaid.esm.min.mjs"),
     "graph",
   );
-  writeFileSync(
+  fs.writeFileSync(
     join(
       root,
       "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs",
     ),
     "old",
   );
-  writeFileSync(
+  fs.writeFileSync(
     join(
       root,
       "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs",
     ),
     "fixture row expression fill:at?o:f,stroke:i",
   );
-  writeFileSync(
+  fs.writeFileSync(
     join(root, "node_modules/katex/dist/katex.mjs"),
     'var version = "0.18.3";',
   );
 }
 
 test("coverage uses raw independent metrics and rejects every language below threshold", () =>
-  scratch((root) => {
-    source(root);
-    reports(root);
-    const result = checkCoverage(root, 0);
+  scratch((root, fs) => {
+    source(fs, root);
+    reports(fs, root);
+    const result = checkCoverage(root, 0, fs);
     assert.equal(result.lua.percent, 99);
     assert.equal(result.js.total, 200);
     for (const lang of ["go", "lua", "js"]) {
@@ -136,48 +139,48 @@ test("coverage uses raw independent metrics and rejects every language below thr
                   "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
                 },
               };
-      reports(root, bad);
+      reports(fs, root, bad);
       assert.throws(
-        () => checkCoverage(root, 0),
+        () => checkCoverage(root, 0, fs),
         new RegExp(lang + " coverage below"),
       );
     }
   }));
 test("coverage rejects stale, missing, malformed, zero and unloaded reports", () =>
-  scratch((root) => {
-    source(root);
-    reports(root);
-    assert.throws(() => checkCoverage(root, Date.now() + 1000), /stale/);
-    reports(root, { go: "mode: set\nmalformed" });
-    assert.throws(() => checkCoverage(root, 0), /Malformed/);
-    reports(root, {
+  scratch((root, fs) => {
+    source(fs, root);
+    reports(fs, root);
+    assert.throws(() => checkCoverage(root, 1000, fs), /stale/);
+    reports(fs, root, { go: "mode: set\nmalformed" });
+    assert.throws(() => checkCoverage(root, 0, fs), /Malformed/);
+    reports(fs, root, {
       go: "mode: set\ngithub.com/wahidyankf/media-glance/main.go:1.1,1.2 0 0\n",
     });
-    assert.throws(() => checkCoverage(root, 0), /below/);
-    reports(root, { lua: { files: {} } });
-    assert.throws(() => checkCoverage(root, 0), /incomplete/);
-    reports(root, {
+    assert.throws(() => checkCoverage(root, 0, fs), /below/);
+    reports(fs, root, { lua: { files: {} } });
+    assert.throws(() => checkCoverage(root, 0, fs), /incomplete/);
+    reports(fs, root, {
       lua: { files: { "lua/init.lua": { covered: 101, total: 100 } } },
     });
-    assert.throws(() => checkCoverage(root, 0), /Invalid/);
-    reports(root, {
+    assert.throws(() => checkCoverage(root, 0, fs), /Invalid/);
+    reports(fs, root, {
       js: { "unknown.js": { lines: { covered: 1, total: 1 } } },
     });
-    assert.throws(() => checkCoverage(root, 0), /Unexpected/);
-    reports(root);
-    writeFileSync(join(root, "web/unloaded.js"), "");
-    assert.throws(() => checkCoverage(root, 0), /inventory/);
-    rmSync(join(root, ".coverage/go.out"));
-    assert.throws(() => checkCoverage(root, 0), /ENOENT/);
+    assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/);
+    reports(fs, root);
+    fs.writeFileSync(join(root, "web/unloaded.js"), "");
+    assert.throws(() => checkCoverage(root, 0, fs), /inventory/);
+    fs.rmSync(join(root, ".coverage/go.out"));
+    assert.throws(() => checkCoverage(root, 0, fs), /ENOENT/);
   }));
 test("inventory is recursive and ignores generated vendor; subprocesses fail closed", () =>
-  scratch((root) => {
-    source(root);
-    mkdirSync(join(root, "web/vendor"));
-    writeFileSync(join(root, "web/vendor/upstream.js"), "");
-    mkdirSync(join(root, "web/nested"));
-    writeFileSync(join(root, "web/nested/other.js"), "");
-    assert.deepEqual(inventory(root, "web", /\.js$/), [
+  scratch((root, fs) => {
+    source(fs, root);
+    fs.mkdirSync(join(root, "web/vendor"));
+    fs.writeFileSync(join(root, "web/vendor/upstream.js"), "");
+    fs.mkdirSync(join(root, "web/nested"));
+    fs.writeFileSync(join(root, "web/nested/other.js"), "");
+    assert.deepEqual(inventory(root, "web", /\.js$/, fs), [
       "web/app.js",
       "web/nested/other.js",
     ]);
@@ -192,56 +195,56 @@ test("inventory is recursive and ignores generated vendor; subprocesses fail clo
     );
   }));
 test("vendor stages only the selected Mermaid graph with patched exact KaTeX", () =>
-  scratch((root) => {
-    vendorFixture(root);
-    writeFileSync(
+  scratch((root, fs) => {
+    vendorFixture(fs, root);
+    fs.writeFileSync(
       join(
         root,
         "node_modules/mermaid/dist/chunks/mermaid.esm.min/debug.mjs.map",
       ),
       "large source map",
     );
-    vendor(root);
+    vendor(root, fs);
     assert.throws(
       () =>
-        readFileSync(
+        fs.readFileSync(
           join(root, "web/vendor/chunks/mermaid.esm.min/debug.mjs.map"),
         ),
       /ENOENT/,
     );
     assert.equal(
-      readFileSync(
+      fs.readFileSync(
         join(root, "web/vendor/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"),
         "utf8",
       ),
       'var version = "0.18.3";',
     );
-    writeFileSync(
+    fs.writeFileSync(
       join(root, "node_modules/katex/package.json"),
       '{"version":"0.0.0"}',
     );
-    assert.throws(() => vendor(root), /exact pin/);
-    writeFileSync(
+    assert.throws(() => vendor(root, fs), /exact pin/);
+    fs.writeFileSync(
       join(root, "node_modules/katex/package.json"),
       '{"version":"0.18.3"}',
     );
-    writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "wrong");
-    assert.throws(() => vendor(root), /marker/);
-    writeFileSync(
+    fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "wrong");
+    assert.throws(() => vendor(root, fs), /marker/);
+    fs.writeFileSync(
       join(root, "node_modules/katex/dist/katex.mjs"),
       'var version = "0.18.3";',
     );
-    rmSync(
+    fs.rmSync(
       join(
         root,
         "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs",
       ),
     );
-    assert.throws(() => vendor(root), /chunk changed/);
+    assert.throws(() => vendor(root, fs), /chunk changed/);
   }));
 test("ER compatibility staging preserves explicit fill and refuses missing or drifted renderer input", () =>
-  scratch((root) => {
-    vendorFixture(root);
+  scratch((root, fs) => {
+    vendorFixture(fs, root);
     const source = join(
       root,
       "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs",
@@ -250,65 +253,69 @@ test("ER compatibility staging preserves explicit fill and refuses missing or dr
       root,
       "web/vendor/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs",
     );
-    vendor(root);
+    vendor(root, fs);
     assert.match(
-      readFileSync(output, "utf8"),
+      fs.readFileSync(output, "utf8"),
       /fill:\/\(\^\|;\)fill:\/\.test\(g\)\?O\.fill:at\?o:f,stroke:i/,
     );
-    assert.match(readFileSync(source, "utf8"), /fill:at\?o:f,stroke:i/);
+    assert.match(fs.readFileSync(source, "utf8"), /fill:at\?o:f,stroke:i/);
     for (const changed of [
       "changed renderer",
       "fill:at?o:f,stroke:i fill:at?o:f,stroke:i",
     ]) {
-      writeFileSync(source, changed);
+      fs.writeFileSync(source, changed);
       assert.throws(
-        () => vendor(root),
+        () => vendor(root, fs),
         /ER renderer compatibility input changed/,
       );
     }
-    rmSync(source);
-    assert.throws(() => vendor(root), /ENOENT/);
+    fs.rmSync(source);
+    assert.throws(() => vendor(root, fs), /ENOENT/);
   }));
 test("source and release builds select targets, checksums and stop on build failures", () =>
-  scratch((root) => {
+  scratch((root, fs) => {
     const calls = [];
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
       if (args.includes("-o"))
-        writeFileSync(args[args.indexOf("-o") + 1], "synthetic executable");
+        fs.writeFileSync(args[args.indexOf("-o") + 1], "synthetic executable");
       return { status: 0 };
     };
-    mkdirSync(join(root, "build"));
-    build(root, run, "darwin", "x64");
-    build(root, run, "linux", "arm64");
-    release(root, run);
+    fs.mkdirSync(join(root, "build"));
+    build(root, run, "darwin", "x64", {});
+    build(root, run, "linux", "arm64", {});
+    release(root, run, fs, {});
     assert.equal(calls[0].opts.env.GOARCH, "amd64");
     assert.equal(calls[1].opts.env.GOARCH, "arm64");
-    const checksums = readFileSync(join(root, "dist/checksums.txt"), "utf8");
+    const checksums = fs.readFileSync(join(root, "dist/checksums.txt"), "utf8");
     assert.equal(checksums.trim().split("\n").length, 4);
     assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/);
-    assert.throws(() => release(root, () => ({ status: 3 })), /exited 3/);
+    assert.throws(
+      () => release(root, () => ({ status: 3 }), fs, {}),
+      /exited 3/,
+    );
   }));
 test("test targets run their entries in order with fresh reports and refuse a missing report", () =>
-  scratch((root) => {
-    vendorFixture(root);
+  scratch((root, fs) => {
+    vendorFixture(fs, root);
     const calls = [];
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
       if (args.includes("-o"))
-        writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
+        fs.writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
       if (
         (command === "go" && args.includes("-coverprofile=.coverage/go.out")) ||
         args.includes("test/lua/unit.lua") ||
         args.includes("c8")
       )
-        reports(root);
+        reports(fs, root);
       return {
         status: 0,
         stdout: command === "nvim" ? "/synthetic/runtime" : "",
       };
     };
-    dispatch("test-quick", root, run, undefined, () => 0);
+    const io = dispatchIo(fs);
+    dispatch("test-quick", root, run, io, clock);
     const at = (predicate) => calls.findIndex((call) => predicate(call));
     const quick = [
       at((call) => call.args.includes("biome")),
@@ -326,9 +333,9 @@ test("test targets run their entries in order with fresh reports and refuse a mi
       quick.join(" "),
     );
     assert.ok(calls.some((call) => call.args.includes("-race")) === false);
-    dispatch("test-integration", root, run, undefined, () => 0);
-    dispatch("test-e2e", root, run, undefined, () => 0);
-    dispatch("test-behaviour-coverage", root, run, undefined, () => 0);
+    dispatch("test-integration", root, run, io, clock);
+    dispatch("test-e2e", root, run, io, clock);
+    dispatch("test-behaviour-coverage", root, run, io, clock);
     assert.ok(calls.some((call) => call.args.includes("-race")));
     assert.ok(calls.some((call) => call.args.includes("playwright")));
     for (const call of calls.filter(
@@ -376,8 +383,8 @@ test("test targets run their entries in order with fresh reports and refuse a mi
             status: 0,
             stdout: command === "gofmt" ? "main.go" : "",
           }),
-          undefined,
-          () => 0,
+          io,
+          clock,
         ),
       /entry lint-format failed: gofmt printed output/,
     );
@@ -387,8 +394,8 @@ test("test targets run their entries in order with fresh reports and refuse a mi
           "test-quick",
           root,
           () => ({ status: 0, stdout: "" }),
-          undefined,
-          () => 0,
+          io,
+          clock,
         ),
       /entry lint-format failed: nvim printed no VIMRUNTIME/,
     );
@@ -402,14 +409,14 @@ test("test targets run their entries in order with fresh reports and refuse a mi
               args.includes("-coverprofile=.coverage/go.out") ||
               args.includes("test/lua/unit.lua")
             )
-              reports(root);
+              reports(fs, root);
             return {
               status: args.includes("c8") ? 1 : 0,
               stdout: command === "nvim" ? "/synthetic/runtime" : "",
             };
           },
-          undefined,
-          () => 0,
+          io,
+          clock,
         ),
       /entry unit-js failed/,
     );
@@ -418,49 +425,62 @@ test("test targets run their entries in order with fresh reports and refuse a mi
         dispatch(
           "test-quick",
           root,
-          (command, args) => ({
+          (command) => ({
             status: 0,
             stdout: command === "nvim" ? "/synthetic/runtime" : "",
           }),
-          undefined,
-          () => 0,
+          io,
+          clock,
         ),
       /entry unit-go failed: go coverage report is stale|ENOENT/,
     );
-    assert.throws(() => dispatch("fast", root, run), /Unknown command/);
-    assert.throws(() => dispatch("unit", root, run), /Unknown command/);
-    assert.throws(() => dispatch("complete", root, run), /Unknown command/);
-    assert.throws(() => dispatch("missing", root, run), /Unknown/);
+    assert.throws(
+      () => dispatch("fast", root, run, io, clock),
+      /Unknown command/,
+    );
+    assert.throws(
+      () => dispatch("unit", root, run, io, clock),
+      /Unknown command/,
+    );
+    assert.throws(
+      () => dispatch("complete", root, run, io, clock),
+      /Unknown command/,
+    );
+    assert.throws(() => dispatch("missing", root, run, io, clock), /Unknown/);
     let installed = false;
-    dispatch("tools", root, run, undefined, Date.now, () => {
+    dispatch("tools", root, run, io, clock, () => {
       installed = true;
     });
     assert.ok(installed);
-    assert.equal(main([], root).code, 1);
-    assert.equal(main(["missing"], root).code, 1);
-    assert.equal(main(["test-quick", "extra"], root).code, 1);
-    assert.equal(main(["setup"], root, { run }).code, 0);
+    assert.equal(main([], root, options(run, fs)).code, 1);
+    assert.equal(main(["missing"], root, options(run, fs)).code, 1);
+    assert.equal(main(["test-quick", "extra"], root, options(run, fs)).code, 1);
+    assert.equal(main(["setup"], root, options(run, fs)).code, 0);
   }));
 
 test("Go coverage merges duplicated package blocks and rejects inconsistent blocks or unexpected sources", () =>
-  scratch((root) => {
-    source(root);
+  scratch((root, fs) => {
+    source(fs, root);
     const row = "github.com/wahidyankf/media-glance/main.go:1.1,1.2";
-    reports(root, { go: `mode: set\n${row} 100 0\n${row} 100 1\n` });
-    assert.deepEqual(checkCoverage(root, 0).go, {
+    reports(fs, root, {
+      go: "mode: set\n" + row + " 100 0\n" + row + " 100 1\n",
+    });
+    assert.deepEqual(checkCoverage(root, 0, fs).go, {
       covered: 100,
       total: 100,
       percent: 100,
     });
-    reports(root, { go: `mode: set\n${row} 100 0\n${row} 99 1\n` });
-    assert.throws(() => checkCoverage(root, 0), /Inconsistent/);
-    reports(root, { go: "mode: invalid\n" });
-    assert.throws(() => checkCoverage(root, 0), /mode/);
-    reports(root, { go: "mode: set\nother.go:1.1,1.2 1 1\n" });
-    assert.throws(() => checkCoverage(root, 0), /Unexpected/);
+    reports(fs, root, {
+      go: "mode: set\n" + row + " 100 0\n" + row + " 99 1\n",
+    });
+    assert.throws(() => checkCoverage(root, 0, fs), /Inconsistent/);
+    reports(fs, root, { go: "mode: invalid\n" });
+    assert.throws(() => checkCoverage(root, 0, fs), /mode/);
+    reports(fs, root, { go: "mode: set\nother.go:1.1,1.2 1 1\n" });
+    assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/);
   }));
 test("wiring prints each finding and fails the run, and passes when none is found", () =>
-  scratch((root) => {
+  scratch((root, fs) => {
     const lines = [];
     const finding = {
       path: "scripts/gates.mjs",
@@ -471,36 +491,56 @@ test("wiring prints each finding and fails the run, and passes when none is foun
     };
     assert.throws(
       () =>
-        dispatch("wiring", root, undefined, {
-          out: (line) => lines.push(line),
-          wiring: () => [finding],
-        }),
+        dispatch(
+          "wiring",
+          root,
+          noSubprocess,
+          dispatchIo(fs, {
+            out: (line) => lines.push(line),
+            wiring: () => [finding],
+          }),
+          clock,
+        ),
       /wiring: 1 finding/,
     );
     assert.deepEqual(lines, ["scripts/gates.mjs:7 W07 pre-push entry unit"]);
     assert.deepEqual(
-      dispatch("wiring", root, undefined, { wiring: () => [] }),
+      dispatch(
+        "wiring",
+        root,
+        noSubprocess,
+        dispatchIo(fs, { wiring: () => [] }),
+        clock,
+      ),
       [],
     );
     assert.throws(
-      () => dispatch("wiring", root, undefined, { out: () => {} }),
+      () =>
+        dispatch(
+          "wiring",
+          root,
+          noSubprocess,
+          dispatchIo(fs, { out: () => {} }),
+          clock,
+        ),
       /wiring: \d+ finding/,
     );
   }));
 
 test("build, release, and browser install dispatch their commands", () =>
-  scratch((root) => {
-    vendorFixture(root);
+  scratch((root, fs) => {
+    vendorFixture(fs, root);
     const calls = [];
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
       if (args.includes("-o"))
-        writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
+        fs.writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
       return { status: 0, stdout: "" };
     };
-    dispatch("build", root, run, undefined, () => 0);
-    dispatch("release", root, run);
-    dispatch("browser-install", root, run);
+    const io = dispatchIo(fs);
+    dispatch("build", root, run, io, clock);
+    dispatch("release", root, run, io, clock);
+    dispatch("browser-install", root, run, io, clock);
     assert.ok(calls.some((call) => call.args.includes("-trimpath")));
     const install = calls.find((call) => call.args.includes("install"));
     assert.equal(install.command, "npx");

@@ -23,11 +23,14 @@ function fakeDeps(overrides = {}) {
       calls.push({ command, args, options });
       return { status: 0, stdout: "" };
     },
+    env: {},
+    execPath: "/node",
     io: {
       mkdirSync: (path) => calls.push({ mkdir: path }),
       rmSync: (path) => calls.push({ remove: path }),
       readFileSync: () => "",
       statSync: () => ({ mtimeMs: 0 }),
+      readdirSync: () => [],
     },
     now: () => 1,
     readStdin: () => "",

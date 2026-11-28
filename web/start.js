@@ -1,3 +1,8 @@
 import { boot } from "./app.js";
 
-await boot(window);
+// The page starts once a window exists. A test passes its own window to start.
+export function start(win = window) {
+  return boot(win);
+}
+
+if (typeof window !== "undefined") await start();

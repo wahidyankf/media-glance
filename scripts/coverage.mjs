@@ -4,11 +4,12 @@ import { join, relative } from "node:path";
 // Coverage inventory and the 99% floor, per runtime (contract C15). A whole run
 // checks all three runtimes; a runtime's entry checks only its own report.
 
-export function inventory(root, directory, suffix) {
+export function inventory(root, directory, suffix, io = { readdirSync }) {
   const result = [];
-  for (const entry of readdirSync(join(root, directory), {
+  const listing = io.readdirSync(join(root, directory), {
     withFileTypes: true,
-  }).sort((a, b) => a.name.localeCompare(b.name))) {
+  });
+  for (const entry of listing.sort((a, b) => a.name.localeCompare(b.name))) {
     const name = join(directory, entry.name);
     if (
       [
@@ -23,7 +24,7 @@ export function inventory(root, directory, suffix) {
       ].includes(entry.name)
     )
       continue;
-    if (entry.isDirectory()) result.push(...inventory(root, name, suffix));
+    if (entry.isDirectory()) result.push(...inventory(root, name, suffix, io));
     else if (suffix.test(entry.name)) result.push(name.split("\\").join("/"));
   }
   return result;
@@ -31,22 +32,22 @@ export function inventory(root, directory, suffix) {
 export function checkCoverage(
   root,
   since,
-  io = { readFileSync, statSync },
+  io = { readFileSync, statSync, readdirSync },
   sources,
   languages = ["go", "lua", "js"],
 ) {
   const files = sources ?? {
-    go: inventory(root, ".", /\.go$/).filter(
+    go: inventory(root, ".", /\.go$/, io).filter(
       (p) =>
         !p.includes("/worktrees/") &&
         !p.startsWith("worktrees/") &&
         !p.endsWith("_test.go") &&
         !p.startsWith("node_modules/"),
     ),
-    lua: inventory(root, "lua", /\.lua$/),
+    lua: inventory(root, "lua", /\.lua$/, io),
     js: [
-      ...inventory(root, "web", /\.js$/),
-      ...inventory(root, "scripts", /\.mjs$/),
+      ...inventory(root, "web", /\.js$/, io),
+      ...inventory(root, "scripts", /\.mjs$/, io),
     ],
   };
   const reports = {

@@ -105,7 +105,7 @@ export const registry = [
     ...ctx
       .inventory("web", /\.js$/)
       .concat(ctx.inventory("scripts", /\.mjs$/))
-      .map((file) => cmd([process.execPath, "--check", file])),
+      .map((file) => cmd([ctx.execPath, "--check", file])),
     cmd(["go", "vet", "./..."], { env: goEnv }),
     cmd(["golangci-lint", "run"], { env: goEnv }),
     cmd(["gofmt", "-l", "."], { mustBeSilent: true }),
@@ -209,14 +209,20 @@ export const registry = [
   entry("integration-lua", ["pull-request"], "affected", "integration", () => [
     cmd(["nvim", "--headless", "-u", "NONE", "-l", "test/lua/integration.lua"]),
   ]),
-  entry("integration-js", ["pull-request"], "affected", "integration", () => [
-    cmd([
-      process.execPath,
-      "--test",
-      "--test-concurrency=2",
-      "test/integration/*.test.mjs",
-    ]),
-  ]),
+  entry(
+    "integration-js",
+    ["pull-request"],
+    "affected",
+    "integration",
+    (ctx) => [
+      cmd([
+        ctx.execPath,
+        "--test",
+        "--test-concurrency=2",
+        "test/integration/*.test.mjs",
+      ]),
+    ],
+  ),
   entry("commit-messages", ["pull-request"], "range", "message", (ctx) => [
     cmd([
       "npx",
@@ -255,8 +261,8 @@ export const registry = [
     cmd(["shfmt", "-w", ...shellFiles]),
     cmd(["git", "diff", "--exit-code"]),
   ]),
-  entry("wiring", ["pull-request"], "global", "wiring", () => [
-    cmd([process.execPath, "scripts/cli.mjs", "wiring"]),
+  entry("wiring", ["pull-request"], "global", "wiring", (ctx) => [
+    cmd([ctx.execPath, "scripts/cli.mjs", "wiring"]),
   ]),
   entry("e2e", ["scheduled"], "global", "e2e", (ctx) => [
     cmd(["npx", "--no-install", "playwright", "test", "--workers=1"], {
