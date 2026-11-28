@@ -9,6 +9,7 @@ assert(vim.fn.executable(BUILD) == 1, 'run npm run build explicitly before behav
 local FIXTURE = vim.fn.tempname() .. '-media-glance-behaviour'
 vim.fn.mkdir(FIXTURE, 'p')
 FIXTURE = vim.uv.fs_realpath(FIXTURE)
+local SOCKETS = dofile(REPO .. '/test/lua/socket-directory.lua')(FIXTURE)
 local DIGEST = string.rep('a', 64)
 local INSTANCE = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 local ASSET_DARWIN = 'media-glance_v0.6.0_darwin_arm64'
@@ -228,7 +229,7 @@ end
 local function child(options)
   options = options or {}
   local index = #children + 1
-  local socket = FIXTURE .. '/child-' .. index .. '.sock'
+  local socket = SOCKETS .. '/child-' .. index .. '.sock'
   local env = { PATH = options.path or REAL }
   for name, value in pairs(options.env or {}) do
     env[name] = value
@@ -1278,6 +1279,37 @@ local function test_lifecycle_opening_while_stopping_asks_to_open_again()
   expect(not lifecycle_answers(running.port), 'the stopped server still answers on its port')
 end
 
+-- @scenario specs/behaviours/server-lifecycle.feature: Shutdown and Neovim exit stop only this session's server
+-- A viewer that takes a moment to stop. It records any TERM that arrives before it finishes stopping.
+local function test_lifecycle_exit_lets_the_server_finish_stopping()
+  local events = dir 'slow-stop' .. '/events'
+  local slow = dir 'slow-viewer' .. '/media-glance'
+  script(
+    slow,
+    table.concat({
+      '#!/bin/sh',
+      ("trap 'echo term >> %s; exit 143' TERM"):format(events),
+      ('echo started >> %s'):format(events),
+      'while read -r line; do [ "$line" = stop ] && break; done',
+      'sleep 1',
+      ('echo stopped >> %s'):format(events),
+    }, '\n')
+  )
+  local c = child({})
+  setup_child(c, { binary = slow, state_dir = state_dir 'lifecycle-slow-stop' })
+  rpc(c, 'vim.cmd("MediaGlanceOpen")')
+  wait_until(function()
+    return vim.fn.filereadable(events) == 1
+  end, 'the slow viewer did not start')
+  vim.rpcnotify(c.channel, 'nvim_exec_lua', 'vim.cmd("qall")', {})
+  expect(vim.fn.jobwait({ c.job }, 8000)[1] == 0, 'the session did not exit normally')
+  local recorded = vim.fn.readfile(events)
+  expect(
+    vim.deep_equal(recorded, { 'started', 'stopped' }),
+    'Neovim exit interrupted the server while it was stopping: ' .. table.concat(recorded, ' ')
+  )
+end
+
 local tests = {
   test_setup_commands_and_keymaps,
   test_picker_prompts_order_and_rows,
@@ -1323,6 +1355,7 @@ local tests = {
   test_lifecycle_reopening_while_starting_keeps_newest_file,
   test_lifecycle_browser_opens_the_saved_file,
   test_lifecycle_shutdown_and_exit_stop_only_this_session,
+  test_lifecycle_exit_lets_the_server_finish_stopping,
   test_lifecycle_opening_while_stopping_asks_to_open_again,
 }
 
@@ -1346,6 +1379,9 @@ for _, state in ipairs(state_dirs) do
 end
 vim.system({ 'chmod', '-R', 'u+w', FIXTURE }):wait()
 vim.fn.delete(FIXTURE, 'rf')
+if SOCKETS ~= FIXTURE then
+  vim.fn.delete(SOCKETS, 'rf')
+end
 if not ok then
   failures[#failures + 1] = failure
 end

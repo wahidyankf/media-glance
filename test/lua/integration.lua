@@ -7,6 +7,7 @@ local workspace, other, state = fixture .. workspace_name, fixture .. '/other', 
 vim.fn.mkdir(workspace .. '/nested', 'p')
 vim.fn.mkdir(other, 'p')
 fixture = vim.uv.fs_realpath(fixture)
+local sockets = dofile(repository .. '/test/lua/socket-directory.lua')(fixture)
 workspace, other, state = fixture .. workspace_name, fixture .. '/other', fixture .. '/state'
 vim.fn.writefile({ '# initial' }, workspace .. '/first #1.md')
 vim.fn.writefile({ '# focused' }, workspace .. '/nested/second #2.md')
@@ -63,7 +64,7 @@ vim.fn.writefile({
 }, init)
 local function start()
   local index = #hosts + 1
-  local socket = fixture .. '/' .. index .. '.sock'
+  local socket = sockets .. '/' .. index .. '.sock'
   local stderr = {}
   local job = vim.fn.jobstart(
     { vim.v.progpath, '--headless', '-u', init, '-i', 'NONE', '--listen', socket, workspace .. '/first #1.md' },
@@ -384,6 +385,9 @@ cleanup_step(function()
   end
 end)
 cleanup_step(function()
+  if sockets ~= fixture then
+    vim.fn.delete(sockets, 'rf')
+  end
   assert(vim.fn.delete(fixture, 'rf') == 0 and not vim.uv.fs_stat(fixture), 'fixture removal failed')
 end)
 -- The behaviour scenarios run after the fixture above is removed, each in its own child Neovim processes.

@@ -79,6 +79,7 @@ local function start(servers)
     next_job = 100,
     sent = {},
     closed = {},
+    waits = {},
     notices = {},
     browsers = {},
     timers = {},
@@ -138,6 +139,10 @@ local function start(servers)
       error(world.close_error, 0)
     end
     return 1
+  end)
+  host:override('vim.fn.jobwait', function(jobs, timeout)
+    world.waits[#world.waits + 1] = { jobs = jobs, timeout = timeout }
+    return { 0 }
   end)
   return world
 end
@@ -1103,6 +1108,31 @@ local function test_opening_while_stopping_asks_to_open_again()
   expect(world.next_job == 101, 'a new server was started while the old one was stopping')
 end
 
+-- @scenario specs/behaviours/server-lifecycle.feature: Shutdown and Neovim exit stop only this session's server
+local function test_exit_waits_for_the_owned_server_to_stop()
+  start()
+  local media = setup_plugin({ binary = '/bin/sh' })
+  media.open()
+  host:flush()
+  ready(101, server(57300))
+  vim.api.nvim_exec_autocmds('VimLeavePre', {})
+  host:flush()
+  expect(#world.waits == 1, 'Neovim exit did not wait for the owned server to stop')
+  expect(
+    world.waits[1].jobs[1] == 101 and world.waits[1].timeout == 10000,
+    'Neovim exit waited on the wrong job or for the wrong bound'
+  )
+end
+
+-- @scenario specs/behaviours/server-lifecycle.feature: Shutdown and Neovim exit stop only this session's server
+local function test_exit_without_a_server_does_not_wait()
+  start()
+  setup_plugin({ binary = '/bin/sh' })
+  vim.api.nvim_exec_autocmds('VimLeavePre', {})
+  host:flush()
+  expect(#world.waits == 0, 'Neovim exit waited with no server to stop')
+end
+
 local tests = {
   test_setup_creates_each_user_command,
   test_running_setup_again_replaces_the_commands,
@@ -1155,6 +1185,8 @@ local tests = {
   test_reopening_while_starting_keeps_newest_file,
   test_browser_opens_the_saved_file_once_ready,
   test_shutdown_and_exit_stop_only_this_session,
+  test_exit_waits_for_the_owned_server_to_stop,
+  test_exit_without_a_server_does_not_wait,
   test_opening_while_stopping_asks_to_open_again,
 }
 
