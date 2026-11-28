@@ -97,9 +97,7 @@ func TestCLIValidationAndVersion(t *testing.T) {
 			t.Fatal(code)
 		}
 	}
-	saved := os.Args
-	os.Args = []string{"media-glance"}
-	t.Cleanup(func() { os.Args = saved })
+	host.args = nil
 	main()
 }
 func TestListenPortAllocation(t *testing.T) {
@@ -155,7 +153,7 @@ func TestServeMemoryBoundaries(t *testing.T) {
 }
 func TestOwnershipPipeErrors(t *testing.T) {
 	fakeHost(t)
-	file := os.Stdin
+	file := &fakeDescriptor{name: "pipe"}
 	host.dup = func(int) (int, error) { return 0, errBoundary }
 	if _, e := interruptibleInput(file); e == nil {
 		t.Fatal("dup")
@@ -173,7 +171,7 @@ func TestOwnershipPipeErrors(t *testing.T) {
 	}
 	host.nonblock = func(int, bool) error { return nil }
 	host.newFile = func(uintptr, string) io.ReadCloser { return &readStream{Reader: bytes.NewReader(nil)} }
-	host.closeFile = func(*os.File) error { return errBoundary }
+	host.closeFile = func(io.Closer) error { return errBoundary }
 	if _, e := interruptibleInput(file); e == nil {
 		t.Fatal("inherited close")
 	}
@@ -183,11 +181,24 @@ func TestOwnershipPipeErrors(t *testing.T) {
 	if _, e := interruptibleInput(file); e == nil {
 		t.Fatal("replacement close")
 	}
-	host.closeFile = func(*os.File) error { return nil }
+	host.closeFile = func(io.Closer) error { return nil }
 	if _, e := interruptibleInput(file); e != nil {
 		t.Fatal(e)
 	}
+	if e := closeDescriptor(&fakeDescriptor{readStream: readStream{closeErr: errBoundary}}); !errors.Is(e, errBoundary) {
+		t.Fatal(e)
+	}
 }
+
+// fakeDescriptor stands in for an inherited ownership pipe. It has a descriptor
+// and a name, but no operating-system resource behind them.
+type fakeDescriptor struct {
+	readStream
+	name string
+}
+
+func (f *fakeDescriptor) Fd() uintptr  { return 0 }
+func (f *fakeDescriptor) Name() string { return f.name }
 
 func TestCLIFocusedFileSelection(t *testing.T) {
 	for _, initial := range []string{"", "/workspace/docs/a.md", "/outside/missing"} {
@@ -265,7 +276,9 @@ func TestServeFailureAndOwnerDeath(t *testing.T) {
 					}
 					return nil
 				}
-				host.ticker = func(time.Duration) *time.Ticker { return time.NewTicker(time.Millisecond) }
+				ticks := make(chan time.Time, 1)
+				ticks <- time.Time{}
+				host.ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} }
 			case "cleanup-error":
 				host.remove = func(name string) error {
 					if strings.HasSuffix(name, ".json") {
@@ -275,7 +288,7 @@ func TestServeFailureAndOwnerDeath(t *testing.T) {
 				}
 			case "interrupt-error":
 				host.dup = func(int) (int, error) { return 0, errBoundary }
-				input = os.Stdin
+				input = &fakeDescriptor{name: "pipe"}
 				expect = true
 			}
 			e := serve(context.Background(), "/workspace", "/state", "", 1, input, output)

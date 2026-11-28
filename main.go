@@ -19,8 +19,8 @@ import (
 )
 
 func main() {
-	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "media viewer:", err)
+	if err := run(host.args, host.stdin, host.stdout); err != nil {
+		host.stderr.Println("media viewer:", err)
 		host.exit(1)
 	}
 }
@@ -41,6 +41,7 @@ func run(args []string, input io.ReadCloser, output io.Writer) error {
 		}{version, 1})
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags.SetOutput(host.stderr.Writer())
 	state := flags.String("state-dir", "", "private registry directory")
 	root := flags.String("root", "", "absolute workspace directory")
 	owner := flags.Int("owner-pid", 0, "owning Neovim process")
@@ -135,7 +136,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 	}
 	defer func() {
 		if err := input.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
-			fmt.Fprintln(os.Stderr, "owner input cleanup:", err)
+			host.stderr.Println("owner input cleanup:", err)
 		}
 	}()
 	if err := host.kill(owner, 0); err != nil {
@@ -147,7 +148,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 	}
 	defer func() {
 		if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			fmt.Fprintln(os.Stderr, "listener close:", err)
+			host.stderr.Println("listener close:", err)
 		}
 	}()
 	record, err := newRecord(root, port, owner, initial)
@@ -162,7 +163,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 	}
 	defer func() {
 		if err := files.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, "workspace close:", err)
+			host.stderr.Println("workspace close:", err)
 		}
 	}()
 	app := &viewer{root: root, files: files, record: record, stop: cancel}
@@ -188,7 +189,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 			}
 		}
 		if err := scanner.Err(); err != nil && ctx.Err() == nil {
-			fmt.Fprintln(os.Stderr, "owner input:", err)
+			host.stderr.Println("owner input:", err)
 		}
 		cancel()
 	}()
@@ -216,7 +217,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 		if startupErr == nil {
 			defer func() {
 				if err := removeRecord(state, record.Instance); err != nil {
-					fmt.Fprintln(os.Stderr, "registry cleanup:", err)
+					host.stderr.Println("registry cleanup:", err)
 				}
 			}()
 			startupErr = json.NewEncoder(output).Encode(record.readyRecord)
@@ -225,21 +226,21 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 	if startupErr != nil {
 		cancel()
 		if err := input.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, "owner input close:", err)
+			host.stderr.Println("owner input close:", err)
 		}
 		if err := server.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, "server close:", err)
+			host.stderr.Println("server close:", err)
 		}
 		workers.Wait()
 		return startupErr
 	}
 	<-ctx.Done()
 	if err := input.Close(); err != nil {
-		fmt.Fprintln(os.Stderr, "owner input close:", err)
+		host.stderr.Println("owner input close:", err)
 	}
 	// Closing active connections cancels SSE requests and releases their watches.
 	if err := server.Close(); err != nil {
-		fmt.Fprintln(os.Stderr, "server close:", err)
+		host.stderr.Println("server close:", err)
 	}
 	workers.Wait()
 	select {
@@ -251,7 +252,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 }
 
 func interruptibleInput(input io.ReadCloser) (io.ReadCloser, error) {
-	file, ok := input.(*os.File)
+	file, ok := input.(descriptorFile)
 	if !ok {
 		return input, nil
 	}

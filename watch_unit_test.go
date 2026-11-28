@@ -121,6 +121,7 @@ func TestWatchFactoryAndRefusals(t *testing.T) {
 	}
 	tooMany := "[" + strings.Repeat(`"",`, 256) + `""]`
 	unitResponse(t, v, "GET", "api/events?dirs="+url.QueryEscape(tooMany), 400)
+	fakeSubscription(t)
 	w := &failingResponse{}
 	v.events(w, unitRequest(v, "GET", "api/events?dirs=[]"))
 	host.subscription = func() (*watchSubscription, error) { return nil, errBoundary }
@@ -156,7 +157,9 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 			case "initial-write":
 				w.errAt = 1
 			case "keepalive", "keepalive-write":
-				host.ticker = func(time.Duration) *time.Ticker { return time.NewTicker(time.Millisecond) }
+				ticks := make(chan time.Time, 1)
+				ticks <- time.Time{}
+				host.ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} }
 				w.onWrite = func(n int) {
 					if n == 2 {
 						cancel()
@@ -244,4 +247,11 @@ func TestWatchListChangedResubscribes(t *testing.T) {
 		}
 	}}
 	v.events(w, unitRequest(v, "GET", "api/events?dirs=[]").WithContext(ctx))
+}
+
+func TestDefaultWatchTimerStopsBeforeItFires(t *testing.T) {
+	timer := newWatchTimer(time.Hour)
+	if !timer.Stop() {
+		t.Fatal("new watch timer had already fired")
+	}
 }
