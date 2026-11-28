@@ -21,6 +21,7 @@ policies:
       - specs/behaviours
     levels:
       unit:
+        - "*_unit_test.go"
         - boundary_test.go
         - lifecycle_unit_test.go
         - search_test.go
@@ -30,15 +31,19 @@ policies:
         - internal/media/files_test.go
         - internal/media/render_test.go
         - internal/media/syntax_test.go
+        - "internal/media/*_test.go"
         - test/lua/unit.lua
         - test/lua/core.lua
         - test/lua/installer.lua
         - test/lua/failures.lua
         - test/lua/copy.lua
+        - test/lua/behaviour-unit.lua
         - test/unit/*.test.mjs
       integration:
         - "*_integration_test.go"
         - test/lua/integration.lua
+        - test/lua/behaviour-integration.lua
         - test/integration/*.test.mjs
-      e2e:
         - test/browser/*.spec.mjs
+      e2e:
+        - test/lua/e2e.lua

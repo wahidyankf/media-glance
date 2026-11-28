@@ -321,20 +321,18 @@ test("commit-messages lints the declared range and wiring runs the runner check"
   assert.deepEqual(commandsOf(wiring)[0].args, ["scripts/cli.mjs", "wiring"]);
 });
 
-test("the scheduled surface runs the end-to-end suite with its browser path", () => {
+test("the scheduled surface runs the real installer test under nvim", () => {
   const deps = fakeDeps();
   runSurface({ surface: "scheduled" }, deps);
   const [call] = commandsOf(deps);
+  assert.equal(call.command, "nvim");
   assert.deepEqual(call.args, [
-    "--no-install",
-    "playwright",
-    "test",
-    "--workers=1",
+    "--headless",
+    "-u",
+    "NONE",
+    "-l",
+    "test/lua/e2e.lua",
   ]);
-  assert.equal(
-    call.options.env.PLAYWRIGHT_BROWSERS_PATH,
-    "/repo/.deps/playwright",
-  );
 });
 
 test("a test target runs its entries in the order it lists them", () => {

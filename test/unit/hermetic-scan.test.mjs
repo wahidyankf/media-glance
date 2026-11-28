@@ -33,13 +33,14 @@ function luaSpecs(overrides = {}) {
   return { ...files, ...overrides };
 }
 
-test("the Lua unit specs are the six unit files, and the runner is not among them", () => {
+test("the Lua unit specs are the seven unit files, and the runner is not among them", () => {
   assert.deepEqual(luaUnitSpecs, [
     "test/lua/unit.lua",
     "test/lua/core.lua",
     "test/lua/installer.lua",
     "test/lua/failures.lua",
     "test/lua/copy.lua",
+    "test/lua/behaviour-unit.lua",
     "test/lua/memory-host.lua",
   ]);
   assert.equal(luaUnitSpecs.includes("test/lua/runner.lua"), false);
@@ -151,6 +152,6 @@ test("runScan prints one line per finding and fails, or prints a summary and pas
   const passed = runScan(fakeIo(luaSpecs()), (line) => clean.push(line));
   assert.equal(passed, 0);
   assert.deepEqual(clean, [
-    "hermetic scan: 6 Lua specs and 0 JavaScript unit tests are clean",
+    "hermetic scan: 7 Lua specs and 0 JavaScript unit tests are clean",
   ]);
 });

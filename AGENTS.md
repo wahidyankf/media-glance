@@ -22,8 +22,9 @@ Keep platform configuration and personal workspace documents outside this reposi
 - Run `npm run test:quick` before pushing. The pre-push hook runs the leak scan over the pushed range, and the
   pre-commit hook formats staged files. Every hook calls `node scripts/cli.mjs gate <surface>`, and the registry in
   `scripts/gates.mjs` holds the entries.
-- Before declaring a change complete, run `npm run test:quick` and `npm run test:integration`. End-to-end tests run
-  through `npm run test:e2e` in the scheduled workflow.
+- Before declaring a change complete, run `npm run test:quick` and `npm run test:integration`. Browser journeys are
+  integration tests. The end-to-end test, which downloads the real release, runs through `npm run test:e2e` in the
+  scheduled workflow.
 - Maintain at least **99% independently** for Go statement coverage, Lua executable-line coverage, and JavaScript
   executable-line coverage. Do not average the runtimes or count integration/end-to-end tests toward the unit gate.
 - Include every authored production source in the coverage inventory, including CLI, lifecycle, installer, frontend,

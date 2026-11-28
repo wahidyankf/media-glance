@@ -1,8 +1,8 @@
 # GitHub workflows
 
-`pr-quality-gate.yml` runs the quality gate for pull requests, pushes to `main`, release tags matching `v*`, and manual
-workflow dispatches. `e2e.yml` runs the browser journeys on a weekly schedule, on pushes to `main`, and on manual
-dispatch. Both use native contributor tools and pin GitHub Actions to exact commits.
+`pr-quality-gate.yml` runs the quality gate for pull requests, pushes to `main`, release tags matching `v*`, and
+manual workflow dispatches. `e2e.yml` runs the installer end-to-end test on a weekly schedule, on pushes to `main`, and
+on manual dispatch. Both use native contributor tools and pin GitHub Actions to exact commits.
 
 ## Required checks
 
@@ -12,17 +12,19 @@ dispatch. Both use native contributor tools and pin GitHub Actions to exact comm
 job counts as a failure.
 
 The Lua unit and integration jobs run on Linux with Neovim 0.10.4 and 0.12.5, and on macOS with Neovim 0.12.5. The other
-jobs run on Linux. The Go jobs and the Lua integration job build the viewer first, because their tests serve the built
-binary and the embedded browser assets.
+jobs run on Linux. The Go jobs, the Lua integration job, and the integration-js job build the viewer first, because
+their tests serve the built binary and the embedded browser assets. The integration-js job also installs Chromium with
+`npm run browser:install` and runs the browser journeys.
 
 The commit-message and leak-scan jobs check the pull request's base and head commits. On a push they check the pushed
 range. On a tag push or a manual run they check the commits since the merge base with `origin/main`.
 
-## Browser journeys
+## End-to-end test
 
-`e2e.yml` builds the viewer, installs Chromium with `npm run browser:install`, and runs
-`node scripts/cli.mjs gate scheduled --entry e2e`. It stays outside the pull-request gate, so a browser regression
-appears on the next scheduled or main run.
+`e2e.yml` installs pinned Neovim 0.12.5 and runs `node scripts/cli.mjs gate scheduled --entry e2e`, which runs
+`test/lua/e2e.lua`. The test downloads the plugin's matching release from GitHub, installs it for the runner through the
+installer's checksum verification, and checks the binary's version. It stays outside the pull-request gate, so a release
+or network failure surfaces on the next scheduled or main run.
 
 ## Release artifacts
 

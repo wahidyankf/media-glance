@@ -339,6 +339,10 @@ test("test targets run their entries in order with fresh reports and refuse a mi
     dispatch("test-behaviour-coverage", root, run, io, clock);
     assert.ok(calls.some((call) => call.args.includes("-race")));
     assert.ok(calls.some((call) => call.args.includes("playwright")));
+    assert.equal(
+      calls.filter((call) => call.args.includes("test/lua/e2e.lua")).length,
+      1,
+    );
     for (const call of calls.filter(
       (item) => item.command === "go" && item.args[0] === "test",
     ))
@@ -573,6 +577,7 @@ test("hermetic-scan runs the scan over the repository and fails on a finding", (
     "installer.lua",
     "failures.lua",
     "copy.lua",
+    "behaviour-unit.lua",
     "memory-host.lua",
   ];
   const lua = Object.fromEntries(
@@ -595,7 +600,7 @@ test("hermetic-scan runs the scan over the repository and fails on a finding", (
     0,
   );
   assert.deepEqual(lines, [
-    "hermetic scan: 6 Lua specs and 1 JavaScript unit tests are clean",
+    "hermetic scan: 7 Lua specs and 1 JavaScript unit tests are clean",
   ]);
   lines.length = 0;
   const banned = ["Date", ".now()"].join("");

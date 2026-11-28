@@ -63,9 +63,13 @@ The supported agent harness is `muse`. `.muse/hooks.json` sends every `PreToolUs
 a `.env` file are denied; other valid payloads are allowed and failures refuse the tool. Verify with
 `bash .muse/hooks/run-policy-hook.test.sh`; `test:quick` runs it in its lint-format entry.
 
-`test:integration` runs the Go race and integration suites, the isolated Neovim runtime tests, and the Node integration
-tests. `test:e2e` runs the browser tests, which exercise focused files, Mermaid, independent media zoom, external writes,
-sidebar position, and stale navigation responses. Each target calls `scripts/cli.mjs` directly; no alias exists.
+`test:integration` runs the Go race and integration suites, the isolated Neovim runtime tests, the Node integration
+tests, and the browser journeys. The browser journeys are integration tests: they drive a local viewer on this machine
+with no real secret, and they exercise focused files, Mermaid, independent media zoom, external writes, sidebar
+position, and stale navigation responses. `test:e2e` runs the installer end-to-end test: it downloads the matching
+release from GitHub, installs it for this host through the installer's checksum verification, and checks the binary.
+It needs the network, so only the scheduled workflow runs it. Each target calls `scripts/cli.mjs` directly; no alias
+exists.
 
 Resource regression tests repeatedly open streams, change watcher sets, and render files. They require watcher and
 file-descriptor cleanup, bounded settled goroutine counts, and post-GC retained heap within a 2 MiB growth budget.

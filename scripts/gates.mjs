@@ -232,6 +232,12 @@ export const registry = [
         "--test-concurrency=2",
         "test/integration/*.test.mjs",
       ]),
+      cmd(["npx", "--no-install", "playwright", "test", "--workers=1"], {
+        env: {
+          PLAYWRIGHT_BROWSERS_PATH: join(ctx.root, ".deps/playwright"),
+          PLAYWRIGHT_SKIP_BROWSER_GC: "1",
+        },
+      }),
     ],
   ),
   entry("commit-messages", ["pull-request"], "range", "message", (ctx) => [
@@ -275,12 +281,7 @@ export const registry = [
   entry("wiring", ["pull-request"], "global", "wiring", (ctx) => [
     cmd([ctx.execPath, "scripts/cli.mjs", "wiring"]),
   ]),
-  entry("e2e", ["scheduled"], "global", "e2e", (ctx) => [
-    cmd(["npx", "--no-install", "playwright", "test", "--workers=1"], {
-      env: {
-        PLAYWRIGHT_BROWSERS_PATH: join(ctx.root, ".deps/playwright"),
-        PLAYWRIGHT_SKIP_BROWSER_GC: "1",
-      },
-    }),
+  entry("e2e", ["scheduled"], "global", "e2e", () => [
+    cmd(["nvim", "--headless", "-u", "NONE", "-l", "test/lua/e2e.lua"]),
   ]),
 ];

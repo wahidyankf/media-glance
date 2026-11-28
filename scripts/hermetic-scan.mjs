@@ -9,6 +9,7 @@ export const luaUnitSpecs = [
   "test/lua/installer.lua",
   "test/lua/failures.lua",
   "test/lua/copy.lua",
+  "test/lua/behaviour-unit.lua",
   "test/lua/memory-host.lua",
 ];
 

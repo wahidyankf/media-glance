@@ -144,3 +144,36 @@ test("a host without a denial runs each unit command unchanged", () => {
     .map((step) => step.argv);
   assert.equal(commands[0][0], "nvim");
 });
+
+test("the e2e entry runs the real installer test under nvim and no browser", () => {
+  const item = registry.find((entry) => entry.id === "e2e");
+  const commands = item.run
+    .argv(ctx())
+    .filter((step) => step.argv)
+    .map((step) => step.argv);
+  assert.deepEqual(commands, [
+    ["nvim", "--headless", "-u", "NONE", "-l", "test/lua/e2e.lua"],
+  ]);
+});
+
+test("integration-js runs the Node integration tests, then every browser journey", () => {
+  const item = registry.find((entry) => entry.id === "integration-js");
+  const commands = item.run.argv(ctx()).filter((step) => step.argv);
+  assert.equal(commands.length, 2);
+  assert.deepEqual(commands[0].argv.slice(1), [
+    "--test",
+    "--test-concurrency=2",
+    "test/integration/*.test.mjs",
+  ]);
+  assert.deepEqual(commands[1].argv, [
+    "npx",
+    "--no-install",
+    "playwright",
+    "test",
+    "--workers=1",
+  ]);
+  assert.equal(
+    commands[1].env.PLAYWRIGHT_BROWSERS_PATH,
+    "/repo/.deps/playwright",
+  );
+});

@@ -4,8 +4,8 @@ name: Quality Gate
 # dispatches. Each pull-request registry entry runs in exactly one job below,
 # through the gate runner's --entry selector, so no job copies a command from
 # the registry. The quality-gate job is the single required check: a skipped or
-# cancelled check counts as failed. The scheduled browser journeys live in
-# e2e.yml.
+# cancelled check counts as failed. The scheduled installer end-to-end test
+# lives in e2e.yml.
 #
 # Commit ranges: a pull request passes its base and head commits. A push passes
 # the pushed range, from the previous tip to the pushed commit. A tag push or a
@@ -269,8 +269,15 @@ jobs:
         with:
           node-version: 24.16.0
           cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
       - run: npm ci
       - run: npm run tools
+      # The integration tests and the browser journeys serve build/media-glance, so the viewer is built first.
+      - run: npm run build
+      # Chromium and its system dependencies, installed into the project-local cache.
+      - run: npm run browser:install
       - name: Run integration-js
         run: node scripts/cli.mjs gate pull-request --entry integration-js
 
