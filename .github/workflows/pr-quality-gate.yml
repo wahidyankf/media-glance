@@ -1,0 +1,475 @@
+name: Quality Gate
+
+# Runs on pull requests, pushes to main, release tags matching v*, and manual
+# dispatches. Each pull-request registry entry runs in exactly one job below,
+# through the gate runner's --entry selector, so no job copies a command from
+# the registry. The quality-gate job is the single required check: a skipped or
+# cancelled check counts as failed. The scheduled browser journeys live in
+# e2e.yml.
+#
+# Commit ranges: a pull request passes its base and head commits. A push passes
+# the pushed range, from the previous tip to the pushed commit. A tag push or a
+# manual run has no previous tip, so its base is the merge base with origin/main,
+# or the tip's parent when the tip is already on main.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-format:
+    name: lint-format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run tools
+      - name: Install Neovim
+        shell: bash
+        env:
+          NVIM_VERSION: 0.12.5
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS-$(uname -m)" in
+            Linux-x86_64) asset=nvim-linux-x86_64 ;;
+            macOS-arm64) asset=nvim-macos-arm64 ;;
+            macOS-x86_64) asset=nvim-macos-x86_64 ;;
+            *) echo "no pinned Neovim asset for $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          case "$asset-$NVIM_VERSION" in
+            nvim-linux-x86_64-0.10.4) sha=95aaa8e89473f5421114f2787c13ae0ec6e11ebbd1a13a1bd6fcf63420f8073f ;;
+            nvim-linux-x86_64-0.12.5) sha=bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875 ;;
+            nvim-macos-arm64-0.12.5) sha=65fb000099e47ca1b762584c484cc833f40e30851a0ec450d4174e16317c1f9b ;;
+            nvim-macos-x86_64-0.12.5) sha=81f4518622cb059b450ee2e498c6a1082a222f6bd89589de5bbcf0c6a68aa3fd ;;
+            *) echo "no pinned Neovim $NVIM_VERSION for $asset" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/${asset}.tar.gz" -o .deps/nvim.tar.gz
+          printf '%s  %s\n' "$sha" .deps/nvim.tar.gz | shasum -a 256 -c -
+          tar -xzf .deps/nvim.tar.gz -C .deps
+          printf '%s\n' "$PWD/.deps/$asset/bin" >> "$GITHUB_PATH"
+      - name: Install lint tools
+        env:
+          GOTOOLCHAIN: go1.26.8
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shellcheck shfmt
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.3
+          printf '%s\n' "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Run lint-format
+        run: node scripts/cli.mjs gate pull-request --entry lint-format
+
+  unit-go:
+    name: unit-go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run tools
+      - run: npm run build
+      - name: Run unit-go
+        run: node scripts/cli.mjs gate pull-request --entry unit-go
+
+  unit-lua:
+    name: unit-lua (${{ matrix.os }}, nvim ${{ matrix.nvim }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            nvim: 0.10.4
+          - os: ubuntu-24.04
+            nvim: 0.12.5
+          - os: macos-15
+            nvim: 0.12.5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run tools
+      - name: Install Neovim
+        shell: bash
+        env:
+          NVIM_VERSION: ${{ matrix.nvim }}
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS-$(uname -m)" in
+            Linux-x86_64) asset=nvim-linux-x86_64 ;;
+            macOS-arm64) asset=nvim-macos-arm64 ;;
+            macOS-x86_64) asset=nvim-macos-x86_64 ;;
+            *) echo "no pinned Neovim asset for $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          case "$asset-$NVIM_VERSION" in
+            nvim-linux-x86_64-0.10.4) sha=95aaa8e89473f5421114f2787c13ae0ec6e11ebbd1a13a1bd6fcf63420f8073f ;;
+            nvim-linux-x86_64-0.12.5) sha=bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875 ;;
+            nvim-macos-arm64-0.12.5) sha=65fb000099e47ca1b762584c484cc833f40e30851a0ec450d4174e16317c1f9b ;;
+            nvim-macos-x86_64-0.12.5) sha=81f4518622cb059b450ee2e498c6a1082a222f6bd89589de5bbcf0c6a68aa3fd ;;
+            *) echo "no pinned Neovim $NVIM_VERSION for $asset" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/${asset}.tar.gz" -o .deps/nvim.tar.gz
+          printf '%s  %s\n' "$sha" .deps/nvim.tar.gz | shasum -a 256 -c -
+          tar -xzf .deps/nvim.tar.gz -C .deps
+          printf '%s\n' "$PWD/.deps/$asset/bin" >> "$GITHUB_PATH"
+      - name: Run unit-lua
+        run: node scripts/cli.mjs gate pull-request --entry unit-lua
+
+  unit-js:
+    name: unit-js
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run tools
+      - name: Run unit-js
+        run: node scripts/cli.mjs gate pull-request --entry unit-js
+
+  behaviour-coverage:
+    name: behaviour-coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - name: Run behaviour-coverage
+        run: node scripts/cli.mjs gate pull-request --entry behaviour-coverage
+
+  integration-go:
+    name: integration-go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run tools
+      - run: npm run build
+      - name: Run integration-go
+        run: node scripts/cli.mjs gate pull-request --entry integration-go
+
+  integration-lua:
+    name: integration-lua (${{ matrix.os }}, nvim ${{ matrix.nvim }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            nvim: 0.10.4
+          - os: ubuntu-24.04
+            nvim: 0.12.5
+          - os: macos-15
+            nvim: 0.12.5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run tools
+      - name: Install Neovim
+        shell: bash
+        env:
+          NVIM_VERSION: ${{ matrix.nvim }}
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS-$(uname -m)" in
+            Linux-x86_64) asset=nvim-linux-x86_64 ;;
+            macOS-arm64) asset=nvim-macos-arm64 ;;
+            macOS-x86_64) asset=nvim-macos-x86_64 ;;
+            *) echo "no pinned Neovim asset for $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          case "$asset-$NVIM_VERSION" in
+            nvim-linux-x86_64-0.10.4) sha=95aaa8e89473f5421114f2787c13ae0ec6e11ebbd1a13a1bd6fcf63420f8073f ;;
+            nvim-linux-x86_64-0.12.5) sha=bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875 ;;
+            nvim-macos-arm64-0.12.5) sha=65fb000099e47ca1b762584c484cc833f40e30851a0ec450d4174e16317c1f9b ;;
+            nvim-macos-x86_64-0.12.5) sha=81f4518622cb059b450ee2e498c6a1082a222f6bd89589de5bbcf0c6a68aa3fd ;;
+            *) echo "no pinned Neovim $NVIM_VERSION for $asset" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/${asset}.tar.gz" -o .deps/nvim.tar.gz
+          printf '%s  %s\n' "$sha" .deps/nvim.tar.gz | shasum -a 256 -c -
+          tar -xzf .deps/nvim.tar.gz -C .deps
+          printf '%s\n' "$PWD/.deps/$asset/bin" >> "$GITHUB_PATH"
+      - run: npm run build
+      - name: Run integration-lua
+        run: node scripts/cli.mjs gate pull-request --entry integration-lua
+
+  integration-js:
+    name: integration-js
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run tools
+      - name: Run integration-js
+        run: node scripts/cli.mjs gate pull-request --entry integration-js
+
+  commit-messages:
+    name: commit-messages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run tools
+      - name: Resolve the commit range
+        id: range
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            base=$PR_BASE
+            head=$PR_HEAD
+          else
+            head=$(git rev-parse HEAD)
+            if [[ -z "$PUSH_BEFORE" || "$PUSH_BEFORE" =~ ^0+$ ]]; then
+              base=$(git merge-base HEAD origin/main)
+              # commitlint refuses an empty range, so a tip already on main lints its own message.
+              if [[ "$base" == "$head" ]]; then
+                base=$(git rev-parse "HEAD^")
+              fi
+            else
+              base=$PUSH_BEFORE
+            fi
+          fi
+          printf 'base=%s\nhead=%s\n' "$base" "$head" >> "$GITHUB_OUTPUT"
+      - name: Run commit-messages
+        env:
+          RANGE_BASE: ${{ steps.range.outputs.base }}
+          RANGE_HEAD: ${{ steps.range.outputs.head }}
+        run: |
+          node scripts/cli.mjs gate pull-request --entry commit-messages \
+            --base "$RANGE_BASE" --head "$RANGE_HEAD"
+
+  leak-scan-range:
+    name: leak-scan-range
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run tools
+      - name: Resolve the commit range
+        id: range
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            base=$PR_BASE
+            head=$PR_HEAD
+          else
+            head=$(git rev-parse HEAD)
+            if [[ -z "$PUSH_BEFORE" || "$PUSH_BEFORE" =~ ^0+$ ]]; then
+              base=$(git merge-base HEAD origin/main)
+              # commitlint refuses an empty range, so a tip already on main lints its own message.
+              if [[ "$base" == "$head" ]]; then
+                base=$(git rev-parse "HEAD^")
+              fi
+            else
+              base=$PUSH_BEFORE
+            fi
+          fi
+          printf 'base=%s\nhead=%s\n' "$base" "$head" >> "$GITHUB_OUTPUT"
+      - name: Run leak-scan-range
+        env:
+          RANGE_BASE: ${{ steps.range.outputs.base }}
+          RANGE_HEAD: ${{ steps.range.outputs.head }}
+        run: |
+          node scripts/cli.mjs gate pull-request --entry leak-scan-range \
+            --base "$RANGE_BASE" --head "$RANGE_HEAD"
+
+  verify-clean:
+    name: verify-clean
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run tools
+      - name: Install shfmt
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shfmt
+      - name: Run verify-clean
+        run: node scripts/cli.mjs gate pull-request --entry verify-clean
+
+  wiring:
+    name: wiring
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - run: npm ci
+      - run: npm run tools
+      - name: Run wiring
+        run: node scripts/cli.mjs gate pull-request --entry wiring
+
+  quality-gate:
+    name: quality-gate
+    # The single required status check. A skipped or cancelled needed job is
+    # not a pass, so only an explicit success from every job opens the gate.
+    needs:
+      - lint-format
+      - unit-go
+      - unit-lua
+      - unit-js
+      - behaviour-coverage
+      - integration-go
+      - integration-lua
+      - integration-js
+      - commit-messages
+      - leak-scan-range
+      - verify-clean
+      - wiring
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          set -eu
+          echo "Check results: ${RESULTS}"
+          test -n "${RESULTS}"
+          for result in ${RESULTS}; do
+            if [ "${result}" != "success" ]; then
+              echo "A quality gate check did not succeed." >&2
+              exit 1
+            fi
+          done
+          echo "Every quality gate check passed."
+
+  release-build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: quality-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run release:build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-binaries
+          path: dist/*
+          if-no-files-found: error
+          # Matches the repository artifact retention cap: the window to verify and attach files to the release.
+          retention-days: 2

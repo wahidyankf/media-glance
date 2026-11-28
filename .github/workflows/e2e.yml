@@ -1,0 +1,40 @@
+name: End-to-End
+
+# The browser journeys run on a weekly schedule, on every push to main, and on
+# manual dispatch. They stay outside the pull-request gate, so pull requests keep
+# their fast feedback; a browser regression surfaces on the next scheduled or
+# main run.
+on:
+  schedule:
+    # Weekly, Monday 03:17 UTC: an off-peak minute, away from the top-of-hour
+    # queue that scheduled runs on GitHub-hosted runners compete in.
+    - cron: "17 3 * * 1"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run tools
+      # The browser tests serve build/media-glance, so the viewer is built first.
+      - run: npm run build
+      # Chromium and its system dependencies, installed into the project-local cache.
+      - run: npm run browser:install
+      - name: Run e2e
+        run: node scripts/cli.mjs gate scheduled --entry e2e
