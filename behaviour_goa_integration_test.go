@@ -433,9 +433,16 @@ func TestGoaIntegrationServeRefusesRelativeRootOrOwner(t *testing.T) {
 // @scenario specs/behaviours/command-line.feature: Serve refuses a root that cannot be resolved or is not a directory
 func TestGoaIntegrationServeRefusesUnusableRoot(t *testing.T) {
 	state := t.TempDir()
-	missing := filepath.Join(t.TempDir(), "missing")
+	parent := t.TempDir()
+	missing := filepath.Join(parent, "missing")
+	// The server reports the root it resolved, so a symlinked TMPDIR (macOS /var/folders -> /private/var) names the real parent.
+	resolvedParent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolvedMissing := filepath.Join(resolvedParent, "missing")
 	got := goaCommand(t, "", "serve", "--root", missing, "--owner-pid", strconv.Itoa(os.Getpid()), "--state-dir", state)
-	if got.stdout != "" || got.code != 1 || !strings.Contains(got.stderr, missing) {
+	if got.stdout != "" || got.code != 1 || !strings.Contains(got.stderr, resolvedMissing) {
 		t.Fatalf("missing root: %+v", got)
 	}
 	file := filepath.Join(t.TempDir(), "z.txt")
