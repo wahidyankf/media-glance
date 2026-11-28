@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   checkWiring,
   formatFinding,
+  loadScanned,
   loadWiring,
   runWiring,
 } from "../../scripts/wiring.mjs";
@@ -258,7 +259,7 @@ test("W-pull-request-entry flags a gate target run as a raw command, but not set
     "  quality:",
     "    steps:",
     "      - run: npm run setup",
-    "      - run: npm run check:complete",
+    "      - run: npm run test:quick",
     "      - run: node scripts/cli.mjs unit",
     "      - run: node scripts/cli.mjs gate pull-request --entry lint-format",
     "",
@@ -270,7 +271,7 @@ test("W-pull-request-entry flags a gate target run as a raw command, but not set
   assert.deepEqual(
     only(findings, "W-pull-request-entry").map((f) => [f.line, f.field]),
     [
-      [5, "check:complete"],
+      [5, "test:quick"],
       [6, "unit"],
     ],
   );
@@ -329,4 +330,37 @@ test("runWiring checks the loaded files and reports W01 when no hook exists", ()
     readFileSync: () => "",
   };
   assert.ok(rulesOf(runWiring("/r", io)).includes("W01"));
+});
+test("loadScanned reads the files that could repeat the pin, and CONTRIBUTING.md", () => {
+  const files = new Map([
+    ["/r/CONTRIBUTING.md", "contributing"],
+    ["/r/AGENTS.md", "agents"],
+    ["/r/docs/guide.md", "guide"],
+    ["/r/scripts/tool.mjs", "tool"],
+    ["/r/.github/workflows/check.yml", "workflow"],
+  ]);
+  const listing = {
+    "/r/docs": ["guide.md", "picture.png"],
+    "/r/scripts": ["tool.mjs"],
+    "/r/.github": ["workflows/check.yml"],
+  };
+  const io = {
+    existsSync: (path) => files.has(path) || path in listing,
+    readdirSync: (dir) => listing[dir],
+    readFileSync: (path) => files.get(path) ?? "",
+  };
+  assert.deepEqual(loadScanned("/r", io), {
+    pinFiles: {
+      "AGENTS.md": "agents",
+      "CONTRIBUTING.md": "contributing",
+      "docs/guide.md": "guide",
+      "scripts/tool.mjs": "tool",
+      ".github/workflows/check.yml": "workflow",
+    },
+    contributing: "contributing",
+  });
+  assert.equal(
+    loadScanned("/r", { ...io, existsSync: () => false }).contributing,
+    "",
+  );
 });

@@ -19,6 +19,9 @@ Keep platform configuration and personal workspace documents outside this reposi
 
 ## Checks and Coverage
 
+- The repository adopts the published test-and-gate standard, following ose-rules catalog commit
+  `b7a87b7718ea82515bacb453bf48c92aecb6baf4`, as its own node runner: `scripts/gates.mjs` holds the gate entries and
+  `scripts/gate-runner.mjs` runs them, with neither a catalog nor a scheduler.
 - Run `npm run test:quick` before pushing. The pre-push hook runs the leak scan over the pushed range, and the
   pre-commit hook formats staged files. Every hook calls `node scripts/cli.mjs gate <surface>`, and the registry in
   `scripts/gates.mjs` holds the entries.
@@ -50,8 +53,8 @@ Keep platform configuration and personal workspace documents outside this reposi
   split it. Small single-scenario changes and single bug fixes keep the per-scenario cycle. This changes run and
   evidence granularity only: it never permits writing tests after the code, and existing scope exemptions are unchanged.
 - At the end of each plan phase, and before pull request ready-for-review or session end as a safety net, run the whole
-  automated suite except full end-to-end tests, plus only the affected end-to-end flow. A full end-to-end run is never
-  a completion condition for plan execution or a plan phase; full end-to-end is batched through its scheduled workflow.
+  automated suite except full end-to-end tests, plus only the affected end-to-end flow. A full end-to-end run is never a
+  completion condition for plan execution or a plan phase; the full end-to-end test runs only in its scheduled workflow.
   Keep local end-to-end runs selective to the touched flow.
 - Before starting plan execution or creating a new worktree, sync the execution checkout from the latest `origin/main`.
 

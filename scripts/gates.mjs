@@ -108,7 +108,7 @@ export const registry = [
       .map((file) => cmd([ctx.execPath, "--check", file])),
     cmd([ctx.execPath, "scripts/cli.mjs", "hermetic-scan"]),
     cmd(["go", "vet", "./..."], { env: goEnv }),
-    cmd(["golangci-lint", "run"], { env: goEnv }),
+    cmd([join(ctx.root, ".deps/bin/golangci-lint"), "run"], { env: goEnv }),
     cmd(["gofmt", "-l", "."], { mustBeSilent: true }),
     cmd([join(ctx.root, ".deps/bin/stylua"), "--check", "lua", "test/lua"]),
     { ensure: ".coverage" },

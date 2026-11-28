@@ -47,3 +47,22 @@ policies:
         - test/browser/*.spec.mjs
       e2e:
         - test/lua/e2e.lua
+  markdown:
+    mermaid:
+      authoring-rule: rendered
+      node-label-graphemes: 32
+      edge-label-graphemes: 24
+      fill-colors: ["#0173B2", "#DE8F05", "#029E73", "#CA9161"]
+      edge-colors: ["#0173B2", "#000000"]
+      text-colors: ["#000000", "#FFFFFF"]
+      require-default-class: true
+      exclude:
+        - "**/.git/**"
+        - "**/node_modules/**"
+        - "**/.deps/**"
+        - "**/web/vendor/**"
+        - "**/build/**"
+        - "**/dist/**"
+        - "**/worktrees/**"
+        - "**/test-results/**"
+        - "**/playwright-report/**"

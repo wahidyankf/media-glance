@@ -10,6 +10,12 @@ import {
 import { join } from "node:path";
 import { checked } from "./command.mjs";
 
+// The golangci-lint version the lint gate runs. `npm run tools` builds exactly this version into .deps/bin from its
+// Go module, so no other file states the number.
+export const golangciLint = {
+  module: "github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
+  version: "2.11.3",
+};
 export const manifests = {
   darwin_arm64: {
     ls: "darwin-arm64",
@@ -81,12 +87,13 @@ export function installTools(
     run = spawnSync,
     io = { mkdirSync, mkdtempSync, readFileSync, rmSync, chmodSync },
     entries = downloads(platform, arch),
+    env = process.env,
   } = {},
 ) {
   const deps = join(root, ".deps");
   io.mkdirSync(deps, { recursive: true });
   const stage = io.mkdtempSync(join(deps, "download-"));
-  const exec = (name, args) => checked(name, args, {}, run);
+  const exec = (name, args, options = {}) => checked(name, args, options, run);
   try {
     for (const item of entries) {
       const archive = join(stage, item.name);
@@ -107,6 +114,10 @@ export function installTools(
         ]);
     }
     io.chmodSync(join(deps, "bin/stylua"), 0o755);
+    io.mkdirSync(join(deps, "bin"), { recursive: true });
+    exec("go", ["install", `${golangciLint.module}@v${golangciLint.version}`], {
+      env: { ...env, GOBIN: join(deps, "bin"), GOTOOLCHAIN: "go1.26.8" },
+    });
   } finally {
     io.rmSync(stage, { recursive: true, force: true });
   }

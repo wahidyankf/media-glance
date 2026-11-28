@@ -7,7 +7,7 @@ import {
   surfaces,
   targets,
 } from "../../scripts/gates.mjs";
-import { checkWiring } from "../../scripts/wiring.mjs";
+import { checkWiring, inventoryFindings } from "../../scripts/wiring.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -175,5 +175,61 @@ test("integration-js runs the Node integration tests, then every browser journey
   assert.equal(
     commands[1].env.PLAYWRIGHT_BROWSERS_PATH,
     "/repo/.deps/playwright",
+  );
+});
+test("the lint gate runs golangci-lint from the project tool directory", () => {
+  const item = registry.find((entry) => entry.id === "lint-format");
+  const commands = item.run
+    .argv(ctx())
+    .filter((step) => step.argv)
+    .map((step) => step.argv.join(" "));
+  assert.ok(commands.includes("/repo/.deps/bin/golangci-lint run"));
+});
+
+test("the gate inventory names a missing entry, an extra row, and a wrong surface in injected text", () => {
+  const injected = [
+    "## Gate inventory",
+    "",
+    "| Entry | Surfaces | What it checks | Target or command |",
+    "| --- | --- | --- | --- |",
+    "| `ghost` | pre-push | Nothing real | none |",
+    "| `leak-scan` | pull-request | Wrong surface | none |",
+    "",
+    "## Next",
+  ].join("\n");
+  const findings = inventoryFindings(injected, [
+    { id: "leak-scan", surfaces: ["pre-push"] },
+    { id: "wiring", surfaces: ["pull-request"] },
+  ]);
+  assert.deepEqual(
+    findings.map(
+      (finding) => `${finding.line} ${finding.rule} ${finding.field}`,
+    ),
+    ["6 W-inventory leak-scan", "1 W-inventory wiring", "5 W-inventory ghost"],
+  );
+});
+
+test("a gate inventory with one row per registry entry in its surfaces has no finding", () => {
+  const rows = registry.map(
+    (entry) =>
+      "| \x60" +
+      entry.id +
+      "\x60 | " +
+      entry.surfaces.join(", ") +
+      " | Checks it | target |",
+  );
+  const injected = [
+    "## Gate inventory",
+    "",
+    "| Entry | Surfaces | What it checks | Target or command |",
+    "| --- | --- | --- | --- |",
+    ...rows,
+    "",
+  ].join("\n");
+  assert.deepEqual(inventoryFindings(injected), []);
+  assert.equal(
+    inventoryFindings(injected.replace("## Gate inventory", "## Elsewhere"))
+      .length,
+    registry.length,
   );
 });
