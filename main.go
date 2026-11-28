@@ -96,12 +96,18 @@ func run(args []string, input io.ReadCloser, output io.Writer) error {
 			if !filepath.IsAbs(*initial) {
 				return fmt.Errorf("initial-file must be absolute or empty")
 			}
-			rel, err := host.rel(canonical, *initial)
-			if err != nil {
-				return err
-			}
-			if _, fi, err := resolvePath(canonical, rel); err == nil && fi.Mode().IsRegular() {
-				selected = filepath.ToSlash(rel)
+			// The workspace root is canonical, so the initial file is resolved the
+			// same way before the containment check. An unresolved path through a
+			// symbolic link, such as a macOS /var temp path, would otherwise look
+			// like it escapes the root and the file would be dropped.
+			if resolved, err := host.eval(*initial); err == nil {
+				rel, err := host.rel(canonical, resolved)
+				if err != nil {
+					return err
+				}
+				if _, fi, err := resolvePath(canonical, rel); err == nil && fi.Mode().IsRegular() {
+					selected = filepath.ToSlash(rel)
+				}
 			}
 		}
 		if selected == "" {

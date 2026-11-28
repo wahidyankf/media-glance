@@ -25,7 +25,12 @@ func fixture(t *testing.T) (*viewer, string) {
 
 func fixtureWithKeepAlives(t *testing.T, keepAlive bool) (*viewer, string) {
 	t.Helper()
-	root := t.TempDir()
+	return fixtureAt(t, t.TempDir(), keepAlive)
+}
+
+// fixtureAt serves the workspace at root, for tests that need a particular path.
+func fixtureAt(t *testing.T, root string, keepAlive bool) (*viewer, string) {
+	t.Helper()
 	canonical, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		t.Fatal(err)
@@ -506,5 +511,37 @@ func TestProtocolJSON(t *testing.T) {
 	}
 	if reply.Type != "list" || reply.Version != 1 || len(reply.Servers) != 1 {
 		t.Fatalf("reply=%+v", reply)
+	}
+}
+
+// @scenario specs/behaviours/command-line.feature: Serve opens the initial file when it is a regular file in the root
+func TestInitialFileSelectedThroughSymlinkedRoot(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "target")
+	link := filepath.Join(base, "link")
+	if err := os.MkdirAll(filepath.Join(target, "notes"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "notes", "today.md"), []byte("# Today"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct{ name, root, initial string }{
+		{"root and initial file both through the symbolic link", link, filepath.Join(link, "notes", "today.md")},
+		{"root through the symbolic link and initial file at the resolved path", link, filepath.Join(target, "notes", "today.md")},
+		{"resolved root and initial file through the symbolic link", target, filepath.Join(link, "notes", "today.md")},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			process := startProcessWithInitial(t, row.root, t.TempDir(), os.Getpid(), row.initial)
+			address, err := url.Parse(process.ready.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := address.Query().Get("file"); got != "notes/today.md" {
+				t.Fatalf("file=%q, want notes/today.md (url %s)", got, address)
+			}
+		})
 	}
 }

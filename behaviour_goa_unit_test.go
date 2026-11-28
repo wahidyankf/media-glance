@@ -1052,3 +1052,27 @@ func TestGoaUnitNonInlineFilesOfferedAsDownload(t *testing.T) {
 		}
 	}
 }
+
+// @scenario specs/behaviours/command-line.feature: Serve opens the initial file when it is a regular file in the root
+func TestGoaUnitServeResolvesSymlinkedRootForInitialFile(t *testing.T) {
+	setup := goaServeSetup(t, "notes/today.md")
+	setup.files["notes/today.md"] = &fstest.MapFile{Data: []byte("# Today")}
+	resolve := host.eval
+	host.eval = func(name string) (string, error) {
+		if name == "/alias" || strings.HasPrefix(name, "/alias/") {
+			name = "/workspace" + strings.TrimPrefix(name, "/alias")
+		}
+		return resolve(name)
+	}
+	got := goaCLI([]string{"serve", "--state-dir", "/state", "--root", "/alias", "--owner-pid", "1", "--initial-file", "/alias/notes/today.md"}, "stop\n")
+	if got.code != 0 || got.stderr != "" {
+		t.Fatalf("%+v", got)
+	}
+	parsed, err := url.Parse(goaReadyLine(t, got.stdout).URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Query().Get("file") != "notes/today.md" {
+		t.Fatalf("url %s does not select notes/today.md", parsed)
+	}
+}

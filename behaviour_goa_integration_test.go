@@ -73,6 +73,40 @@ func goaStop(t *testing.T, process *processFixture) {
 	stoppedProcess(t, process)
 }
 
+// unixSocketPathLimit is the longest path bind accepts for a unix socket:
+// sun_path holds 104 bytes on macOS and 108 on Linux, NUL included.
+const unixSocketPathLimit = 103
+
+// shortSocketDir returns an empty directory, removed with t, in which a unix
+// socket named name stays within the sun_path limit. t.TempDir embeds the test
+// name under $TMPDIR, and a long macOS temp root can push the socket path past
+// the limit, so the directory moves to /tmp when the default one is too long.
+func shortSocketDir(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "mg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filepath.Join(resolved, name)) > unixSocketPathLimit {
+		if err := os.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+		if dir, err = os.MkdirTemp("/tmp", "mg-"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return dir
+}
+
 // goaCanonical returns a fresh workspace directory with its symbolic links resolved.
 func goaCanonical(t *testing.T) string {
 	t.Helper()
@@ -1132,7 +1166,7 @@ func TestGoaIntegrationOutsideSymlinkRefused(t *testing.T) {
 func TestGoaIntegrationSpecialFiles(t *testing.T) {
 	for _, row := range []string{"named pipe", "socket file"} {
 		t.Run(row, func(t *testing.T) {
-			v, address := fixture(t)
+			v, address := fixtureAt(t, shortSocketDir(t, "special-entry"), true)
 			path := filepath.Join(v.root, "special-entry")
 			if row == "named pipe" {
 				if err := syscall.Mkfifo(path, 0600); err != nil {
