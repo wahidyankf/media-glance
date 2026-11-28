@@ -155,7 +155,11 @@ end
 ---@param filename string|nil
 local function open_browser(server, filename)
   local url = server_url_for(server.url, server.root, filename)
-  local process, failure = vim.ui.open(url)
+  -- vim.ui.open returns a failure reason when no opener exists, but it raises when the opener cannot start.
+  local opened, process, failure = pcall(vim.ui.open, url)
+  if not opened then
+    process, failure = nil, process
+  end
   if not process then
     notify_error('could not open browser: ' .. tostring(failure))
   end

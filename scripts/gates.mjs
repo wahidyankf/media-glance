@@ -57,6 +57,9 @@ const publicSafetyFiles = [
 ];
 const scanner = "scripts/public-safety/check.sh";
 const goEnv = { GOTOOLCHAIN: "go1.26.8" };
+// The unit run only reads the module cache that its download step filled. With the proxy off, a module that is
+// missing fails the run loudly instead of reaching the network from inside the denial.
+const goUnitEnv = { ...goEnv, GOFLAGS: "-mod=readonly", GOPROXY: "off" };
 const cmd = (argv, extra = {}) => ({ argv, ...extra });
 const entry = (id, entrySurfaces, scope, group, argv) => ({
   id,
@@ -148,6 +151,8 @@ export const registry = [
     cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),
     { ensure: ".coverage" },
     { remove: ".coverage/go.out" },
+    // Downloading modules installs dependencies, so it runs outside the denial; the denied run only reads the cache.
+    cmd(["go", "mod", "download"], { env: goEnv }),
     cmd(
       [
         ...ctx.networkDenial(),
@@ -161,7 +166,7 @@ export const registry = [
         ".",
         "./internal/...",
       ],
-      { env: goEnv },
+      { env: goUnitEnv },
     ),
     { coverage: "go" },
   ]),

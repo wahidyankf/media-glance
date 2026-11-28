@@ -4,7 +4,8 @@
 runs them, and `wiring.mjs` checks that hooks and workflows dispatch them, that the CONTRIBUTING.md inventory matches
 the registry, and that only `tools.mjs` states the golangci-lint version. `command.mjs` stops failed subprocesses.
 `coverage.mjs` holds the per-runtime 99% floor. `tools.mjs` explicitly installs checksum-verified development tools and
-builds the golangci-lint version it pins with `go install`. Checks never download or install anything automatically.
+builds the golangci-lint version it pins with `go install`. Checks install no tools automatically; the Go unit entry
+downloads its modules first, before the network is denied for the unit run.
 
 Each unit entry generates fresh reports, validates the complete authored-source inventory of its runtime, and
 enforces 99% independently for Go statements and Lua/JavaScript executable lines. The build stages pinned renderer modules

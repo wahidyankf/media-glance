@@ -167,6 +167,11 @@ local PATH_FULL = path_with({ 'curl', 'shasum', 'sha256sum' })
 local PATH_NO_SHASUM = path_with({ 'curl', 'sha256sum' })
 local PATH_NO_CURL = path_with({ 'shasum', 'sha256sum' })
 local PATH_NO_SHA = path_with({ 'curl' })
+-- An opener that is on PATH under the name nvim runs on this platform, but cannot start: its interpreter is missing.
+local OPENER = vim.uv.os_uname().sysname == 'Darwin' and 'open' or 'xdg-open'
+local BAD_OPENER_DIR = dir 'bad-opener'
+script(BAD_OPENER_DIR .. '/' .. OPENER, '#!/nonexistent/media-glance-interpreter')
+local BAD_OPENER_PATH = BAD_OPENER_DIR .. ':' .. REAL
 
 -- The child's init file: the real plugin, plus fixture adapters for the host surfaces a headless run lacks.
 local INIT = FIXTURE .. '/init.lua'
@@ -596,8 +601,16 @@ end
 -- @scenario specs/behaviours/editor-commands.feature: Installed binaries go to a versioned folder in the cache folder
 -- @scenario specs/behaviours/editor-commands.feature: Installing fills the cache folder even when a binary option is set
 -- @scenario specs/behaviours/editor-commands.feature: The binary option replaces the cached executable
+-- The executable the owned server runs from. Linux exposes it under /proc; macOS has no /proc, and ps -o comm= prints
+-- the executable's full path there. Both are resolved the way BUILD is.
 local function viewer_executable(state)
-  return vim.uv.fs_readlink('/proc/' .. tostring(list(state)[1].pid) .. '/exe')
+  local pid = tostring(list(state)[1].pid)
+  if vim.uv.os_uname().sysname == 'Darwin' then
+    local result = vim.system({ 'ps', '-o', 'comm=', '-p', pid }, { text = true }):wait(10000)
+    assert(result.code == 0, 'ps could not report the server executable: ' .. (result.stderr or ''))
+    return vim.uv.fs_realpath(vim.trim(result.stdout))
+  end
+  return vim.uv.fs_readlink('/proc/' .. pid .. '/exe')
 end
 
 local function test_install_cache_and_binary_option()
@@ -775,23 +788,36 @@ local function test_unexpected_exit_reports_own_text()
 end
 
 -- @scenario specs/behaviours/editor-commands.feature: A browser that cannot open is reported with the reason
+-- nvim 0.12 starts the opener by name: macOS always runs 'open', while Linux runs xdg-open only when it is on PATH.
+-- With no opener on PATH, Linux reports that no handler was found, and macOS reports the failed start of 'open'. An
+-- opener that is on PATH but cannot start is reported the same way on both platforms.
 local function test_browser_failure_reported_with_reason()
-  local c = child({ path = REAL })
-  rpc(c, 'real_browser = true')
-  setup_child(c, { binary = BUILD, state_dir = state_dir 'browser' })
-  rpc(c, 'vim.cmd("MediaGlanceOpen")')
-  expect_rpc(
-    c,
-    'vim.iter(notices):any(function(n) return n.message:find("could not open browser", 1, true) ~= nil end)',
-    'no browser failure notice'
-  )
-  local notice =
-    rpc(c, 'for _, n in ipairs(notices) do if n.message:find("could not open browser", 1, true) then return n end end')
-  expect(
-    notice.level == vim.log.levels.ERROR
-      and notice.message:find('could not open browser: vim.ui.open: no handler found', 1, true),
-    'the browser failure lacks its reason'
-  )
+  local darwin = vim.uv.os_uname().sysname == 'Darwin'
+  local rows = {
+    { path = REAL, reason = darwin and 'ENOENT' or 'vim.ui.open: no handler found' },
+    { path = BAD_OPENER_PATH, reason = 'ENOENT' },
+  }
+  for index, row in ipairs(rows) do
+    local c = child({ path = row.path })
+    rpc(c, 'real_browser = true')
+    setup_child(c, { binary = BUILD, state_dir = state_dir('browser-' .. index) })
+    rpc(c, 'vim.cmd("MediaGlanceOpen")')
+    expect_rpc(
+      c,
+      'vim.iter(notices):any(function(n) return n.message:find("could not open browser", 1, true) ~= nil end)',
+      'no browser failure notice'
+    )
+    local notice = rpc(
+      c,
+      'for _, n in ipairs(notices) do if n.message:find("could not open browser", 1, true) then return n end end'
+    )
+    expect(
+      notice.level == vim.log.levels.ERROR
+        and notice.message:find('could not open browser: ', 1, true)
+        and notice.message:find(row.reason, 1, true),
+      'the browser failure lacks its reason: ' .. vim.inspect(notice)
+    )
+  end
 end
 
 -- @scenario specs/behaviours/editor-commands.feature: A failed or invalid server list is reported

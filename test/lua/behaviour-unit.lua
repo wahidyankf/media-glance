@@ -110,6 +110,9 @@ local function start(servers)
   end)
   host:override('vim.ui.open', function(url)
     world.browsers[#world.browsers + 1] = url
+    if world.open_raises then
+      error(world.open_raises, 0)
+    end
     if world.open_failure then
       return nil, world.open_failure
     end
@@ -696,6 +699,21 @@ local function test_browser_failure_is_reported_with_reason()
   expect(found, 'the browser failure was not reported with its reason')
 end
 
+-- @scenario specs/behaviours/editor-commands.feature: A browser that cannot open is reported with the reason
+local function test_browser_spawn_failure_is_reported_with_reason()
+  start()
+  world.open_raises = 'vim/_core/system:326: ENOENT: no such file or directory'
+  setup_plugin({ binary = '/bin/sh' }).open()
+  host:flush()
+  ready(101, server(57300))
+  local expected = 'media-glance.nvim: could not open browser: ' .. world.open_raises
+  local found = false
+  for _, notice in ipairs(world.notices) do
+    found = found or (notice.message == expected and notice.level == ERROR)
+  end
+  expect(found, 'the browser spawn failure was not reported with its reason')
+end
+
 -- @scenario specs/behaviours/editor-commands.feature: A failed or invalid server list is reported
 local function test_failed_or_invalid_server_list_is_reported()
   local rows = {
@@ -1163,6 +1181,7 @@ local tests = {
   test_server_ready_for_another_owner_is_shut_down,
   test_unexpected_exit_reports_own_error_text,
   test_browser_failure_is_reported_with_reason,
+  test_browser_spawn_failure_is_reported_with_reason,
   test_failed_or_invalid_server_list_is_reported,
   test_failed_stop_is_reported_with_reason,
   test_pipe_failure_reported_only_when_both_steps_fail,

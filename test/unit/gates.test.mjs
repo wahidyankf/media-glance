@@ -123,9 +123,9 @@ test("the lint gate runs the hermetic scan and makes Biome fail on warnings", ()
   );
 });
 
-test("each unit entry runs its test command under the network denial the host gives it", () => {
+test("unit-lua and unit-js run their one test command under the network denial the host gives them", () => {
   const denial = ["unshare", "-rn", "--"];
-  for (const id of ["unit-go", "unit-lua", "unit-js"]) {
+  for (const id of ["unit-lua", "unit-js"]) {
     const item = registry.find((entry) => entry.id === id);
     const commands = item.run
       .argv(ctx({ networkDenial: () => denial }))
@@ -135,6 +135,37 @@ test("each unit entry runs its test command under the network denial the host gi
     assert.equal(commands.length, 1, id);
     assert.deepEqual(commands[0].slice(0, 3), denial, id);
   }
+});
+
+test("unit-go downloads its modules before the denied run, and the denied run cannot look them up", () => {
+  const denial = ["unshare", "-rn", "--"];
+  const item = registry.find((entry) => entry.id === "unit-go");
+  const steps = item.run
+    .argv(ctx({ networkDenial: () => denial }))
+    .filter((step) => step.argv);
+  const denied = steps.filter(
+    (step) => step.argv.slice(0, 3).join(" ") === denial.join(" "),
+  );
+  assert.equal(denied.length, 1);
+  assert.equal(steps.at(-1), denied[0], "the denied run is the last command");
+  assert.equal(denied[0].argv[3], "go");
+  assert.equal(denied[0].env.GOPROXY, "off");
+  assert.equal(denied[0].env.GOFLAGS, "-mod=readonly");
+  const download = steps.findIndex(
+    (step) => step.argv.join(" ") === "go mod download",
+  );
+  assert.ok(download > 0, "the module download is a step of its own");
+  assert.ok(
+    download < steps.indexOf(denied[0]),
+    "the download precedes the denied run",
+  );
+  assert.equal(steps[download].env.GOTOOLCHAIN, "go1.26.8");
+  assert.equal(steps[download].env.GOPROXY, undefined);
+  const plain = item.run
+    .argv(ctx())
+    .filter((step) => step.argv)
+    .at(-1);
+  assert.equal(plain.env.GOPROXY, "off");
 });
 
 test("each entry whose tests or compilation import web/vendor generates it first, from node_modules", () => {
