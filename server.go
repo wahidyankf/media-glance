@@ -9,7 +9,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -97,7 +96,7 @@ func (v *viewer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func writeJSON(w http.ResponseWriter, value interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(value); err != nil {
-		fmt.Fprintln(os.Stderr, "response write:", err)
+		host.stderr.Println("response write:", err)
 	}
 }
 
@@ -107,9 +106,9 @@ func serveEmbedded(w http.ResponseWriter, r *http.Request, name string) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(name)))
+	w.Header().Set("Content-Type", host.mimeType(filepath.Ext(name)))
 	if _, err := w.Write(data); err != nil {
-		fmt.Fprintln(os.Stderr, "frontend write:", err)
+		host.stderr.Println("frontend write:", err)
 	}
 }
 
@@ -210,7 +209,7 @@ func (v *viewer) file(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() {
 		if err := file.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, "file close:", err)
+			host.stderr.Println("file close:", err)
 		}
 	}()
 	limit := int64(previewLimit)
@@ -246,7 +245,7 @@ func (v *viewer) syntaxCSS(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	if _, err := w.Write(css); err != nil {
-		fmt.Fprintln(os.Stderr, "syntax stylesheet write:", err)
+		host.stderr.Println("syntax stylesheet write:", err)
 	}
 }
 
@@ -265,10 +264,10 @@ func (v *viewer) raw(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() {
 		if err := file.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, "raw close:", err)
+			host.stderr.Println("raw close:", err)
 		}
 	}()
-	typeName := mime.TypeByExtension(strings.ToLower(filepath.Ext(path)))
+	typeName := host.mimeType(strings.ToLower(filepath.Ext(path)))
 	if typeName == "" {
 		typeName = "application/octet-stream"
 	}

@@ -1,10 +1,14 @@
 # Development tooling
 
-`cli.mjs` exposes the package commands through `tooling.mjs`. `command.mjs` stops failed subprocesses.
-`tools.mjs` explicitly installs checksum-verified development tools; checks never download or install automatically.
+`cli.mjs` exposes the package commands through `tooling.mjs`. `gates.mjs` declares every gate entry, `gate-runner.mjs`
+runs them, and `wiring.mjs` checks that hooks and workflows dispatch them, that the CONTRIBUTING.md inventory matches
+the registry, and that only `tools.mjs` states the golangci-lint version. `command.mjs` stops failed subprocesses.
+`coverage.mjs` holds the per-runtime 99% floor. `tools.mjs` explicitly installs checksum-verified development tools and
+builds the golangci-lint version it pins with `go install`. Checks install no tools automatically; the Go unit entry
+downloads its modules first, before the network is denied for the unit run.
 
-The unit gate generates fresh reports, validates their complete authored-source inventory, and enforces
-99% independently for Go statements and Lua/JavaScript executable lines. The build stages pinned renderer modules
+Each unit entry generates fresh reports, validates the complete authored-source inventory of its runtime, and
+enforces 99% independently for Go statements and Lua/JavaScript executable lines. The build stages pinned renderer modules
 without source maps, isolates vendored Go source, and embeds assets into the server. Release builds create the four
 macOS/Linux executables and checksum files. See the root contributor guide for commands and prerequisites.
 

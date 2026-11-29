@@ -16,12 +16,10 @@
     "setup": "node scripts/cli.mjs setup",
     "vendor": "node scripts/cli.mjs vendor",
     "build": "node scripts/cli.mjs build",
-    "check:unit": "node scripts/cli.mjs unit",
-    "check:fast": "node scripts/cli.mjs fast",
-    "check:integration": "node scripts/cli.mjs integration",
-    "check:complete": "node scripts/cli.mjs complete",
-    "test:js": "c8 --all --include=web/*.js --include=scripts/*.mjs --exclude=web/vendor/** --reports-dir=.coverage/js --reporter=json-summary --reporter=text node --test --test-concurrency=2 test/unit/*.test.mjs",
-    "test:browser": "node scripts/cli.mjs browser",
+    "test:quick": "node scripts/cli.mjs test-quick",
+    "test:integration": "node scripts/cli.mjs test-integration",
+    "test:e2e": "node scripts/cli.mjs test-e2e",
+    "test:behaviour:coverage": "node scripts/cli.mjs test-behaviour-coverage",
     "release:build": "node scripts/cli.mjs release",
     "tools": "node scripts/cli.mjs tools",
     "browser:install": "node scripts/cli.mjs browser-install"
@@ -46,7 +44,7 @@
   },
   "lint-staged": {
     "*.{js,mjs,cjs,json,css,html}": [
-      "biome check --write --no-errors-on-unmatched"
+      "biome format --write --no-errors-on-unmatched"
     ],
     "*.{md,yml,yaml}": [
       "prettier --write"

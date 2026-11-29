@@ -64,7 +64,7 @@ func (v *viewer) search(w http.ResponseWriter, r *http.Request) {
 	entries := []searchEntry{}
 	incomplete := false
 	if query != "" {
-		entries, incomplete = v.searchWorkspace(r.Context(), query, defaultSearchLimits, time.Now)
+		entries, incomplete = v.searchWorkspace(r.Context(), query, defaultSearchLimits, host.now)
 	}
 	writeJSON(w, struct {
 		Entries    []searchEntry `json:"entries"`

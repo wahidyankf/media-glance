@@ -121,6 +121,7 @@ func TestWatchFactoryAndRefusals(t *testing.T) {
 	}
 	tooMany := "[" + strings.Repeat(`"",`, 256) + `""]`
 	unitResponse(t, v, "GET", "api/events?dirs="+url.QueryEscape(tooMany), 400)
+	fakeSubscription(t)
 	w := &failingResponse{}
 	v.events(w, unitRequest(v, "GET", "api/events?dirs=[]"))
 	host.subscription = func() (*watchSubscription, error) { return nil, errBoundary }
@@ -156,7 +157,9 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 			case "initial-write":
 				w.errAt = 1
 			case "keepalive", "keepalive-write":
-				host.ticker = func(time.Duration) *time.Ticker { return time.NewTicker(time.Millisecond) }
+				ticks := make(chan time.Time, 1)
+				ticks <- time.Time{}
+				host.ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} }
 				w.onWrite = func(n int) {
 					if n == 2 {
 						cancel()
@@ -244,4 +247,29 @@ func TestWatchListChangedResubscribes(t *testing.T) {
 		}
 	}}
 	v.events(w, unitRequest(v, "GET", "api/events?dirs=[]").WithContext(ctx))
+}
+
+func TestWatchStreamDrainsInitialTimerThatAlreadyFired(t *testing.T) {
+	v := unitViewer(t)
+	fakeSubscription(t)
+	saved := host
+	t.Cleanup(func() { host = saved })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fired := make(chan time.Time, 1)
+	fired <- time.Time{}
+	host.newTimer = func(time.Duration) *watchTimer {
+		return &watchTimer{
+			C: fired,
+			stop: func() bool {
+				cancel()
+				return false
+			},
+			reset: func(time.Duration) bool { return false },
+		}
+	}
+	v.events(&streamResponse{}, unitRequest(v, "GET", "api/events?dirs=[]").WithContext(ctx))
+	if len(fired) != 0 {
+		t.Fatal("initial timer that had already fired was not drained")
+	}
 }

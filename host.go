@@ -7,6 +7,8 @@ import (
 	"github.com/wahidyankf/media-glance/internal/media"
 	"io"
 	"io/fs"
+	"log"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -51,9 +53,15 @@ var host = struct {
 	nonblock     func(int, bool) error
 	closeFD      func(int) error
 	closeExec    func(int)
-	closeFile    func(*os.File) error
+	closeFile    func(io.Closer) error
 	newFile      func(uintptr, string) io.ReadCloser
 	after        func(time.Duration, func()) *time.Timer
+	newTimer     func(time.Duration) *watchTimer
+	mimeType     func(string) string
+	stderr       *log.Logger
+	args         []string
+	stdin        io.ReadCloser
+	stdout       io.Writer
 }{
 	openRoot: openWorkspace, markdown: media.RenderMarkdown, server: func(handler http.Handler) serverLifecycle {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
@@ -69,8 +77,10 @@ var host = struct {
 		client := &http.Client{Timeout: timeout, CheckRedirect: rejectRedirect, Transport: clientTransport}
 		return client.Do(request)
 	}, exit: os.Exit, after: time.AfterFunc, notify: signal.NotifyContext, ticker: time.NewTicker,
-	dup: syscall.Dup, nonblock: syscall.SetNonblock, closeFD: syscall.Close, closeExec: syscall.CloseOnExec, closeFile: (*os.File).Close,
-	newFile: func(fd uintptr, name string) io.ReadCloser { return os.NewFile(fd, name) },
+	dup: syscall.Dup, nonblock: syscall.SetNonblock, closeFD: syscall.Close, closeExec: syscall.CloseOnExec, closeFile: closeDescriptor,
+	newFile:  func(fd uintptr, name string) io.ReadCloser { return rawNewFile(fd, name) },
+	mimeType: mime.TypeByExtension, stderr: log.New(os.Stderr, "", 0),
+	newTimer: newWatchTimer, args: os.Args[1:], stdin: os.Stdin, stdout: os.Stdout,
 }
 
 type temporaryFile interface {
@@ -79,6 +89,32 @@ type temporaryFile interface {
 }
 
 func rejectRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+// descriptorFile is an inherited ownership pipe: a readable, closable handle
+// that also names its descriptor. An *os.File is one.
+type descriptorFile interface {
+	io.ReadCloser
+	Fd() uintptr
+	Name() string
+}
+
+func closeDescriptor(c io.Closer) error { return c.Close() }
+
+// watchTimer is the part of a time.Timer that a watch stream uses, so a test
+// decides when a debounce fires instead of waiting on the wall clock.
+type watchTimer struct {
+	C     <-chan time.Time
+	stop  func() bool
+	reset func(time.Duration) bool
+}
+
+func (t *watchTimer) Stop() bool                 { return t.stop() }
+func (t *watchTimer) Reset(d time.Duration) bool { return t.reset(d) }
+
+func newWatchTimer(d time.Duration) *watchTimer {
+	timer := time.NewTimer(d)
+	return &watchTimer{C: timer.C, stop: timer.Stop, reset: timer.Reset}
+}
 
 // watchSubscription exposes only the operations owned by an SSE request.
 type watchSubscription struct {
@@ -102,6 +138,7 @@ func init() { host.subscription = makeSubscription }
 
 var rawOpen = os.Open
 var rawTemp = os.CreateTemp
+var rawNewFile = os.NewFile
 var clientTransport http.RoundTripper = http.DefaultTransport
 
 type serverLifecycle interface {

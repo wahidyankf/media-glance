@@ -1,0 +1,58 @@
+name: End-to-End
+
+# The installer end-to-end test runs on a weekly schedule, on every push to main, and on manual dispatch. It
+# downloads the plugin's matching release from GitHub and installs it on this runner, so it needs the real network.
+# It stays outside the pull-request gate, where a pull request keeps fast, offline feedback.
+on:
+  schedule:
+    # Weekly, Monday 03:17 UTC: an off-peak minute, away from the top-of-hour
+    # queue that scheduled runs on GitHub-hosted runners compete in.
+    - cron: "17 3 * * 1"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.8
+      - run: npm ci
+      - run: npm run tools
+      - name: Install Neovim
+        shell: bash
+        env:
+          NVIM_VERSION: 0.12.5
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS-$(uname -m)" in
+            Linux-x86_64) asset=nvim-linux-x86_64 ;;
+            macOS-arm64) asset=nvim-macos-arm64 ;;
+            macOS-x86_64) asset=nvim-macos-x86_64 ;;
+            *) echo "no pinned Neovim asset for $RUNNER_OS" >&2; exit 1 ;;
+          esac
+          case "$asset-$NVIM_VERSION" in
+            nvim-linux-x86_64-0.10.4) sha=95aaa8e89473f5421114f2787c13ae0ec6e11ebbd1a13a1bd6fcf63420f8073f ;;
+            nvim-linux-x86_64-0.12.5) sha=bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875 ;;
+            nvim-macos-arm64-0.12.5) sha=65fb000099e47ca1b762584c484cc833f40e30851a0ec450d4174e16317c1f9b ;;
+            nvim-macos-x86_64-0.12.5) sha=81f4518622cb059b450ee2e498c6a1082a222f6bd89589de5bbcf0c6a68aa3fd ;;
+            *) echo "no pinned Neovim $NVIM_VERSION for $asset" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/${asset}.tar.gz" -o .deps/nvim.tar.gz
+          printf '%s  %s\n' "$sha" .deps/nvim.tar.gz | shasum -a 256 -c -
+          tar -xzf .deps/nvim.tar.gz -C .deps
+          printf '%s\n' "$PWD/.deps/$asset/bin" >> "$GITHUB_PATH"
+      - name: Run e2e
+        run: node scripts/cli.mjs gate scheduled --entry e2e

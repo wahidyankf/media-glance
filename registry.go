@@ -148,7 +148,7 @@ func probe(ctx context.Context, record registryRecord) error {
 	}
 	defer func() {
 		if err := response.Body.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, "probe close:", err)
+			host.stderr.Println("probe close:", err)
 		}
 	}()
 	if response.StatusCode != http.StatusOK {
@@ -240,7 +240,7 @@ func stopServer(ctx context.Context, state, instance string) error {
 	}
 	defer func() {
 		if err := response.Body.Close(); err != nil {
-			fmt.Fprintln(os.Stderr, "stop close:", err)
+			host.stderr.Println("stop close:", err)
 		}
 	}()
 	if response.StatusCode != http.StatusOK {

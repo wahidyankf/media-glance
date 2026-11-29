@@ -149,7 +149,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if watcher != nil {
 			if err := watcher.close(); err != nil {
-				fmt.Fprintln(os.Stderr, "watcher close:", err)
+				host.stderr.Println("watcher close:", err)
 			}
 		}
 	}()
@@ -192,7 +192,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 		for dir := range wanted {
 			if err := replacement.add(dir); err != nil {
 				if closeErr := replacement.close(); closeErr != nil {
-					fmt.Fprintln(os.Stderr, "replacement watcher close:", closeErr)
+					host.stderr.Println("replacement watcher close:", closeErr)
 				}
 				return fmt.Errorf("subscribe watch directory: %w", err)
 			}
@@ -208,7 +208,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 		return nil
 	}
 	if err := reconcile(); err != nil {
-		fmt.Fprintln(os.Stderr, "watch setup:", err)
+		host.stderr.Println("watch setup:", err)
 		http.Error(w, "watcher unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -218,7 +218,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	flusher.Flush()
-	timer := time.NewTimer(time.Hour)
+	timer := host.newTimer(time.Hour)
 	if !timer.Stop() {
 		<-timer.C
 	}
@@ -270,10 +270,10 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 }
 
 func (v *viewer) watchError(w http.ResponseWriter, flusher http.Flusher, err error) {
-	fmt.Fprintln(os.Stderr, "watch events:", err)
+	host.stderr.Println("watch events:", err)
 	const payload = `{"message":"Live update watcher failed; reconnecting"}`
 	if _, writeErr := fmt.Fprintf(w, "event: watch-error\ndata: %s\n\n", payload); writeErr != nil {
-		fmt.Fprintln(os.Stderr, "watch error response:", writeErr)
+		host.stderr.Println("watch error response:", writeErr)
 		return
 	}
 	flusher.Flush()

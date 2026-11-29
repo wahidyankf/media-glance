@@ -1,10 +1,12 @@
-vim.opt.rtp:prepend(vim.fn.getcwd())
-local root = vim.fn.tempname() .. '-copy-fixture'
-vim.fn.mkdir(root, 'p')
-root = vim.uv.fs_realpath(root)
-vim.fn.writefile({ '# fixture' }, root .. '/README.md')
-vim.fn.writefile({ '# active' }, root .. '/active #1.md')
-local original_cwd = vim.fn.getcwd(-1, -1)
+local memory = dofile 'test/lua/memory-host.lua'
+local host = memory.new()
+local root = '/memory/copy-fixture'
+host:make_dirs(root)
+host:write_lines(root .. '/README.md', { '# fixture' })
+host:write_lines(root .. '/active #1.md', { '# active' })
+host.executables['/bin/sh'] = true
+host:install()
+local original_cwd = host.cwd
 local originals = {
   system = vim.system,
   select = vim.ui.select,
@@ -25,7 +27,7 @@ local record = {
   root = root,
   port = 57300,
   url = 'http://127.0.0.1:57300/v/' .. string.rep('a', 64) .. '/',
-  ownerPid = vim.fn.getpid(),
+  ownerPid = host.pid,
   pid = 12345,
 }
 local servers = { record }
@@ -36,15 +38,13 @@ local function cleanup()
   vim.fn.jobstart, vim.fn.chansend, vim.fn.chanclose, vim.fn.setreg =
     originals.jobstart, originals.chansend, originals.chanclose, originals.setreg
   vim.api.nvim_set_current_dir(original_cwd)
-  vim.fn.delete(root, 'rf')
+  host:restore()
 end
 local function expect(value, message)
   assert(value, message)
 end
 local function settle()
-  vim.wait(20, function()
-    return false
-  end, 1)
+  host:flush()
 end
 local function run()
   vim.system = function(args, _, callback)
@@ -90,15 +90,17 @@ local function run()
     table.insert(setregs, { name, value })
   end
   vim.api.nvim_set_current_dir(root)
-  vim.cmd.edit(vim.fn.fnameescape(root .. '/active #1.md'))
+  host:edit(root .. '/active #1.md')
   local media = require 'media-glance'
   media.setup({ binary = '/bin/sh' })
   expect(vim.fn.exists ':MediaGlanceCopy' == 2, 'MediaGlanceCopy command missing')
   expect(vim.fn.exists ':MediaCopy' == 2, 'MediaCopy command missing')
+  -- @scenario specs/behaviours/editor-commands.feature: Enter confirms the highlighted server in a picker
   chosen = 1
   media.copy()
   settle()
   expect(#setregs == 1 and setregs[1][1] == '+', 'copy did not yank to the system clipboard')
+  -- @scenario specs/behaviours/editor-commands.feature: Copy puts the server URL with the focused file in the plus register
   local copied = setregs[1][2]
   expect(copied:find('file=active%%20%%231.md', 1, false), 'copy missed the focused file query')
   expect(
@@ -110,6 +112,7 @@ local function run()
   settle()
   expect(#browsers == 1, 'list selection did not open the selected server')
   expect(browsers[1] == copied, 'copy URL differs from the URL open would open')
+  -- @scenario specs/behaviours/editor-commands.feature: Copy notifies the URL at information level even if the clipboard fails
   fail_clipboard = true
   media.copy()
   settle()
@@ -126,6 +129,7 @@ local function run()
   media.copy()
   settle()
   expect(#setregs == 1 and #notices == 2, 'cancelled copy yanked or notified')
+  -- @scenario specs/behaviours/editor-commands.feature: Copy starts and stops no server
   for _, args in ipairs(commands) do
     expect(args[2] == 'list', 'copy touched server lifecycle')
   end

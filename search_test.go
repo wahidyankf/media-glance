@@ -102,7 +102,7 @@ func TestSearchReturnsTopFiftyAndMarksTruncation(t *testing.T) {
 	for index := 0; index < 51; index++ {
 		files[fmt.Sprintf("many/needle-%02d.go", index)] = &fstest.MapFile{Data: []byte("package many\n")}
 	}
-	entries, incomplete := v.searchWorkspace(context.Background(), "needle", defaultSearchLimits, time.Now)
+	entries, incomplete := v.searchWorkspace(context.Background(), "needle", defaultSearchLimits, host.now)
 	if len(entries) != searchMaxResults || !incomplete {
 		t.Fatalf("entries=%d incomplete=%t", len(entries), incomplete)
 	}
@@ -116,7 +116,7 @@ func TestSearchMarksEntryAndDepthLimitsIncomplete(t *testing.T) {
 	limits := defaultSearchLimits
 	limits.entries = 2
 	limits.batch = 1
-	entries, incomplete := v.searchWorkspace(context.Background(), "README", limits, time.Now)
+	entries, incomplete := v.searchWorkspace(context.Background(), "README", limits, host.now)
 	if !incomplete || len(entries) > searchMaxResults {
 		t.Fatalf("entry limit entries=%v incomplete=%t", entries, incomplete)
 	}
@@ -124,14 +124,14 @@ func TestSearchMarksEntryAndDepthLimitsIncomplete(t *testing.T) {
 	limits = defaultSearchLimits
 	limits.entries = 2
 	limits.batch = 1
-	entries, incomplete = v.searchWorkspace(context.Background(), "a", limits, time.Now)
+	entries, incomplete = v.searchWorkspace(context.Background(), "a", limits, host.now)
 	if incomplete || len(entries) != 1 || entries[0].Path != "a.txt" {
 		t.Fatalf("exact entry limit entries=%v incomplete=%t", entries, incomplete)
 	}
 	v = unitViewer(t)
 	limits = defaultSearchLimits
 	limits.depth = 0
-	entries, incomplete = v.searchWorkspace(context.Background(), "README", limits, time.Now)
+	entries, incomplete = v.searchWorkspace(context.Background(), "README", limits, host.now)
 	if !incomplete || len(entries) != 1 || entries[0].Path != "README.md" {
 		t.Fatalf("depth limit entries=%v incomplete=%t", entries, incomplete)
 	}
@@ -139,11 +139,11 @@ func TestSearchMarksEntryAndDepthLimitsIncomplete(t *testing.T) {
 
 func TestSearchRejectsInvalidLimitsAndMarksDirectoryFailuresIncomplete(t *testing.T) {
 	v := unitViewer(t)
-	empty, incomplete := v.searchWorkspace(context.Background(), "", defaultSearchLimits, time.Now)
+	empty, incomplete := v.searchWorkspace(context.Background(), "", defaultSearchLimits, host.now)
 	if len(empty) != 0 || incomplete {
 		t.Fatalf("empty query entries=%v incomplete=%t", empty, incomplete)
 	}
-	entries, incomplete := v.searchWorkspace(context.Background(), "README", searchLimits{}, time.Now)
+	entries, incomplete := v.searchWorkspace(context.Background(), "README", searchLimits{}, host.now)
 	if len(entries) != 0 || !incomplete {
 		t.Fatalf("invalid limits entries=%v incomplete=%t", entries, incomplete)
 	}
@@ -153,7 +153,7 @@ func TestSearchRejectsInvalidLimitsAndMarksDirectoryFailuresIncomplete(t *testin
 		t.Fatal("viewer workspace has unexpected type")
 	}
 	workspace.openDir = func(string) (fs.ReadDirFile, error) { return nil, errBoundary }
-	entries, incomplete = v.searchWorkspace(context.Background(), "README", defaultSearchLimits, time.Now)
+	entries, incomplete = v.searchWorkspace(context.Background(), "README", defaultSearchLimits, host.now)
 	if len(entries) != 0 || !incomplete {
 		t.Fatalf("directory open failure entries=%v incomplete=%t", entries, incomplete)
 	}
@@ -163,7 +163,7 @@ func TestSearchMarksAlreadyCancelledContextIncomplete(t *testing.T) {
 	v := unitViewer(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	entries, incomplete := v.searchWorkspace(ctx, "README", defaultSearchLimits, time.Now)
+	entries, incomplete := v.searchWorkspace(ctx, "README", defaultSearchLimits, host.now)
 	if len(entries) != 0 || !incomplete {
 		t.Fatalf("cancelled query entries=%v incomplete=%t", entries, incomplete)
 	}
@@ -187,7 +187,7 @@ func TestSearchMarksCloseAndEmptyBatchFailuresIncomplete(t *testing.T) {
 				}
 				return &memoryReadDir{info: info, onClose: func() error { return errBoundary }}, nil
 			}
-			entries, incomplete := v.searchWorkspace(context.Background(), "README", defaultSearchLimits, time.Now)
+			entries, incomplete := v.searchWorkspace(context.Background(), "README", defaultSearchLimits, host.now)
 			if !incomplete || len(entries) != 0 {
 				t.Fatalf("entries=%v incomplete=%t", entries, incomplete)
 			}
@@ -270,9 +270,9 @@ func TestSearchHandlesCancellationTimeAndReadErrorsAndClosesStreams(t *testing.T
 				}
 				return directory, nil
 			}
-			now := time.Now
+			now := host.now
 			if test == "deadline" {
-				base := time.Now()
+				base := host.now()
 				calls := 0
 				now = func() time.Time {
 					calls++
@@ -299,7 +299,7 @@ func TestSearchExcludesSidebarDirectoriesAndUnicodeQueryLimitUsesRunes(t *testin
 	files := workspace.files
 	files[".git/secret.go"] = &fstest.MapFile{Data: []byte("secret")}
 	files["node_modules/secret.go"] = &fstest.MapFile{Data: []byte("secret")}
-	entries, incomplete := v.searchWorkspace(context.Background(), "secret", defaultSearchLimits, time.Now)
+	entries, incomplete := v.searchWorkspace(context.Background(), "secret", defaultSearchLimits, host.now)
 	if len(entries) != 0 || incomplete {
 		t.Fatalf("excluded results=%v incomplete=%t", entries, incomplete)
 	}
@@ -329,7 +329,7 @@ func TestSearchTraversalUsesBoundedReadBatches(t *testing.T) {
 	workspace.openDir = func(string) (fs.ReadDirFile, error) {
 		return &readSizeTrackingDir{memoryReadDir: &memoryReadDir{entries: entries, info: info}, sizes: &readSizes}, nil
 	}
-	_, _ = v.searchWorkspace(context.Background(), "README", defaultSearchLimits, time.Now)
+	_, _ = v.searchWorkspace(context.Background(), "README", defaultSearchLimits, host.now)
 	if len(readSizes) == 0 {
 		t.Fatal("directory was not read")
 	}
@@ -348,4 +348,20 @@ type readSizeTrackingDir struct {
 func (d *readSizeTrackingDir) ReadDir(n int) ([]os.DirEntry, error) {
 	*d.sizes = append(*d.sizes, n)
 	return d.memoryReadDir.ReadDir(n)
+}
+
+func TestSearchSkipsNonRegularEntries(t *testing.T) {
+	v := unitViewer(t)
+	workspace, ok := v.files.(*memoryWorkspace)
+	if !ok {
+		t.Fatal("viewer workspace has unexpected type")
+	}
+	files := workspace.files
+	files["pipes"] = &fstest.MapFile{Mode: fs.ModeDir | 0700}
+	files["pipes/needle.fifo"] = &fstest.MapFile{Mode: fs.ModeNamedPipe | 0600}
+	files["pipes/needle.go"] = &fstest.MapFile{Data: []byte("package pipes\n")}
+	entries, incomplete := v.searchWorkspace(context.Background(), "needle", defaultSearchLimits, host.now)
+	if incomplete || len(entries) != 1 || entries[0].Path != "pipes/needle.go" {
+		t.Fatalf("entries=%+v incomplete=%t", entries, incomplete)
+	}
 }

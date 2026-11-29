@@ -32,6 +32,8 @@ local function state_directory()
   return vim.fs.joinpath(state, 'media-glance')
 end
 local startup_timeout_ms = 30000
+-- The documented stop bound (10 seconds). Exit waits this long for the owned server to finish stopping.
+local exit_wait_ms = 10000
 local job_id = nil
 ---@type WorkspaceMediaServer|nil
 local owned_server = nil
@@ -153,7 +155,11 @@ end
 ---@param filename string|nil
 local function open_browser(server, filename)
   local url = server_url_for(server.url, server.root, filename)
-  local process, failure = vim.ui.open(url)
+  -- vim.ui.open returns a failure reason when no opener exists, but it raises when the opener cannot start.
+  local opened, process, failure = pcall(vim.ui.open, url)
+  if not opened then
+    process, failure = nil, process
+  end
   if not process then
     notify_error('could not open browser: ' .. tostring(failure))
   end
@@ -193,6 +199,17 @@ function M.shutdown()
   local close_ok, close_error = pcall(vim.fn.chanclose, job_id, 'stdin')
   if not sent_ok and not close_ok then
     notify_error('could not close ownership pipe: ' .. tostring(send_error) .. '; ' .. tostring(close_error))
+  end
+end
+
+---Stop the owned server as Neovim exits, then wait, up to the stop bound, for it to finish. Neovim terminates its jobs
+---right after VimLeavePre, which would otherwise interrupt the server's own graceful shutdown.
+---@return nil
+local function stop_at_exit()
+  local job = job_id
+  M.shutdown()
+  if job then
+    pcall(vim.fn.jobwait, { job }, exit_wait_ms)
   end
 end
 
@@ -457,7 +474,7 @@ function M.setup(configuration)
   local group = vim.api.nvim_create_augroup('MediaGlance', { clear = true })
   vim.api.nvim_create_autocmd(
     'VimLeavePre',
-    { group = group, callback = M.shutdown, desc = 'Stop this session media viewer' }
+    { group = group, callback = stop_at_exit, desc = 'Stop this session media viewer and wait for it' }
   )
 end
 

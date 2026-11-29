@@ -55,7 +55,8 @@ Neovim notification. It operates on `cache_dir` even when `binary` overrides the
 The other functions return no result; startup, browser-open, list, and stop failures produce notifications.
 
 Open/list/close use asynchronous jobs or subprocess callbacks. `install()` waits for its download and verification
-steps to finish. `shutdown()` initiates cleanup; it does not wait for the server's exit callback.
+steps to finish. `shutdown()` initiates cleanup; it does not wait for the server's exit callback. Normal editor exit waits for the
+owned server to stop, up to 10 seconds.
 
 The list orders this session's owned server first, then other servers by port. The open, close, and copy lists
 display `root | owner PID [this session] | :port`, omitting `[this session]` for other sessions. The port appears at

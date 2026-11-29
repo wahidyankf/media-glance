@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://github.com/wahidyankf/rhino/releases/download/v0.19.0/rhino-repo-config-v2.schema.json
+schema: rhino/repo-config/v2
+
+repository: {}
+
+scan:
+  exclude-directories:
+    - .deps
+    - node_modules
+    - web/vendor
+    - build
+    - dist
+    - .coverage
+    - worktrees
+    - test-results
+    - playwright-report
+
+policies:
+  behaviour:
+    corpus:
+      - specs/behaviours
+    levels:
+      unit:
+        - "*_unit_test.go"
+        - boundary_test.go
+        - lifecycle_unit_test.go
+        - search_test.go
+        - watch_unit_test.go
+        - workspace_test.go
+        - workspace_unit_test.go
+        - internal/media/files_test.go
+        - internal/media/render_test.go
+        - internal/media/syntax_test.go
+        - "internal/media/*_test.go"
+        - test/lua/unit.lua
+        - test/lua/core.lua
+        - test/lua/installer.lua
+        - test/lua/failures.lua
+        - test/lua/copy.lua
+        - test/lua/behaviour-unit.lua
+        - test/unit/*.test.mjs
+      integration:
+        - "*_integration_test.go"
+        - test/lua/integration.lua
+        - test/lua/behaviour-integration.lua
+        - test/integration/*.test.mjs
+        - test/browser/*.spec.mjs
+      e2e:
+        - test/lua/e2e.lua
+  markdown:
+    mermaid:
+      authoring-rule: rendered
+      node-label-graphemes: 32
+      edge-label-graphemes: 24
+      fill-colors: ["#0173B2", "#DE8F05", "#029E73", "#CA9161"]
+      edge-colors: ["#0173B2", "#000000"]
+      text-colors: ["#000000", "#FFFFFF"]
+      require-default-class: true
+      exclude:
+        - "**/.git/**"
+        - "**/node_modules/**"
+        - "**/.deps/**"
+        - "**/web/vendor/**"
+        - "**/build/**"
+        - "**/dist/**"
+        - "**/worktrees/**"
+        - "**/test-results/**"
+        - "**/playwright-report/**"

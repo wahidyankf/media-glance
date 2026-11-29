@@ -1,12 +1,13 @@
-vim.opt.rtp:prepend(vim.fn.getcwd())
-local root = vim.fn.tempname() .. ' media fixture with a workspace path longer than a narrow server picker'
-vim.fn.mkdir(root, 'p')
-root = vim.uv.fs_realpath(root)
-vim.fn.writefile({ '# fixture' }, root .. '/README.md')
-vim.fn.writefile({ '# active' }, root .. '/active #1.md')
-vim.fn.mkdir(root .. '/nested', 'p')
-vim.fn.writefile({ '# second focused file' }, root .. '/nested/focused #2.md')
-local original_cwd = vim.fn.getcwd(-1, -1)
+local memory = dofile 'test/lua/memory-host.lua'
+local host = memory.new()
+local root = '/memory/workspace/media fixture with a workspace path longer than a narrow server picker'
+host:make_dirs(root .. '/nested')
+host:write_lines(root .. '/README.md', { '# fixture' })
+host:write_lines(root .. '/active #1.md', { '# active' })
+host:write_lines(root .. '/nested/focused #2.md', { '# second focused file' })
+host.executables['/bin/sh'] = true
+host:install()
+local original_cwd = host.cwd
 local originals = {
   system = vim.system,
   defer_fn = vim.defer_fn,
@@ -34,7 +35,7 @@ local record = {
   root = root,
   port = 57300,
   url = 'http://127.0.0.1:57300/v/' .. string.rep('a', 64) .. '/',
-  ownerPid = vim.fn.getpid(),
+  ownerPid = host.pid,
   pid = 12345,
 }
 
@@ -47,15 +48,13 @@ local function cleanup()
   vim.fn.jobstart, vim.fn.chansend, vim.fn.chanclose = originals.jobstart, originals.chansend, originals.chanclose
   vim.defer_fn = originals.defer_fn
   vim.api.nvim_set_current_dir(original_cwd)
-  vim.fn.delete(root, 'rf')
+  host:restore()
 end
 local function expect(value, message)
   assert(value, message)
 end
 local function settle()
-  vim.wait(20, function()
-    return false
-  end, 1)
+  host:flush()
 end
 local function run()
   vim.system = function(args, _, callback)
@@ -115,7 +114,7 @@ local function run()
     return 1
   end
   vim.api.nvim_set_current_dir(root)
-  vim.cmd.edit(vim.fn.fnameescape(root .. '/active #1.md'))
+  host:edit(root .. '/active #1.md')
   local media = require 'media-glance'
   media.setup({ binary = locator_ready and '/bin/sh' or '/missing-build' })
   locator_ready = false
@@ -128,6 +127,7 @@ local function run()
   media.open()
   local job = jobs[101]
   expect(job ~= nil, 'open did not start the server')
+  -- @scenario specs/behaviours/editor-commands.feature: The binary option replaces the cached executable
   expect(job.args[1] == '/bin/sh' and job.args[2] == 'serve', 'runtime did not use cached binary directly')
   expect(job.args[4] == root, 'server root did not use global workspace cwd')
   expect(job.args[10] == root .. '/active #1.md', 'initial file lost path spaces or characters')
@@ -140,7 +140,7 @@ local function run()
   job.options.on_stdout(101, { encoded:sub(18), '' })
   settle()
   expect(#browsers == 1 and browsers[1]:find 'active%%20%%231.md', 'ready did not open encoded active path')
-  vim.cmd.edit(vim.fn.fnameescape(root .. '/nested/focused #2.md'))
+  host:edit(root .. '/nested/focused #2.md')
   vim.api.nvim_set_current_dir(original_cwd)
   media.open()
   expect(next_job == 101 and #browsers == 2, 'repeat open changed server after cwd change')
@@ -152,6 +152,7 @@ local function run()
   foreign.instance, foreign.ownerPid, foreign.port, foreign.url =
     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 99999, 57301, 'http://127.0.0.1:57301/v/' .. string.rep('b', 64) .. '/'
   servers = { foreign, record }
+  -- @scenario specs/behaviours/editor-commands.feature: Picker rows show root, owner process, session label and port
   local function expect_picker_labels(action)
     expect(picker_options.prompt:find(action, 1, true), 'wrong picker action prompt')
     expect(#picker_items == 2, 'picker omitted a running server')
@@ -162,6 +163,7 @@ local function run()
       expect(label == expected, action .. ' picker did not preserve workspace/owner with a trailing colon port')
     end
   end
+  -- @scenario specs/behaviours/editor-commands.feature: Escape cancels a server picker without acting
   chosen = nil
   media.close()
   settle()
@@ -175,6 +177,7 @@ local function run()
     commands[#commands][2] == 'stop' and commands[#commands][6] == foreign.instance,
     'selected close stopped the wrong instance'
   )
+  -- @scenario specs/behaviours/editor-commands.feature: The picker opens the file that was focused before it opened
   chosen = 1
   media.list()
   settle()

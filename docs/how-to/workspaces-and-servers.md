@@ -65,7 +65,7 @@ To stop only the server owned by the current session without a picker, use:
 ```
 
 Shutdown is asynchronous. If you immediately open again, the plugin can report that the server is still stopping;
-retry after it exits. Normal editor exit and owner death also stop the owned server. Closing a browser tab does not.
+retry after it exits. Normal editor exit also stops the owned server and waits for it, for at most 10 seconds; owner death stops it too. Closing a browser tab does not.
 
 ## Run several sessions
 

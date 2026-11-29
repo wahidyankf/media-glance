@@ -20,7 +20,7 @@ type fakeNativeRoot struct {
 
 func (r *fakeNativeRoot) Open(name string) (*os.File, error) {
 	r.seen = name
-	return os.Stdin, r.openErr
+	return nil, r.openErr
 }
 func (r *fakeNativeRoot) Stat(name string) (fs.FileInfo, error) {
 	r.seen = name
@@ -48,6 +48,9 @@ func TestRootedWorkspaceAdapter(t *testing.T) {
 	if _, e := root.Open("file"); e != nil || native.seen != "file" {
 		t.Fatal(native.seen, e)
 	}
+	if _, e := root.OpenDir("file"); e != nil || native.seen != "file" {
+		t.Fatal(native.seen, e)
+	}
 	if _, e := root.Stat("file"); e != nil {
 		t.Fatal(e)
 	}
@@ -60,7 +63,7 @@ func TestRootedWorkspaceAdapter(t *testing.T) {
 	}
 	native.openErr = nil
 	readNativeDirectory = func(*os.File, int) ([]os.DirEntry, error) { return nil, nil }
-	host.closeFile = func(*os.File) error { return nil }
+	host.closeFile = func(io.Closer) error { return nil }
 	if _, e := root.ReadDir("dir"); e != nil {
 		t.Fatal(e)
 	}
@@ -69,7 +72,7 @@ func TestRootedWorkspaceAdapter(t *testing.T) {
 		t.Fatal("read directory")
 	}
 	readNativeDirectory = func(*os.File, int) ([]os.DirEntry, error) { return nil, nil }
-	host.closeFile = func(*os.File) error { return errBoundary }
+	host.closeFile = func(io.Closer) error { return errBoundary }
 	if _, e := root.ReadDir("dir"); e == nil {
 		t.Fatal("close directory")
 	}

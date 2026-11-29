@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { downloads, installTools, sha256 } from "../../scripts/tools.mjs";
+import {
+  downloads,
+  golangciLint,
+  installTools,
+  sha256,
+} from "../../scripts/tools.mjs";
+import { golangciPinFindings } from "../../scripts/wiring.mjs";
+import { memoryFs } from "./memory-fs.mjs";
 
 const body = Buffer.from("synthetic archive");
 const entries = [
@@ -37,20 +36,21 @@ const entries = [
     destination: "bin",
   },
 ];
+// Each case runs in a fresh in-memory tree at /repo, with the host given in full.
+const host = { platform: "linux", arch: "x64" };
 function fixture(fn) {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-tools-"));
-  try {
-    fn(root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const fs = memoryFs();
+  fs.mkdirSync("/repo", { recursive: true });
+  return fn("/repo", fs);
 }
-function runner(calls) {
-  return (command, args) => {
-    calls.push({ command, args });
-    if (command === "curl") writeFileSync(args.at(-1), body);
+// The fake runner writes what curl and unzip would write, into the same tree,
+// so the install reads back the bytes it fetched.
+function runner(fs, calls) {
+  return (command, args, options) => {
+    calls.push({ command, args, options });
+    if (command === "curl") fs.writeFileSync(args.at(-1), body);
     if (command === "unzip")
-      writeFileSync(join(args.at(-1), "stylua"), "synthetic binary");
+      fs.writeFileSync(join(args.at(-1), "stylua"), "synthetic binary");
     return { status: 0 };
   };
 }
@@ -72,22 +72,34 @@ test("development tool manifests cover the four supported platforms with pinned 
   );
 });
 test("explicit development setup verifies bytes before extracting and always cleans its staging directory", () =>
-  fixture((root) => {
+  fixture((root, fs) => {
     const calls = [];
-    const location = installTools(root, { entries, run: runner(calls) });
+    const location = installTools(root, {
+      ...host,
+      entries,
+      io: fs,
+      run: runner(fs, calls),
+    });
     assert.equal(location, join(root, ".deps"));
-    assert.ok(existsSync(join(location, "bin/stylua")));
+    assert.ok(fs.existsSync(join(location, "bin/stylua")));
+    assert.equal(fs.modeOf(join(location, "bin/stylua")), 0o755);
     assert.equal(calls.filter((c) => c.command === "curl").length, 3);
     assert.ok(calls.some((c) => c.args.includes("--strip-components=1")));
+    assert.deepEqual(
+      fs.list().filter((path) => path.includes("/download-")),
+      [],
+    );
   }));
 test("setup fails closed for bad downloads, extraction, spawn and unsupported hosts", () =>
-  fixture((root) => {
+  fixture((root, fs) => {
     const calls = [];
     assert.throws(
       () =>
         installTools(root, {
+          ...host,
+          io: fs,
           entries: [{ ...entries[0], sha: "wrong" }],
-          run: runner(calls),
+          run: runner(fs, calls),
         }),
       /checksum/,
     );
@@ -95,19 +107,29 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
     assert.throws(
       () =>
         installTools(root, {
+          ...host,
+          io: fs,
           entries,
           run: () => ({ error: new Error("spawn failure") }),
         }),
       /spawn failure/,
     );
     assert.throws(
-      () => installTools(root, { entries, run: () => ({ status: null }) }),
+      () =>
+        installTools(root, {
+          ...host,
+          io: fs,
+          entries,
+          run: () => ({ status: null }),
+        }),
       /without a status/,
     );
-    const success = runner([]);
+    const success = runner(fs, []);
     assert.throws(
       () =>
         installTools(root, {
+          ...host,
+          io: fs,
           entries,
           run: (command, args) =>
             command === "tar" ? { status: 2 } : success(command, args),
@@ -115,13 +137,54 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
       /tar exited 2/,
     );
     assert.throws(
-      () => installTools(root, { platform: "win32", arch: "x64" }),
+      () =>
+        installTools(root, {
+          platform: "win32",
+          arch: "x64",
+          io: fs,
+          run: success,
+        }),
       /Unsupported/,
     );
-    mkdirSync(join(root, ".deps/bin"), { recursive: true });
-    writeFileSync(join(root, ".deps/bin/stylua"), "existing");
+    fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
+    fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
     assert.equal(
-      installTools(root, { entries: [], run: success }),
+      installTools(root, { ...host, entries: [], io: fs, run: success }),
       join(root, ".deps"),
     );
+  }));
+test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the owner is exempt", () => {
+  const files = {
+    "scripts/tools.mjs": `version: "${golangciLint.version}"`,
+    "docs/planted.md": `Install golangci-lint ${golangciLint.version}.`,
+    "docs/clean.md": "No version is stated here.",
+  };
+  assert.deepEqual(
+    golangciPinFindings(files).map(
+      (finding) => `${finding.path}:${finding.line} ${finding.rule}`,
+    ),
+    ["docs/planted.md:1 W-golangci-pin"],
+  );
+});
+
+test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go toolchain", () =>
+  fixture((root, fs) => {
+    const calls = [];
+    fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
+    fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
+    installTools(root, {
+      ...host,
+      entries: [],
+      io: fs,
+      run: runner(fs, calls),
+      env: { PATH: "/usr/bin" },
+    });
+    const build = calls.find((call) => call.command === "go");
+    assert.deepEqual(build.args, [
+      "install",
+      `${golangciLint.module}@v${golangciLint.version}`,
+    ]);
+    assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
+    assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.8");
+    assert.equal(build.options.env.PATH, "/usr/bin");
   }));

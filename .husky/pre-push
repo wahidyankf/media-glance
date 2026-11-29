@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Run fresh unit coverage and fast validation before Git transmits objects.
+# Scan the pushed range for leaks before Git transmits objects. Git supplies
+# the pushed refs on standard input, and the gate runner reads them there.
 repository_root="$(git rev-parse --show-toplevel)"
 cd "$repository_root"
-npm run check:unit
-npm run check:fast
+node scripts/cli.mjs gate pre-push --push-updates-stdin

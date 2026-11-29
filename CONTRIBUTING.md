@@ -12,7 +12,8 @@ working preview; contributor automation belongs here or in the [workflow guide](
 
 ## Tools and setup
 
-Use Node.js 24.16.0, npm 11.11.0, Go 1.26.8, golangci-lint 2.11.3, Neovim 0.10 or later, ShellCheck, and shfmt.
+Use Node.js 24.16.0, npm 11.11.0, Go 1.26.8, Neovim 0.10 or later, ShellCheck, and shfmt. The golangci-lint version is
+pinned in `scripts/tools.mjs`, and `npm run tools` installs it.
 These are contributor tools; users running a release binary do not need Node.js or Go.
 The Node versions are recorded in `package.json`; JavaScript dependencies are pinned in `package-lock.json`.
 The Go commands select the recorded toolchain. CI pins its Neovim and instrument downloads.
@@ -29,12 +30,13 @@ npm run browser:install
 checks staged files with lint-staged (Biome for JavaScript, Prettier for documents, gofmt and `go mod edit`
 for Go, StyLua for Lua, shfmt for shell). Every commit message must follow Conventional Commits; the
 commit-msg hook lints it through commitlint (`commitlint.config.mjs` extends the conventional config).
-Before pushing, the pre-push hook runs
-fresh unit tests and the coverage gate, then format and lint checks. Never bypass them.
+Before pushing, the pre-push hook runs the leak scan over the pushed range and nothing else. Run `npm run test:quick`
+yourself first. Never bypass the hook.
 
 `tools` explicitly downloads checksum-verified development tools into the ignored `.deps` directory:
-LuaCov 0.17.0, StyLua 2.5.2, and LuaLS 3.19.1. Checks do not download missing tools. They use Neovim's installed
-runtime definitions when checking Lua. Install golangci-lint 2.11.3 on your development PATH.
+LuaCov 0.17.0, StyLua 2.5.2, and LuaLS 3.19.1. It also builds the golangci-lint version pinned in `scripts/tools.mjs`
+into `.deps/bin` with `go install`. Checks do not download missing tools. They use Neovim's installed runtime
+definitions when checking Lua.
 
 Browser installation uses `.deps/playwright` and disables browser cache garbage collection. Tests use the same
 project cache, preserving browsers used by other projects.
@@ -45,30 +47,78 @@ result in `build/media-glance`. Source builds need development tools; running th
 ## Checks
 
 ```bash
-npm run test:js
-npm run check:unit
-npm run check:fast
-npm run check:integration
-npm run test:browser
-npm run check:complete
+npm run test:quick
+npm run test:integration
+npm run test:e2e
+npm run test:behaviour:coverage
 ```
 
-`check:unit` regenerates reports and requires at least 99% independently for Go statements, Lua executable lines,
-and JavaScript executable lines. Integration and end-to-end tests do not count toward that number. The gate includes
+`test:quick` checks formatting and lint, then runs the Go, Lua, and JavaScript unit suites, then the behaviour check.
+Each unit suite regenerates its own report and requires at least 99% for its runtime's statements or executable lines. Integration and end-to-end tests do not count toward that number. The gate includes
 all authored production sources, including command entry points, installer, lifecycle, frontend, and build tooling.
 Only vendor, generated output, fixtures, and test code are excluded. Missing, stale, empty, or incomplete reports fail.
+
+Where the host allows it, the unit suites run with the network denied, using `unshare -rn`. In CI on Linux a denial
+that cannot be made fails the unit entry. On macOS there is no `unshare`, so the lint layer, which bans network calls
+in unit tests, is the control there.
+
+## Gate inventory
+
+Each command runs as `node scripts/cli.mjs <command>`. Each row is one entry of the registry in `scripts/gates.mjs`.
+Its Target or command column names the package target that runs it, or the gate command that dispatches it. The
+`test:quick` target runs the lint, unit, and behaviour entries.
+
+| Entry                | Surfaces     | What it checks                | Target or command                           |
+| -------------------- | ------------ | ----------------------------- | ------------------------------------------- |
+| `format-staged`      | pre-commit   | Format and lint staged files  | `gate pre-commit`                           |
+| `commit-message`     | commit-msg   | Commit message format         | `gate commit-msg --message-file <file>`     |
+| `leak-scan`          | pre-push     | Leaks in each pushed range    | `gate pre-push --push-updates-stdin`        |
+| `lint-format`        | pull-request | Formatters and linters        | `npm run test:quick`                        |
+| `unit-go`            | pull-request | Go unit tests, 99% statements | `npm run test:quick`                        |
+| `unit-lua`           | pull-request | Lua unit tests, 99% lines     | `npm run test:quick`                        |
+| `unit-js`            | pull-request | JavaScript unit, 99% lines    | `npm run test:quick`                        |
+| `behaviour-coverage` | pull-request | Behaviour corpus binding      | `npm run test:behaviour:coverage`           |
+| `integration-go`     | pull-request | Go race and integration tests | `npm run test:integration`                  |
+| `integration-lua`    | pull-request | Neovim runtime tests          | `npm run test:integration`                  |
+| `integration-js`     | pull-request | Node tests, browser journeys  | `npm run test:integration`                  |
+| `commit-messages`    | pull-request | Commit messages in PR range   | `gate pull-request --entry commit-messages` |
+| `leak-scan-range`    | pull-request | Leaks in PR range and tree    | `gate pull-request --entry leak-scan-range` |
+| `verify-clean`       | pull-request | Formatters leave tree clean   | `gate pull-request --entry verify-clean`    |
+| `wiring`             | pull-request | Hooks, workflows, registry    | `gate pull-request --entry wiring`          |
+| `e2e`                | scheduled    | Installer test, real release  | `npm run test:e2e`                          |
+
+## Standards status
+
+The repository adopts the published test and gate standard, which its own runner implements. The table records each
+module of that standard.
+
+| Module                      | Status  | Where the repository implements it                                   |
+| --------------------------- | ------- | -------------------------------------------------------------------- |
+| 001-registry-and-dispatch   | adapted | `scripts/gates.mjs`, run by `scripts/gate-runner.mjs`                |
+| 002-surface-placement       | adopted | `scripts/wiring.mjs` enforces the lists                              |
+| 003-pull-request-scope      | adopted | `.github/workflows/pr-quality-gate.yml`, job `quality-gate`          |
+| 004-test-levels-and-targets | adopted | `package.json`, the four `test:*` targets                            |
+| 005-behaviour-corpus        | adopted | `specs/behaviours`, checked by `./rhino behaviour coverage validate` |
+| 006-coverage-floor          | adopted | `scripts/coverage.mjs` and `scripts/tooling.mjs`, 99% per runtime    |
+| 007-conformance-record      | adopted | The Gate inventory table in this file                                |
+
+Module 001 is adapted: its registry is `scripts/gates.mjs`, not a RHINO gates section. The four targets of module 004
+are `test:quick`, `test:integration`, `test:e2e`, and `test:behaviour:coverage`.
 
 ## Agent harness policy
 
 The supported agent harness is `muse`. `.muse/hooks.json` sends every `PreToolUse` tool call through the
 `.muse` adapter to `scripts/agent-policy-hook.sh --harness muse`. Read, write, and shell inputs referencing
 a `.env` file are denied; other valid payloads are allowed and failures refuse the tool. Verify with
-`bash .muse/hooks/run-policy-hook.test.sh`; `check:fast` runs it.
+`bash .muse/hooks/run-policy-hook.test.sh`; `test:quick` runs it in its lint-format entry.
 
-`check:fast` checks formatting and lint. `check:integration` runs the Go race and integration suites, isolated Neovim
-runtime tests, and a real Git fixture that proves the installed hook refuses failed coverage. Browser tests exercise
-focused files, Mermaid, independent media zoom, external writes, sidebar position, and stale navigation responses.
-`check:complete` builds the binary and runs all these gates.
+`test:integration` runs the Go race and integration suites, the isolated Neovim runtime tests, the Node integration
+tests, and the browser journeys. The browser journeys are integration tests: they drive a local viewer on this machine
+with no real secret, and they exercise focused files, Mermaid, independent media zoom, external writes, sidebar
+position, and stale navigation responses. `test:e2e` runs the installer end-to-end test: it downloads the matching
+release from GitHub, installs it for this host through the installer's checksum verification, and checks the binary.
+It needs the network, so only the scheduled workflow runs it. Each target calls `scripts/cli.mjs` directly; no alias
+exists.
 
 Resource regression tests repeatedly open streams, change watcher sets, and render files. They require watcher and
 file-descriptor cleanup, bounded settled goroutine counts, and post-GC retained heap within a 2 MiB growth budget.

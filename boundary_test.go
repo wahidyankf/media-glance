@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +19,45 @@ import (
 )
 
 var errBoundary = errors.New("injected boundary failure")
+
+// fakeMimeType stands in for the system MIME database, which the standard
+// library reads from disk on first use. It lists the types the tests assert.
+func fakeMimeType(ext string) string {
+	types := map[string]string{
+		".css":   "text/css; charset=utf-8",
+		".html":  "text/html; charset=utf-8",
+		".js":    "text/javascript; charset=utf-8",
+		".otf":   "font/otf",
+		".png":   "image/png",
+		".svg":   "image/svg+xml",
+		".ttf":   "font/ttf",
+		".woff2": "font/woff2",
+	}
+	return types[ext]
+}
+
+// fakeWatchTimer fires as soon as it is reset, so a watch stream never waits on the wall clock.
+func fakeWatchTimer(time.Duration) *watchTimer {
+	fired := make(chan time.Time, 1)
+	return &watchTimer{
+		C: fired,
+		stop: func() bool {
+			select {
+			case <-fired:
+				return false
+			default:
+				return true
+			}
+		},
+		reset: func(time.Duration) bool {
+			select {
+			case fired <- time.Time{}:
+			default:
+			}
+			return true
+		},
+	}
+}
 
 func fakeHost(t *testing.T) fstest.MapFS {
 	t.Helper()
@@ -77,6 +117,13 @@ func fakeHost(t *testing.T) fstest.MapFS {
 	}
 	host.now = func() time.Time { return time.Unix(123, 0) }
 	host.pid = func() int { return 2 }
+	host.args = nil
+	host.stdin = io.NopCloser(strings.NewReader(""))
+	host.stdout = io.Discard
+	host.newTimer = fakeWatchTimer
+	host.mimeType = fakeMimeType
+	host.stderr = log.New(io.Discard, "", 0)
+	host.ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: make(chan time.Time)} }
 	host.openRoot = func(string) (workspaceFiles, error) { return &memoryWorkspace{key: key, files: files}, nil }
 	return files
 }
@@ -508,8 +555,13 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (fn roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
 func TestNativeAdapterForwarding(t *testing.T) {
-	savedOpen, savedTemp, savedTransport := rawOpen, rawTemp, clientTransport
-	t.Cleanup(func() { rawOpen = savedOpen; rawTemp = savedTemp; clientTransport = savedTransport })
+	savedOpen, savedTemp, savedTransport, savedNewFile := rawOpen, rawTemp, clientTransport, rawNewFile
+	t.Cleanup(func() {
+		rawOpen = savedOpen
+		rawTemp = savedTemp
+		clientTransport = savedTransport
+		rawNewFile = savedNewFile
+	})
 	rawOpen = func(string) (*os.File, error) { return nil, errBoundary }
 	if _, e := host.open("input"); !errors.Is(e, errBoundary) {
 		t.Fatal(e)
@@ -521,6 +573,12 @@ func TestNativeAdapterForwarding(t *testing.T) {
 	clientTransport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, errBoundary })
 	if _, e := host.request(httptest.NewRequest("GET", "http://localhost/", nil), time.Second); e == nil {
 		t.Fatal("adapter swallowed failure")
+	}
+	rawNewFile = func(fd uintptr, name string) *os.File {
+		if fd != ^uintptr(0) || name != "invalid" {
+			t.Fatal("descriptor or name not forwarded")
+		}
+		return nil
 	}
 	f := host.newFile(^uintptr(0), "invalid")
 	if file, ok := f.(*os.File); !ok || file != nil {

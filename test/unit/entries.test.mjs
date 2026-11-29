@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
+import { runCli } from "../../scripts/cli.mjs";
 
 test("browser module entry initializes and releases the native window controller", async () => {
   const dom = new JSDOM(
@@ -18,35 +19,22 @@ test("browser module entry initializes and releases the native window controller
     addEventListener() {}
     close() {}
   };
-  globalThis.window = w;
   try {
-    await import("../../web/start.js");
+    const { start } = await import("../../web/start.js");
+    await start(w);
     assert.match(
       w.document.querySelector("#panel").textContent,
       /Choose a file/,
     );
     w.dispatchEvent(new w.Event("pagehide"));
   } finally {
-    delete globalThis.window;
     dom.window.close();
   }
 });
-test("CLI invalid usage produces failure status and diagnostic", async () => {
-  const argv = process.argv;
-  const code = process.exitCode;
-  const error = console.error;
-  let message;
-  process.argv = ["node", "cli"];
-  console.error = (value) => {
-    message = value;
-  };
-  try {
-    await import("../../scripts/cli.mjs");
-    assert.equal(process.exitCode, 1);
-    assert.match(message, /Usage/);
-  } finally {
-    process.argv = argv;
-    process.exitCode = code;
-    console.error = error;
-  }
+
+test("CLI invalid usage produces failure status and diagnostic", () => {
+  const messages = [];
+  const code = runCli([], "/repo", (value) => messages.push(value));
+  assert.equal(code, 1);
+  assert.match(messages[0], /Usage/);
 });

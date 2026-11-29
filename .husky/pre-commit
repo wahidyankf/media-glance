@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Format and lint staged files before a commit is created.
-# The pre-push gate still runs fresh unit coverage and format/lint checks.
+# Format staged files before a commit is created. The gate runner holds the
+# entry; the hook only dispatches it.
 repository_root="$(git rev-parse --show-toplevel)"
 cd "$repository_root"
-npx --no-install lint-staged
+node scripts/cli.mjs gate pre-commit
