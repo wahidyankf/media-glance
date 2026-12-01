@@ -74,6 +74,10 @@ Keep platform configuration and personal workspace documents outside this reposi
 
 - Bind only to loopback. Preserve authenticated routes, host/origin validation, and canonical workspace containment,
   including symlink boundaries. Render untrusted Markdown and media without executing document scripts or raw HTML.
+- Never connect to, query, or change a production database or other production data store, whether directly or through
+  a client CLI, ORM, migration tool, script, pipeline step, or MCP/database tool, and not even for a read-only query.
+  For production, give the human only the query or command text, one line on what it does, and what result to paste
+  back; the human reviews and runs it. Local, test, and agent-created ephemeral databases are not production.
 - Publish no personal paths, credentials, workspace content, or private repository history. Retain the MIT license and
   third-party notices for bundled assets.
 - Never open or read private-key contents anywhere, including outside every repository. Each secret step is exactly one
