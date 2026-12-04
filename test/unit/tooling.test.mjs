@@ -40,10 +40,14 @@ function source(fs, root) {
     "internal",
     "node_modules",
     "test/lua",
+    ".pi/extensions",
+    ".opencode/plugins",
   ])
     fs.mkdirSync(join(root, dir), { recursive: true });
   fs.writeFileSync(join(root, "web/app.js"), "");
   fs.writeFileSync(join(root, "scripts/tool.mjs"), "");
+  fs.writeFileSync(join(root, ".pi/extensions/guard.js"), "");
+  fs.writeFileSync(join(root, ".opencode/plugins/session.ts"), "");
   fs.writeFileSync(join(root, "lua/init.lua"), "");
   fs.writeFileSync(join(root, "main.go"), "");
   fs.writeFileSync(join(root, "main_test.go"), "");
@@ -69,6 +73,13 @@ function reports(fs, root, alter = {}) {
         [join(root, "web/app.js")]: { lines: { covered: 99, total: 100 } },
         [join(root, "scripts/tool.mjs")]: {
           lines: { covered: 100, total: 100 },
+        },
+        // Present with no lines, so the totals each case asserts stay its own.
+        [join(root, ".pi/extensions/guard.js")]: {
+          lines: { covered: 0, total: 0 },
+        },
+        [join(root, ".opencode/plugins/session.ts")]: {
+          lines: { covered: 0, total: 0 },
         },
       },
     ),
@@ -137,6 +148,12 @@ test("coverage uses raw independent metrics and rejects every language below thr
                 js: {
                   "web/app.js": { lines: { covered: 97, total: 100 } },
                   "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
+                  ".pi/extensions/guard.js": {
+                    lines: { covered: 0, total: 0 },
+                  },
+                  ".opencode/plugins/session.ts": {
+                    lines: { covered: 0, total: 0 },
+                  },
                 },
               };
       reports(fs, root, bad);
@@ -146,6 +163,32 @@ test("coverage uses raw independent metrics and rejects every language below thr
       );
     }
   }));
+test("harness bindings are part of the JavaScript coverage inventory", () =>
+  scratch((root, fs) => {
+    source(fs, root);
+    for (const left of [
+      ".pi/extensions/guard.js",
+      ".opencode/plugins/session.ts",
+    ]) {
+      const entries = {
+        total: {},
+        "web/app.js": { lines: { covered: 100, total: 100 } },
+        "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
+        ".pi/extensions/guard.js": { lines: { covered: 100, total: 100 } },
+        ".opencode/plugins/session.ts": {
+          lines: { covered: 100, total: 100 },
+        },
+      };
+      delete entries[left];
+      reports(fs, root, { js: entries });
+      assert.throws(
+        () => checkCoverage(root, 0, fs, undefined, ["js"]),
+        /inventory is incomplete/,
+        left,
+      );
+    }
+  }));
+
 test("coverage rejects stale, missing, malformed, zero and unloaded reports", () =>
   scratch((root, fs) => {
     source(fs, root);

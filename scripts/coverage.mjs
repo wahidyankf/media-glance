@@ -48,6 +48,8 @@ export function checkCoverage(
     js: [
       ...inventory(root, "web", /\.js$/, io),
       ...inventory(root, "scripts", /\.mjs$/, io),
+      ...inventory(root, ".pi/extensions", /\.[cm]?[jt]s$/, io),
+      ...inventory(root, ".opencode/plugins", /\.[cm]?[jt]s$/, io),
     ],
   };
   const reports = {

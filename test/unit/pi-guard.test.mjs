@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { judge } from "../../scripts/pi-guard.mjs";
+
+const refused =
+  "Repository secret policy could not judge this call; tool refused.";
+
+// A host double: the paths that exist, where links lead, and what the endpoint answers.
+function host({
+  exists = ["/repo"],
+  links = {},
+  answer = { status: 0, stdout: "" },
+} = {}) {
+  const calls = [];
+  return {
+    calls,
+    homedir: () => "/home/u",
+    existsSync: (path) => exists.includes(path),
+    realpathSync: (path) => links[path] ?? path,
+    spawnSync: (command, args, options) => {
+      calls.push({ command, args, options });
+      return answer;
+    },
+  };
+}
+const sent = (io) => JSON.parse(io.calls.at(-1).options.input);
+const ask = (tool, input, io) => judge("/repo/", "/repo", tool, input, io);
+
+test("a silent endpoint allows the call, and it is asked as the Pi harness", () => {
+  const io = host();
+  assert.equal(ask("read", { path: "docs/a.md" }, io), "");
+  assert.equal(io.calls[0].command, "/bin/bash");
+  assert.deepEqual(io.calls[0].args, [
+    "/repo/scripts/agent-policy-hook.sh",
+    "--harness",
+    "pi",
+  ]);
+  assert.deepEqual(sent(io), {
+    hook_event_name: "PreToolUse",
+    tool_input: { path: "docs/a.md", resolved_path: "docs/a.md" },
+    tool_name: "read_file",
+  });
+  assert.ok(io.calls[0].options.input.endsWith('"tool_name":"read_file"}'));
+});
+
+test("a file tool is judged by the file its path opens, never by its text", () => {
+  const io = host({
+    exists: ["/repo", "/repo/link"],
+    links: { "/repo/link": "/repo/.env" },
+  });
+  ask("write", { path: "@link", content: "secrets/" }, io);
+  assert.deepEqual(sent(io).tool_input, {
+    path: "link",
+    resolved_path: ".env",
+  });
+  assert.equal(sent(io).tool_name, "write_file");
+});
+
+test("a path is rewritten as Pi rewrites it before it opens the file", () => {
+  const cases = [
+    ["~", "../home/u"],
+    ["~/a", "../home/u/a"],
+    ["file:///repo/a%20b", "a b"],
+    [`a${String.fromCharCode(160)}b`, "a b"],
+  ];
+  for (const [path, judged] of cases) {
+    const io = host();
+    ask("edit", { path, edits: [] }, io);
+    assert.equal(sent(io).tool_input.path, judged, path);
+    assert.equal(sent(io).tool_name, "edit_file");
+  }
+});
+
+test("the part of a path that does not exist yet follows its parent's link", () => {
+  const io = host({
+    exists: ["/repo", "/repo/dir"],
+    links: { "/repo/dir": "/repo/secrets" },
+  });
+  ask("write", { path: "dir/new/file", content: "" }, io);
+  assert.equal(sent(io).tool_input.resolved_path, "secrets/new/file");
+  const none = host({ exists: [] });
+  ask("read", { path: "a" }, none);
+  assert.equal(sent(none).tool_input.resolved_path, "a");
+});
+
+test("a search without a path is judged with no path", () => {
+  const io = host();
+  ask("grep", { pattern: ".env" }, io);
+  assert.deepEqual(sent(io).tool_input, {});
+});
+
+test("a shell command is judged without quotes and with flat whitespace", () => {
+  for (const tool of ["bash", "powershell"]) {
+    const io = host();
+    ask(tool, { command: `cd a\ncat ".e'nv"` }, io);
+    assert.deepEqual(sent(io).tool_input, { command: "cd a cat .env" });
+    assert.equal(sent(io).tool_name, "bash");
+  }
+});
+
+test("any other tool is judged as a read of its whole input", () => {
+  const io = host();
+  ask("custom", { query: "a\tb", tool_name: "x" }, io);
+  assert.deepEqual(sent(io).tool_input, { query: "a b", tool_name: "x" });
+  assert.equal(sent(io).tool_name, "read_file");
+});
+
+test("an argument that a built-in tool does not declare is refused unasked", () => {
+  const io = host();
+  const reason = ask("read", { path: "a", cwd: "/" }, io);
+  assert.match(reason, /Pi's read tool does not declare: cwd/);
+  assert.equal(io.calls.length, 0);
+});
+
+test("grep runs only without an including glob", () => {
+  for (const glob of ["", "!secrets/**"]) {
+    const io = host();
+    assert.equal(ask("grep", { pattern: "x", glob }, io), "", glob);
+  }
+  for (const glob of ["*", " !x", null, 7]) {
+    const io = host();
+    const reason = ask("grep", { pattern: "x", glob }, io);
+    assert.match(reason, /without an including glob/, String(glob));
+    assert.equal(io.calls.length, 0);
+  }
+});
+
+test("an endpoint's answer refuses the call with its reason", () => {
+  const io = host({ answer: { status: 0, stdout: "denied here\n" } });
+  assert.equal(ask("read", { path: "a" }, io), "denied here");
+});
+
+test("a call the endpoint cannot judge is refused", () => {
+  const answers = [
+    { status: 2, stdout: "" },
+    { status: null, stdout: "" },
+    { status: 0, stdout: "", error: new Error("timed out") },
+  ];
+  for (const answer of answers)
+    assert.equal(ask("read", { path: "a" }, host({ answer })), refused);
+  assert.equal(ask("bash", {}, host()), refused);
+  assert.equal(ask("read", { path: "file://other/x" }, host()), refused);
+});
