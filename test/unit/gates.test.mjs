@@ -289,3 +289,70 @@ test("a gate inventory with one row per registry entry in its surfaces has no fi
     registry.length,
   );
 });
+
+const commandsOf = (id) =>
+  registry
+    .find((item) => item.id === id)
+    ?.run.argv(ctx())
+    .map((step) => step.argv.join(" "));
+
+test("the staged-path guard runs before a commit, after formatting, and on pull requests", () => {
+  const guard = registry.find((item) => item.id === "staged-environment");
+  assert.deepEqual(guard?.surfaces, ["pre-commit", "pull-request"]);
+  assert.deepEqual(commandsOf("staged-environment"), [
+    "bash scripts/check-tracked-paths.sh",
+  ]);
+  assert.deepEqual(localAllowed["pre-commit"], [
+    "format-staged",
+    "staged-environment",
+  ]);
+  const preCommit = registry
+    .filter((item) => item.surfaces.includes("pre-commit"))
+    .map((item) => item.id);
+  assert.deepEqual(preCommit, ["format-staged", "staged-environment"]);
+});
+
+test("each harness check is a pull-request entry with its own command", () => {
+  const expected = {
+    "repo-config": ["./rhino repo-config validate"],
+    "word-budget": ["./rhino governance word-budget validate"],
+    "harness-adapters": ["./rhino harness adapters validate"],
+    "remote-dispatch-refusal": [
+      "bash scripts/check-remote-dispatch-refusal.sh",
+    ],
+    "harness-tests": [
+      "bash scripts/check-tracked-paths.test.sh",
+      "bash scripts/generate-local-adapters.test.sh",
+      "bash scripts/pi-agent-policy.test.sh",
+      "bash scripts/check-remote-dispatch-refusal.test.sh",
+    ],
+  };
+  for (const [id, commands] of Object.entries(expected)) {
+    assert.deepEqual(commandsOf(id), commands, id);
+    const item = registry.find((candidate) => candidate.id === id);
+    assert.deepEqual(item.surfaces, ["pull-request"], id);
+  }
+  for (const id of [
+    "repo-config",
+    "word-budget",
+    "harness-adapters",
+    "remote-dispatch-refusal",
+  ])
+    assert.ok(targets["test-quick"].includes(id), id);
+  assert.ok(targets["test-integration"].includes("harness-tests"));
+});
+
+test("the shell checks cover every shell file the harness setup added", () => {
+  for (const file of [
+    ".husky/post-merge",
+    ".husky/post-checkout",
+    "scripts/check-tracked-paths.sh",
+    "scripts/check-tracked-paths.test.sh",
+    "scripts/generate-local-adapters.sh",
+    "scripts/generate-local-adapters.test.sh",
+    "scripts/pi-agent-policy.test.sh",
+    "scripts/check-remote-dispatch-refusal.sh",
+    "scripts/check-remote-dispatch-refusal.test.sh",
+  ])
+    assert.ok(shellFiles.includes(file), file);
+});

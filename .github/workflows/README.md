@@ -23,6 +23,11 @@ otherwise blocks unprivileged user namespaces, and then checks that `unshare -rn
 cannot be made fails its entry. macOS has no `unshare`, so its legs print the platform limit and rely on the lint
 layer, which bans network calls in unit tests.
 
+The staged-environment, repo-config, word-budget, harness-adapters, remote-dispatch-refusal, and harness-tests jobs
+check the coding-agent setup. They need no `npm ci`: they use Git, Node.js, and the pinned `./rhino` launcher, and the
+harness-tests job installs ripgrep for one search probe. A fresh checkout holds no generated agent adapter, and none of
+these jobs needs one.
+
 The commit-message and leak-scan jobs check the pull request's base and head commits. On a push they check the pushed
 range. On a tag push or a manual run they check the commits since the merge base with `origin/main`.
 

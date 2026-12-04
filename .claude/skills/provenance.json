@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "profile": "claude",
+  "sources": [
+    {
+      "id": "skill/applying-maker-checker-fixer",
+      "path": ".agents/skills/applying-maker-checker-fixer/SKILL.md",
+      "digest": "9854c72f86c8f2f66a7dae312c9e2d0f34983b222f311f24a6ecdd5926062955"
+    },
+    {
+      "id": "skill/assessing-criticality-confidence",
+      "path": ".agents/skills/assessing-criticality-confidence/SKILL.md",
+      "digest": "059d2b809fc5853f0e6c767a9d3186c8cd72acabc0628747a482f3fcbf97aed8"
+    },
+    {
+      "id": "skill/building-command-line-interfaces",
+      "path": ".agents/skills/building-command-line-interfaces/SKILL.md",
+      "digest": "2d3cda1e2e51ee680ed5bab5410635928e9b0a805f06935bf6dc1041b1e33884"
+    },
+    {
+      "id": "skill/cutting-releases",
+      "path": ".agents/skills/cutting-releases/SKILL.md",
+      "digest": "a19fbfc4311643f174f3f9625d2569c9f79861786a4015b64ed0718e86707a6a"
+    },
+    {
+      "id": "skill/design-fidelity-review",
+      "path": ".agents/skills/design-fidelity-review/SKILL.md",
+      "digest": "a3592003483cad633a8e30b3ee50ba86ed5832f772aa623a0499b5d31b35dd2a"
+    },
+    {
+      "id": "skill/developing-applications",
+      "path": ".agents/skills/developing-applications/SKILL.md",
+      "digest": "0790d8221c04beb600b0b241ee0639b955c02c783b45f4ab95e7da347b32ebe2"
+    },
+    {
+      "id": "skill/developing-frontend-ui",
+      "path": ".agents/skills/developing-frontend-ui/SKILL.md",
+      "digest": "39cdbfbdd73a50bbe7df6779da43bd10778d12e093d0e05ec6b2d17e4f134ccc"
+    },
+    {
+      "id": "skill/exploratory-testing",
+      "path": ".agents/skills/exploratory-testing/SKILL.md",
+      "digest": "944258ad7d501ad8722cb784a86483d3e455132403ab51ad73fa71e2bbe0852a"
+    },
+    {
+      "id": "skill/generating-validation-reports",
+      "path": ".agents/skills/generating-validation-reports/SKILL.md",
+      "digest": "05d681e50351d0d8225885dc3a91e8dcdb01c20f2537ed2ce6dd94c78516c947"
+    },
+    {
+      "id": "skill/modeling-threats",
+      "path": ".agents/skills/modeling-threats/SKILL.md",
+      "digest": "4178c8b57e20db7fa4fd954ff114526d75f7b221944cecfac643b494e87cd4f9"
+    },
+    {
+      "id": "skill/plan-writing-gherkin-criteria",
+      "path": ".agents/skills/plan-writing-gherkin-criteria/SKILL.md",
+      "digest": "012b510ac259ae241ab55880e2493cd8f9f794e4d59933ca78f54f88c6fa528f"
+    },
+    {
+      "id": "skill/producing-review-findings",
+      "path": ".agents/skills/producing-review-findings/SKILL.md",
+      "digest": "5623433fdba0b0a2b9f766257743e68eeea67f7ce697731513e6795e0aad9fb2"
+    },
+    {
+      "id": "skill/usability-heuristic-evaluation",
+      "path": ".agents/skills/usability-heuristic-evaluation/SKILL.md",
+      "digest": "d9652e5bbbd3e2fdd86ace071839c20853aa91d0e0d4c8edda5e0316599a17ae"
+    },
+    {
+      "id": "instruction",
+      "path": "AGENTS.md",
+      "digest": "3624ed28e93eca4ec2eebd28a88826755f44f8b84c6980be276acd035a0a3ad3"
+    },
+    {
+      "id": "agent/repo-setup-manager",
+      "path": "agents/repo-setup-manager.md",
+      "digest": "8adb40821ddeefe109b6d36f3aaa27c4de278b81280e190d9409347e3e8b3ef9"
+    },
+    {
+      "id": "agent/swe-api-tester",
+      "path": "agents/swe-api-tester.md",
+      "digest": "1d9bd9d57326ecc8d6990855b7b1c2fc8f6bcecedea35261194efee6de0f4e05"
+    },
+    {
+      "id": "agent/swe-architect",
+      "path": "agents/swe-architect.md",
+      "digest": "2de6e2fcd2c957c5fa53573ac5a0022068fb9355bdba6578d669e52e50553803"
+    },
+    {
+      "id": "agent/swe-debugger",
+      "path": "agents/swe-debugger.md",
+      "digest": "e10184c878e207d96c80a7f251b68f7097d65a84c01a094194f9ad04b2f71e40"
+    },
+    {
+      "id": "agent/swe-developer",
+      "path": "agents/swe-developer.md",
+      "digest": "01b9ed363e908e11df6fdccb93620b2e5a98205626e0e1bc6cfd6d4fe979e3f0"
+    },
+    {
+      "id": "agent/swe-infra-tester",
+      "path": "agents/swe-infra-tester.md",
+      "digest": "0f7d9c7084c8eda5b794552e59a3f3729a6fd33958abfee8e58a1f0310396231"
+    },
+    {
+      "id": "agent/swe-orchestrator",
+      "path": "agents/swe-orchestrator.md",
+      "digest": "e1bc6ab02219e2d3a014f63f16ffca1c9fa3f1b2a636b8624afb50722885add0"
+    },
+    {
+      "id": "agent/swe-releaser",
+      "path": "agents/swe-releaser.md",
+      "digest": "7c9f0477230c01cf12eb0fc8e3c06f0357be33651381a4036d5302bd1be4e019"
+    },
+    {
+      "id": "agent/swe-reviewer",
+      "path": "agents/swe-reviewer.md",
+      "digest": "b8fe65627d8e5e0b14b94fc1c41e35600f766c2bed44f0bc5bf9e07486752a53"
+    },
+    {
+      "id": "agent/swe-usability-tester",
+      "path": "agents/swe-usability-tester.md",
+      "digest": "6835200f688c3879d76508d1e217473e6c36910dfcf219a25067d24f394f7911"
+    },
+    {
+      "id": "agent/swe-web-tester",
+      "path": "agents/swe-web-tester.md",
+      "digest": "fc143768c53ba58c61a1b00367bef973fffc2fb3f22a437abc9bf59e975e28bd"
+    }
+  ]
+}

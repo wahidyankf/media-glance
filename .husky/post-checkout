@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Generate this machine's agent adapters after a branch change; Git passes 1 as the third argument then. This hook is no
+# gate: the script always exits 0, and a revision without it does nothing.
+repository_root="$(git rev-parse --show-toplevel)"
+cd "$repository_root"
+if [[ ${3:-0} == 1 && -f scripts/generate-local-adapters.sh ]]; then
+	bash scripts/generate-local-adapters.sh
+fi

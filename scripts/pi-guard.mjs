@@ -1,0 +1,123 @@
+// The judgement behind Pi's guard, .pi/extensions/agent-policy.js: what of a model tool call the repository's policy
+// endpoint, scripts/agent-policy-hook.sh, is asked about, and when a call is refused. It lives here so that the unit
+// tests and the coverage floor reach it. Adapted from the shared catalog (commit `3fc68b4`).
+import { spawnSync } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const hostIo = { existsSync, homedir, realpathSync, spawnSync };
+
+// The spaces that Pi's tools read as a plain space.
+const spaces = /[\u{a0}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]/gu;
+
+// opened rewrites a path as Pi's tools do before they open it, so the endpoint judges the same file.
+function opened(path, io) {
+  const plain = path.replace(spaces, " ").replace(/^@/, "");
+  if (plain === "~" || plain.startsWith("~/"))
+    return join(io.homedir(), plain.slice(2));
+  return plain.startsWith("file://") ? fileURLToPath(plain) : plain;
+}
+
+// physical resolves the links in the part of a path that exists.
+function physical(path, io) {
+  const rest = [];
+  let parent = path;
+  while (!io.existsSync(parent)) {
+    const next = dirname(parent);
+    if (next === parent) return path;
+    rest.unshift(basename(parent));
+    parent = next;
+  }
+  return join(io.realpathSync(parent), ...rest);
+}
+
+// The arguments that Pi's own tools declare. A call to one of them that carries any other argument is refused, so the
+// policy judges the same call that Pi runs.
+const declared = new Map([
+  ["read", ["path", "offset", "limit"]],
+  ["write", ["path", "content"]],
+  ["edit", ["path", "edits"]],
+  ["bash", ["command", "timeout"]],
+  ["powershell", ["command", "timeout"]],
+  [
+    "grep",
+    ["pattern", "path", "glob", "ignoreCase", "literal", "context", "limit"],
+  ],
+  ["find", ["pattern", "path", "limit"]],
+  ["ls", ["path", "limit"]],
+]);
+const shells = new Set(["bash", "powershell"]);
+// The endpoint's names for Pi's tools. Every other tool is judged as a read.
+const endpointNames = new Map([
+  ["write", "write_file"],
+  ["edit", "edit_file"],
+  ["bash", "bash"],
+  ["powershell", "bash"],
+]);
+
+// refusal is why a call is refused before the endpoint is asked, or "". grep runs only without an including glob; a
+// glob that starts with ! only excludes.
+function refusal(tool, input) {
+  const known = declared.get(tool);
+  const extra = known
+    ? Object.keys(input).filter((name) => !known.includes(name))
+    : [];
+  if (extra.length)
+    return (
+      `Repository policy refuses arguments that Pi's ${tool} tool does not declare: ${extra.join(", ")}. ` +
+      "Remove them."
+    );
+  const { glob } = input;
+  const excludes =
+    glob === undefined ||
+    (typeof glob === "string" && (glob === "" || glob.startsWith("!")));
+  return tool === "grep" && !excludes
+    ? "Repository secret policy runs grep only without an including glob. " +
+        "Narrow the search with path instead; a glob that starts with ! may exclude."
+    : "";
+}
+
+// subject is what the endpoint judges: a shell command without its quotes, the path of a built-in file tool and the file
+// that path really opens, or the whole input of any other tool. The text a file tool writes or searches for is left out.
+function subject(root, cwd, tool, input, io) {
+  if (shells.has(tool)) return { command: input.command.replace(/["']/g, "") };
+  if (!declared.has(tool)) return input;
+  if (typeof input.path !== "string") return {};
+  const path = resolve(cwd, opened(input.path, io));
+  return {
+    path: relative(root, path),
+    resolved_path: relative(io.realpathSync(root), physical(path, io)),
+  };
+}
+
+// judge returns why the call is refused, or "" when it may run. Anything but a silent success of the endpoint refuses.
+export function judge(root, cwd, tool, input, io = hostIo) {
+  const refused =
+    "Repository secret policy could not judge this call; tool refused.";
+  try {
+    const early = refusal(tool, input);
+    if (early) return early;
+    // tool_name comes last, because the endpoint reads the last one; whitespace is flattened, so that a name after a
+    // line break or tab is still a word of its own.
+    const payload = JSON.stringify(
+      {
+        hook_event_name: "PreToolUse",
+        tool_input: subject(root, cwd, tool, input, io),
+        tool_name: endpointNames.get(tool) ?? "read_file",
+      },
+      (_key, value) =>
+        typeof value === "string" ? value.replace(/\s+/g, " ") : value,
+    );
+    const run = io.spawnSync(
+      "/bin/bash",
+      [join(root, "scripts/agent-policy-hook.sh"), "--harness", "pi"],
+      { input: payload, encoding: "utf8", timeout: 30000 },
+    );
+    if (run.error || run.status !== 0) return refused;
+    return run.stdout.trim();
+  } catch {
+    return refused;
+  }
+}
