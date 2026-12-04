@@ -7,10 +7,11 @@ const script = fileURLToPath(
   new URL("../../scripts/generate-local-adapters.sh", import.meta.url),
 );
 
-export default function (pi) {
+// Pi passes only its API; a unit test passes its own process runner.
+export default function (pi, run = execFile) {
   pi.on("session_start", async (_event, ctx) => {
     const warning = await new Promise((resolve) => {
-      execFile("bash", [script], { timeout: 120000 }, (_error, _out, stderr) =>
+      run("bash", [script], { timeout: 120000 }, (_error, _out, stderr) =>
         resolve(stderr.trim()),
       );
     });

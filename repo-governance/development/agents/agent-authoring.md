@@ -46,8 +46,8 @@ Under either option, a checker never modifies what it judges. Record the choice 
 - **Report file.** The checker adds `repository-write` for its own report only, written progressively as below. Findings
   survive interruption, but the body, not the harness, keeps writes off the judged content.
 - **Read-only.** The checker declares the `read-only` constraint and returns findings to its caller, like [Plan
-  Checker][catalog-plan-checker]. The harness enforces non-modification, but findings live only in the caller's context
-  until recorded.
+  Checker][catalog-plan-checker]. Whether a harness enforces non-modification is stated in
+  [Read-only](harness-adapters.md#read-only); findings live only in the caller's context until recorded.
 
 ## The Name States the Role
 

@@ -1,7 +1,7 @@
 ---
 description: >-
   Requires every harness-specific agent or skill file to be generated from one canonical artifact and declared profile,
-  never authored, with lossless capability projection and no competing instruction source.
+  never authored, with every unenforced restriction stated and no competing instruction source.
 when_to_use: >-
   Use when adding support for a harness, when a harness-specific file appears to have been edited directly, when a
   second instruction file appears, or when editing a harness's project configuration.
@@ -23,21 +23,35 @@ contract, not a second source: it selects native paths, metadata, permissions, r
 
 ## What a Profile Translates
 
-| Canonical      | Becomes                                                |
-| -------------- | ------------------------------------------------------ |
-| body           | the body, unchanged                                    |
-| `name`         | whatever the harness calls an identifier               |
-| `capabilities` | the harness's tool or permission names                 |
-| `tier`         | a model and effort, only where that profile maps both  |
-| `constraints`  | the harness's equivalent restriction, where one exists |
+| Canonical      | Becomes                                               |
+| -------------- | ----------------------------------------------------- |
+| body           | the body, unchanged                                   |
+| `name`         | whatever the harness calls an identifier              |
+| `capabilities` | the harness's tool or permission names                |
+| `tier`         | a model and effort, only where that profile maps both |
+| `constraints`  | the restriction the profile renders, if any           |
 
-A requirement with no equivalent in a profile is a hard failure before any write. It is never silently omitted and never
-replaced by a broader permission. Where a harness cannot express a restriction, the artifact is not published for it.
+A requirement a profile does not declare supported is a hard failure before any write, and is never replaced by a
+broader permission. Where a profile declares a grant unsupported, the agents that need it are not rendered for it.
+Failing loudly here matters because the silent alternative grants more than was declared.
 
-Failing loudly here matters because the silent alternatives both grant more than was declared.
+[Read-only](#read-only) is the exception: a profile may declare it supported and render no restriction.
 
 An agent's `dispatches` list is the only subagent grant. A profile never translates a capability into an unscoped spawn
 permission, and where a harness can deny spawning, an agent without the list is denied it.
+
+## Read-Only
+
+Every profile here declares the `read-only` constraint supported, so the constraint never keeps an agent from a profile,
+but only two profiles' adapters restrict anything:
+
+- claude and commandcode: the adapter withholds or denies the file editing tools. An agent that declares `shell` keeps
+  it, so a shell command can still write.
+- codex, opencode, muse, and pi: the adapter carries no restriction. Read-only is an instruction in the agent body only,
+  and is not enforced.
+
+Treat a read-only agent's output on the last four as coming from an agent that could have changed files, and check the
+working tree when that matters.
 
 ## Empty Is a Valid Mapping
 

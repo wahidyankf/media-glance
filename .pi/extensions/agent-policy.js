@@ -7,11 +7,12 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const guard = new URL("../../scripts/pi-guard.mjs", import.meta.url);
 
-export default function (pi) {
+// Pi passes only its API; a unit test passes its own loader.
+export default function (pi, load = (url) => import(url)) {
   pi.on("tool_call", async (event, ctx) => {
     let reason;
     try {
-      const { judge } = await import(guard.href);
+      const { judge } = await load(guard.href);
       reason = judge(root, ctx.cwd, event.toolName, event.input);
     } catch {
       reason =

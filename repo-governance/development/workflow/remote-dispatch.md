@@ -48,14 +48,13 @@ HIPPO that the machine itself has.
   teardown left. Write the record before remote work and delete it last, as RD-B4 orders, so a dropped session leaves
   evidence rather than silence; delete a record only once nothing it lists remains. (RD-B5, unenforced by decision: a
   record's agreement with the target needs the target's own listing, which no shape check proves.)
-- Dispatch-created worktrees count toward the same max-worktree caps that plan-execution and multi-plans-execution
-  enforce, per-repo and global: every active dispatch-created worktree is included in the cap count, and a dispatch
-  waits or moves to another eligible host when the cap is full. (RD-B6, unenforced by decision: active worktrees live
-  only on their hosts, which no catalog check lists.)
-- A project may clean up state on a target only when that state is proven unused: confirm over ssh on the target that no
-  live session or process uses it, remove only the confirmed-unused items, and report what was removed; cleaning by age
-  alone never suffices. (RD-B7, unenforced by decision: live use needs the target's own session and process listing at
-  cleanup time, which no check here can replay.)
+- Dispatch-created worktrees count toward any max-worktree cap that applies, per repository and global: every active
+  dispatch-created worktree is included in the count, and a dispatch waits or moves to another eligible host when a cap
+  is full. (RD-B6, unenforced by decision: active worktrees live only on their hosts, which no check here lists.)
+- This rule grants no cleanup of other state on a target. Removing anything the task did not create needs the owner's
+  authorization for that one operation, as [Standards and Precedence](../../repository/standards.md#authorization)
+  states, and age or apparent disuse never suffices. (RD-B7, unenforced by decision: what a task removed shows only on
+  the target.)
 
 Adaptation note: dispatch needs a non-normal local reading only. A source that also dispatches while local HIPPO would
 make the run wait is wider than this rule; that width is not adopted here.

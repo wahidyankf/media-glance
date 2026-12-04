@@ -13,17 +13,28 @@ type Events = {
   }) => AsyncIterable<unknown>;
 };
 
+// OpenCode needs only the first argument; a unit test passes its own process runner and warning sink.
+type Host = {
+  readonly run?: typeof execFile;
+  readonly warn?: (message: string) => void;
+};
+
 export default {
   id: "generate-adapters",
-  setup: async ({ event }: { readonly event: Events }): Promise<void> => {
+  setup: async (
+    { event }: { readonly event: Events },
+    host?: Host,
+  ): Promise<void> => {
+    const run = host?.run ?? execFile;
+    const warn = host?.warn ?? console.warn;
     let running = false;
     const generate = (): void => {
       if (running) return;
       running = true;
-      execFile("bash", [script], (error, _stdout, stderr) => {
+      run("bash", [script], (error, _stdout, stderr) => {
         running = false;
         const warning = stderr.trim() || error?.message;
-        if (warning) console.warn(warning);
+        if (warning) warn(warning);
       });
     };
     // OpenCode can create a project's first session before it loads the project's plugins, so loading generates too.
@@ -34,7 +45,7 @@ export default {
       }))
         generate();
     })().catch((error: unknown) =>
-      console.warn(`warning: adapter generation stopped watching: ${error}`),
+      warn(`warning: adapter generation stopped watching: ${error}`),
     );
   },
 };

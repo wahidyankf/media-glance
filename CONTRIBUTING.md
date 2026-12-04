@@ -4,8 +4,9 @@ External contributions are currently closed. Forks remain welcome under the MIT 
 
 Work on a branch in a worktree at `{repository}/worktrees/<task>` and submit a pull request. Changes must pass
 the required CI before merging to `main`. After merge, remove only your clean task worktree and task branch.
-Keep personal configuration and workspace documents out of tracked files. The ignored `*.local.yml` files that
-[the agent instructions](AGENTS.md#local-context) name are the only per-machine files a checkout holds for this.
+Keep personal configuration and workspace documents out of tracked files. The ignored `repo-config.local.yml` and
+`agent-context.local.yml` are the only per-machine files a checkout holds for this; see
+[the agent instructions](AGENTS.md#local-context).
 
 Keep user instructions in the [documentation tree](docs/README.md) and editor help in `doc/media-glance.txt`
 consistent with the affected implementation. Root README examples should take a new user from installation to a
@@ -66,8 +67,9 @@ npm run test:behaviour:coverage
 `test:quick` checks formatting and lint, then runs the Go, Lua, and JavaScript unit suites, the behaviour check, and
 the configuration, word-budget, adapter, and remote-dispatch checks.
 Each unit suite regenerates its own report and requires at least 99% for its runtime's statements or executable lines. Integration and end-to-end tests do not count toward that number. The gate includes
-all authored production sources, including command entry points, installer, lifecycle, frontend, and build tooling.
-Only vendor, generated output, fixtures, and test code are excluded. Missing, stale, empty, or incomplete reports fail.
+all authored production sources, including command entry points, installer, lifecycle, frontend, build tooling, and
+the Pi and OpenCode bindings. Only vendor, generated output, fixtures, and test code are excluded. Shell scripts have no
+coverage measure; `lint-format` checks them. Missing, stale, empty, or incomplete reports fail.
 
 Where the host allows it, the unit suites run with the network denied, using `unshare -rn`. In CI on Linux a denial
 that cannot be made fails the unit entry. On macOS there is no `unshare`, so the lint layer, which bans network calls

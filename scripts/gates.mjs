@@ -221,6 +221,8 @@ export const registry = [
       "--all",
       "--include=web/*.js",
       "--include=scripts/*.mjs",
+      "--include=.pi/extensions/**",
+      "--include=.opencode/plugins/**",
       "--exclude=web/vendor/**",
       "--reports-dir=.coverage/js",
       "--reporter=json-summary",

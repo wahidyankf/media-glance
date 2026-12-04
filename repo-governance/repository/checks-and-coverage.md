@@ -20,7 +20,9 @@ when_to_use: >-
 - Maintain at least **99% independently** for Go statement coverage, Lua executable-line coverage, and JavaScript
   executable-line coverage. Do not average the runtimes or count integration/end-to-end tests toward the unit gate.
 - Include every authored production source in the coverage inventory, including CLI, lifecycle, installer, frontend,
-  and build/gate tooling. Exclude only vendor code, generated output, fixtures, and test code.
+  and build/gate tooling, and Pi's and OpenCode's bindings. Exclude only vendor code, generated output, fixtures, and
+  test code. The coverage runtimes are Go, Lua, and JavaScript with its TypeScript binding. Shell scripts have no
+  coverage measure here; the lint entry checks them.
 - Reject empty, incomplete, or stale coverage reports. Do not lower thresholds, omit uncovered source, disable tests,
   or add exclusions to make a gate pass.
 - Test behavior at its owning boundary. Use meaningful unit tests for decisions and error paths; use isolated host,

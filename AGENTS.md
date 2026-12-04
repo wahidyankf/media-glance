@@ -1,12 +1,13 @@
 # media-glance.nvim Contributor Instructions
 
 This repository owns the Neovim plugin, the Go viewer server, the browser interface, and their build and test tooling.
-Keep platform configuration and personal workspace documents out of tracked files; the ignored `*.local.yml` files
-of [Local Context](#local-context) are the only per-machine files the repository reads.
+Keep platform configuration and personal workspace documents out of tracked files; the ignored `repo-config.local.yml`
+and `agent-context.local.yml` are the only per-machine files the repository reads.
 
 ## Development and Delivery
 
 - Read the affected source and check Git status before changing files. Preserve unrelated changes.
+- Before starting plan execution or creating a worktree, sync the execution checkout from the latest `origin/main`.
 - Use a task branch in a worktree at `{repository}/worktrees/<task>`; keep `/worktrees/` ignored. Deliver through a pull
   request, pass required CI, and merge to `main`. After merge, remove only clean task-owned worktrees and branches.
 - Keep changes focused and document public API, configuration, installation, and behavior changes in the same change.
@@ -22,13 +23,14 @@ of [Local Context](#local-context) are the only per-machine files the repository
 
 Run `npm run test:quick` before pushing, and it with `npm run test:integration` before declaring a change complete.
 Keep each runtime at 99% coverage, and start every behaviour change and bug fix from a failing test.
+At plan phase end, ready-for-review, and session end, run the whole suite except full e2e, plus the affected e2e flow.
 [Checks and Coverage](repo-governance/repository/checks-and-coverage.md) holds the full rules; read it before changing
-code or tests.
+code or tests, or when a gate fails.
 
 ## Runtime Contract
 
 [Runtime Contract](repo-governance/repository/runtime-contract.md) holds what the plugin, the server, and the release
-binaries must keep true; read it before changing any of them.
+binaries must keep true; read it before changing any of them or what is claimed about supported platforms.
 
 ## Security and Documentation
 

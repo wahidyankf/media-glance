@@ -22,7 +22,8 @@ them in a fresh clone.
    effort field or suffix and the efforts allowed.
 3. **Honest gaps.** A profile that cannot give a grant, denial, or constraint declares it unsupported. The agents that
    need it are not rendered for that profile, and each run names them. An unsupported item is never claimed as
-   supported.
+   supported. [Read-only](../harness-adapters.md#read-only) is the stated exception here: some profiles declare it and
+   do not enforce it.
 4. **Ignore entries** for every agent-adapter folder, the generator's transaction folders, and the local files. Never
    ignore a folder that also holds canonical sources.
 5. **A staged-path guard** over the same paths, before a commit and in the pull-request gate. It judges every path in
