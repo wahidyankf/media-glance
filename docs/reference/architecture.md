@@ -8,17 +8,27 @@ HTTP routes, and the registry format are the public contract; this layout is an 
 
 ```mermaid
 flowchart TD
+  accTitle: Go server package dependencies
+  accDescr {
+    main.go depends on wiring. Wiring depends on the command line and HTTP inbound adapters, the outbound adapters,
+    the web assets, and the application. Both kinds of adapter depend on the application, the outbound adapters
+    also depend on the domain, and the application depends on the domain.
+  }
+  classDef default fill:#DE8F05,stroke:#000000,color:#000000,stroke-width:2px
   main["main.go"] --> wiring["internal/wiring"]
   wiring --> cli["adapters/in/cli"]
   wiring --> http["adapters/in/httpapi"]
   wiring --> out["adapters/out/*"]
   wiring --> web["web"]
-  cli --> app["internal/application"]
+  wiring --> app["internal/application"]
+  cli --> app
   http --> app
   out --> app
   app --> domain["internal/domain/*"]
   out --> domain
 ```
+
+Arrows show the direction of dependency: each package imports the packages its arrows point to.
 
 - **Domain** (`internal/domain`: `preview`, `registry`, `search`, `workspace`): pure rules for file kinds,
   path containment, ranking, and registry records.
@@ -50,8 +60,10 @@ interfaces declared beside the use cases that consume them, such as `Workspace`,
 
 Failures carry an `application.Error` with a `Kind` (invalid, forbidden, not found, unavailable, internal) and a
 public message. The HTTP adapter maps the kind to a status code in one place and answers with only the public message,
-so internal paths and tokens never reach a browser. The application imports no I/O, network, process, or randomness
-package.
+so internal paths and tokens never reach a browser. The application may not import `os` (nor `os/exec` or
+`os/signal`), `net`, `net/http`, `syscall`, `crypto/rand`, `math/rand`, or `database/sql`; it reaches files,
+processes, the network, and randomness only through its ports. Other standard packages, such as `context`, `io/fs`,
+and `time`, are allowed.
 
 ## Adapters
 
@@ -72,7 +84,9 @@ from fakes, so the whole program runs in memory in unit tests and against the re
 ## Enforcement
 
 - `architecture_test.go` parses the imports of every production package and fails on a layer violation. It also
-  fails when a package fits no layer, so a new directory must be placed deliberately.
+  fails when a package fits no layer, so a new directory must be placed deliberately, and when the domain,
+  application, inbound adapter, outbound adapter, wiring, or main layer has no package. `internal/testkit` may
+  import only the domain and the application, and `web` imports no other package of the module.
 - golangci-lint `depguard` rules repeat the layer rules per path, forbid network, process, and randomness packages in
   unit tests, and keep third-party libraries in the adapters that wrap them.
 - NilAway and govulncheck run in the same lint gate. See
