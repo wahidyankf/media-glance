@@ -36,11 +36,11 @@ type ListenOps struct {
 
 // SystemListen returns the operating system's listener and the viewer's HTTP server limits.
 func SystemListen() ListenOps {
-	return ListenOps{Listen: net.Listen, Server: func(handler http.Handler) Lifecycle { return NewServer(handler) }}
+	return ListenOps{Listen: net.Listen, Server: func(handler http.Handler) Lifecycle { return newServer(handler) }}
 }
 
-// NewServer returns an HTTP server for handler with the viewer's timeouts and header limit.
-func NewServer(handler http.Handler) *http.Server {
+// newServer returns an HTTP server for handler with the viewer's timeouts and header limit.
+func newServer(handler http.Handler) *http.Server {
 	return &http.Server{
 		Handler: handler, ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes,
 	}

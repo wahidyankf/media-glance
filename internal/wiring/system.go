@@ -4,8 +4,6 @@ import (
 	"crypto/rand"
 	"log"
 	"mime"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 
@@ -26,10 +24,11 @@ func System() Host {
 	clocks, processes, pipes := clock.System(), process.System(), ownerpipe.System()
 	paths, files := fsworkspace.SystemPaths(), registryfs.System()
 	opener := fsworkspace.NewOpener(fsworkspace.System())
+	sockets := httpapi.SystemListen()
 	return Host{
 		Args: os.Args[1:], Stdin: os.Stdin, Stdout: os.Stdout, Stderr: log.New(os.Stderr, "", 0),
 		OpenRoot: func(root string) (application.Workspace, error) { return opener.Open(root) },
-		Markdown: render.Markdown, StyleSheet: render.SyntaxCSS, Server: func(handler http.Handler) httpapi.Lifecycle { return httpapi.NewServer(handler) }, Listen: net.Listen,
+		Markdown: render.Markdown, StyleSheet: render.SyntaxCSS, Server: sockets.Server, Listen: sockets.Listen,
 		Subscription: fswatch.New(fswatch.System()).Subscribe, MimeType: mime.TypeByExtension,
 		Request: viewerclient.System().Request,
 		Eval:    paths.EvalSymlinks, Rel: filepath.Rel, Stat: paths.Stat, Lstat: paths.Lstat, Readlink: paths.Readlink,
