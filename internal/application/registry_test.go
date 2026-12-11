@@ -92,7 +92,7 @@ func (v *viewerDouble) RequestStop(_ context.Context, record registry.Record) er
 func newRecord(t *testing.T, port int, seed string) registry.Record {
 	t.Helper()
 	record, err := registry.New(strings.NewReader(strings.Repeat(seed, 64)), registry.Params{
-		Root: "/workspace", Port: port, Owner: 1, PID: 2, Started: time.Unix(1, 0),
+		Root: "/workspace", Port: port, Owner: 1, Initial: "", PID: 2, Started: time.Unix(1, 0),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -109,14 +109,19 @@ func TestRegistryProbeVerifiesTheIdentity(t *testing.T) {
 	if err := admin.Probe(context.Background(), record); err != nil {
 		t.Fatal(err)
 	}
-	if err := admin.Probe(context.Background(), registry.Record{}); !errors.Is(err, registry.ErrInvalidRecord) {
+	var zero registry.Record
+	if err := admin.Probe(context.Background(), zero); !errors.Is(err, registry.ErrInvalidRecord) {
 		t.Fatalf("invalid record: %v", err)
 	}
 	client.answer = func(registry.Record) (registry.Ready, error) { return registry.Ready{}, testkit.ErrBoundary }
 	if err := admin.Probe(context.Background(), record); !errors.Is(err, testkit.ErrBoundary) {
 		t.Fatalf("unreachable viewer: %v", err)
 	}
-	client.answer = func(registry.Record) (registry.Ready, error) { return registry.Ready{Port: 1}, nil }
+	client.answer = func(registry.Record) (registry.Ready, error) {
+		var stray registry.Ready
+		stray.Port = 1
+		return stray, nil
+	}
 	if err := admin.Probe(context.Background(), record); !errors.Is(err, application.ErrIdentityMismatch) {
 		t.Fatalf("other viewer: %v", err)
 	}
@@ -198,7 +203,10 @@ func TestRegistryStopVerifiesBeforeStopping(t *testing.T) {
 	if err := admin.Stop(context.Background(), "/state", "missing"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("missing record: %v", err)
 	}
-	client.answer = func(registry.Record) (registry.Ready, error) { return registry.Ready{}, nil }
+	client.answer = func(registry.Record) (registry.Ready, error) {
+		var empty registry.Ready
+		return empty, nil
+	}
 	err := admin.Stop(context.Background(), "/state", record.Instance)
 	if err == nil || err.Error() != "refusing to stop unverified server: server identity does not match registry" {
 		t.Fatalf("unverified stop: %v", err)

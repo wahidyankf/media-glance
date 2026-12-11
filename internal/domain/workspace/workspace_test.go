@@ -38,10 +38,10 @@ func TestEscapesAndExcluded(t *testing.T) {
 func TestSortEntriesPutsFoldersFirstIgnoringCase(t *testing.T) {
 	t.Parallel()
 	entries := []workspace.Entry{
-		{Name: "b.md", Kind: workspace.KindFile},
-		{Name: "Z", Kind: workspace.KindDirectory},
-		{Name: "A.md", Kind: workspace.KindFile},
-		{Name: "a", Kind: workspace.KindDirectory},
+		{Name: "b.md", Path: "", Kind: workspace.KindFile, Size: 0},
+		{Name: "Z", Path: "", Kind: workspace.KindDirectory, Size: 0},
+		{Name: "A.md", Path: "", Kind: workspace.KindFile, Size: 0},
+		{Name: "a", Path: "", Kind: workspace.KindDirectory, Size: 0},
 	}
 	workspace.SortEntries(entries)
 	got := ""

@@ -11,7 +11,7 @@ import (
 func TestUseCaseErrorKeepsPublicTextAndCause(t *testing.T) {
 	t.Parallel()
 
-	bare := &application.Error{Kind: application.KindInvalid, Public: "bad"}
+	bare := &application.Error{Kind: application.KindInvalid, Public: "bad", Err: nil}
 	if bare.Error() != "bad" || bare.Unwrap() != nil {
 		t.Fatalf("bare error: %q", bare.Error())
 	}

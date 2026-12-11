@@ -320,7 +320,7 @@ func (l *streamLoop) next(ctx context.Context) bool {
 	case <-l.pending:
 		return l.change()
 	case <-l.alive.C:
-		return l.emit(Signal{Kind: SignalAlive}) == nil
+		return l.emit(Signal{Kind: SignalAlive, Version: 0}) == nil
 	}
 }
 
@@ -350,7 +350,7 @@ func (l *streamLoop) change() bool {
 
 func (s *Stream) fail(emit func(Signal) error, err error) {
 	s.watcher.deps.Diag.Report("watch events", err)
-	if writeErr := emit(Signal{Kind: SignalFailure}); writeErr != nil {
+	if writeErr := emit(Signal{Kind: SignalFailure, Version: 0}); writeErr != nil {
 		s.watcher.deps.Diag.Report("watch error response", writeErr)
 	}
 }

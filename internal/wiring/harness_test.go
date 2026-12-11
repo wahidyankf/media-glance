@@ -123,7 +123,7 @@ func (host *testHost) run(args []string, input io.ReadCloser, output io.Writer) 
 // serve runs a session over a canonical root until it stops, writing the ready line to output.
 func (host *testHost) serve(ctx context.Context, root, state string, owner int, input io.ReadCloser, output io.Writer) error {
 	return host.program().Sessions.Run(ctx, application.RunCommand{
-		State: state, Root: root, Owner: owner, Input: input,
+		State: state, Root: root, Owner: owner, Input: input, Selected: "",
 		Ready: func(ready registry.Ready) error { return json.NewEncoder(output).Encode(ready) },
 	})
 }

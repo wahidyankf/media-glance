@@ -59,10 +59,16 @@ linters:
         - (*bytes.Buffer).WriteString
         - fmt.Fprintf(*strings.Builder)
     exhaustive:
-      check: [switch, mapliteral]
+      check: [switch, mapliteral, typeswitch]
     exhaustruct_v5:
       explicit-mode: true
-      enforce-patterns: [] # name closed domain types one by one
+      # The closed value types: records, query limits, results, and commands whose omitted field would silently
+      # mean zero (a zero port, an empty token, an unset kind). Each literal of these names every field.
+      enforce-patterns:
+        - ^github\.com/wahidyankf/media-glance/internal/domain/registry\.(Ready|Record|Params)$
+        - ^github\.com/wahidyankf/media-glance/internal/domain/search\.(Entry|Limits|Ranked)$
+        - ^github\.com/wahidyankf/media-glance/internal/domain/workspace\.Entry$
+        - ^github\.com/wahidyankf/media-glance/internal/application\.(Error|Signal|WatchRequest|ServeCommand|RunCommand)$
     forbidigo:
       analyze-types: true
       forbid:

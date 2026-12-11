@@ -76,7 +76,7 @@ func TestSearchRejectsInvalidLimitsAndMarksDirectoryFailuresIncomplete(t *testin
 	if len(empty) != 0 || incomplete {
 		t.Fatalf("empty query entries=%v incomplete=%t", empty, incomplete)
 	}
-	entries, incomplete := view.searchWorkspace(context.Background(), "README", search.Limits{}, host.Now)
+	entries, incomplete := view.searchWorkspace(context.Background(), "README", search.Limits{Entries: 0, Depth: 0, Results: 0, Batch: 0, Time: 0}, host.Now)
 	if len(entries) != 0 || !incomplete {
 		t.Fatalf("invalid limits entries=%v incomplete=%t", entries, incomplete)
 	}

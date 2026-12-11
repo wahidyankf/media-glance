@@ -30,7 +30,7 @@ func System() Ops {
 }
 
 func closeFile(c io.Closer) error {
-	return c.Close() //nolint:wrapcheck // the adapter forwards the operating system error as it is
+	return c.Close() //nolint:wrapcheck // the close error text is printed as command line output and must stay byte-identical
 }
 
 // Opener opens workspaces.

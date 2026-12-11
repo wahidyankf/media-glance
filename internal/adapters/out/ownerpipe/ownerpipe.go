@@ -30,7 +30,7 @@ func System() Ops {
 func newFile(fd uintptr, name string) io.ReadCloser { return os.NewFile(fd, name) }
 
 func closeFile(c io.Closer) error {
-	return c.Close() //nolint:wrapcheck // the adapter forwards the operating system error as it is
+	return c.Close() //nolint:wrapcheck // the close error text is printed as command line output and must stay byte-identical
 }
 
 // descriptorFile is an inherited ownership pipe: a readable, closable handle that also names its descriptor. An

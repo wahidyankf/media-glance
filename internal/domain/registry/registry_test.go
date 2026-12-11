@@ -40,11 +40,13 @@ func TestNewRecordIsValidAndCarriesTheInitialFile(t *testing.T) {
 func TestNewRecordReportsEntropyFailures(t *testing.T) {
 	t.Parallel()
 	failure := errors.New("no entropy")
-	if _, err := registry.New(iotest.ErrReader(failure), registry.Params{}); !errors.Is(err, failure) {
+	// Entropy is read before any parameter is used, so the zero parameters stand for any viewer.
+	var anyViewer registry.Params
+	if _, err := registry.New(iotest.ErrReader(failure), anyViewer); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	short := iotest.TimeoutReader(bytes.NewReader(bytes.Repeat([]byte{1}, 16)))
-	if _, err := registry.New(short, registry.Params{}); err == nil {
+	if _, err := registry.New(short, anyViewer); err == nil {
 		t.Fatal("token entropy failure was lost")
 	}
 }

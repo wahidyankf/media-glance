@@ -42,7 +42,8 @@ func TestSearchCandidateRetentionStaysAtLimitAndKeepsBest(t *testing.T) {
 	results := []Ranked{}
 	truncated := false
 	for index := 99; index >= 0; index-- {
-		candidate := Ranked{entry: Entry{Name: fmt.Sprintf("file-%03d.go", index), Path: fmt.Sprintf("file-%03d.go", index)}, rank: 0}
+		name := fmt.Sprintf("file-%03d.go", index)
+		candidate := Ranked{entry: Entry{Name: name, Path: name}, rank: 0, gap: 0, first: 0}
 		results, truncated = Retain(results, candidate, MaxResults)
 		if len(results) > MaxResults {
 			t.Fatalf("retained %d candidates", len(results))
@@ -56,6 +57,11 @@ func TestSearchCandidateRetentionStaysAtLimitAndKeepsBest(t *testing.T) {
 	}
 }
 
+// scored returns a result for an unnamed file at path with the given scores.
+func scored(path string, rank, gap, first int) Ranked {
+	return Ranked{entry: Entry{Name: "", Path: path}, rank: rank, gap: gap, first: first}
+}
+
 func TestSearchResultComparisonUsesEveryScoreField(t *testing.T) {
 	t.Parallel()
 
@@ -64,11 +70,11 @@ func TestSearchResultComparisonUsesEveryScoreField(t *testing.T) {
 		a, b Ranked
 		less bool
 	}{
-		{"rank", Ranked{rank: 0}, Ranked{rank: 1}, true},
-		{"gap", Ranked{rank: 1, gap: 1}, Ranked{rank: 1, gap: 2}, true},
-		{"first", Ranked{rank: 1, gap: 2, first: 1}, Ranked{rank: 1, gap: 2, first: 2}, true},
-		{"path length", Ranked{entry: Entry{Path: "a"}}, Ranked{entry: Entry{Path: "long"}}, true},
-		{"lexical", Ranked{entry: Entry{Path: "a"}}, Ranked{entry: Entry{Path: "b"}}, true},
+		{"rank", scored("", 0, 0, 0), scored("", 1, 0, 0), true},
+		{"gap", scored("", 1, 1, 0), scored("", 1, 2, 0), true},
+		{"first", scored("", 1, 2, 1), scored("", 1, 2, 2), true},
+		{"path length", scored("a", 0, 0, 0), scored("long", 0, 0, 0), true},
+		{"lexical", scored("a", 0, 0, 0), scored("b", 0, 0, 0), true},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

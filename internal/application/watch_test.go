@@ -129,7 +129,7 @@ func TestWatchStreamEndsWithItsSources(t *testing.T) {
 			t.Parallel()
 
 			harness := newWatchHarness(t, testkit.Renderer{})
-			stream, err := harness.watcher.Open(application.WatchRequest{})
+			stream, err := harness.watcher.Open(application.WatchRequest{Dirs: nil, Selected: ""})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -148,7 +148,7 @@ func TestWatchStreamResubscribesWhenFoldersChange(t *testing.T) {
 	t.Parallel()
 
 	harness := newWatchHarness(t, testkit.Renderer{})
-	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}, Selected: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestWatchOpenFailures(t *testing.T) {
 
 	harness := newWatchHarness(t, testkit.Renderer{})
 	harness.fail = testkit.ErrBoundary
-	if _, err := harness.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
+	if _, err := harness.watcher.Open(application.WatchRequest{Dirs: nil, Selected: ""}); kindOf(err) != application.KindUnavailable {
 		t.Fatalf("subscribe failure: %v", err)
 	}
 	harness.fail = nil
@@ -185,7 +185,7 @@ func TestWatchOpenFailures(t *testing.T) {
 		sub.Add = func(string) error { return testkit.ErrBoundary }
 		sub.Close = func() error { return testkit.ErrBoundary }
 	}
-	if _, err := harness.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
+	if _, err := harness.watcher.Open(application.WatchRequest{Dirs: nil, Selected: ""}); kindOf(err) != application.KindUnavailable {
 		t.Fatalf("add failure: %v", err)
 	}
 	want := []string{
@@ -203,7 +203,7 @@ func TestWatchOpenFailures(t *testing.T) {
 		}
 		return testkit.NewFS().Stat(name)
 	}
-	if _, err := harness.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
+	if _, err := harness.watcher.Open(application.WatchRequest{Dirs: nil, Selected: ""}); kindOf(err) != application.KindUnavailable {
 		t.Fatalf("stat failure: %v", err)
 	}
 }
@@ -213,7 +213,7 @@ func TestWatchStreamReportsCloseFailures(t *testing.T) {
 
 	harness := newWatchHarness(t, testkit.Renderer{})
 	harness.adapt = func(sub *application.Subscription) { sub.Close = func() error { return testkit.ErrBoundary } }
-	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}, Selected: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,13 +242,13 @@ func TestWatchStreamSkipsVanishedFoldersAndCountsWatches(t *testing.T) {
 		}
 		return stat(name)
 	}
-	vanished, err := harness.watcher.Open(application.WatchRequest{})
+	vanished, err := harness.watcher.Open(application.WatchRequest{Dirs: nil, Selected: ""})
 	if err != nil || len(harness.subs[0].List()) != 0 {
 		t.Fatalf("vanished root: %v %v", err, harness.subs[0].List())
 	}
 	vanished.Close()
 	harness.files.Stat = stat
-	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}, Selected: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestWatchStreamRestartsTheDebounceOnEachEvent(t *testing.T) {
 			},
 		}
 	}
-	stream, err := harness.watcher.Open(application.WatchRequest{})
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: nil, Selected: ""})
 	if err != nil {
 		t.Fatal(err)
 	}

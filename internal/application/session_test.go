@@ -159,7 +159,7 @@ func TestSessionEndsWhenTheOwnerExitsOrItsPipeEnds(t *testing.T) {
 		}
 	})
 	err := application.NewSessions(harness.deps).Run(context.Background(), application.RunCommand{
-		State: "/state", Root: "/workspace", Owner: 1, Input: reader,
+		State: "/state", Root: "/workspace", Owner: 1, Input: reader, Selected: "",
 		Ready: func(registry.Ready) error {
 			go func() { harness.clock.Ticks <- time.Time{} }()
 			return nil
@@ -171,7 +171,7 @@ func TestSessionEndsWhenTheOwnerExitsOrItsPipeEnds(t *testing.T) {
 	h2 := newSessionHarness(t)
 	h2.procs.answers = []error{nil, testkit.ErrBoundary}
 	err = application.NewSessions(h2.deps).Run(context.Background(), application.RunCommand{
-		State: "/state", Root: "/workspace", Owner: 1, Input: io.NopCloser(strings.NewReader("other\n")),
+		State: "/state", Root: "/workspace", Owner: 1, Input: io.NopCloser(strings.NewReader("other\n")), Selected: "",
 		Ready: func(registry.Ready) error { return nil },
 	})
 	if err != nil {
@@ -217,7 +217,7 @@ func TestSessionStartupFailures(t *testing.T) {
 				}
 			}()
 			err := application.NewSessions(harness.deps).Run(context.Background(), application.RunCommand{
-				State: "/state", Root: "/workspace", Owner: 1, Input: reader,
+				State: "/state", Root: "/workspace", Owner: 1, Input: reader, Selected: "",
 				Ready: func(registry.Ready) error { return nil },
 			})
 			if err == nil || err.Error() != test.want {
@@ -236,7 +236,7 @@ func TestSessionReportsCleanupFailures(t *testing.T) {
 	harness.store.removeErr = testkit.ErrBoundary
 	input := &failingInput{Reader: strings.NewReader("")}
 	err := application.NewSessions(harness.deps).Run(context.Background(), application.RunCommand{
-		State: "/state", Root: "/workspace", Owner: 1, Input: input,
+		State: "/state", Root: "/workspace", Owner: 1, Input: input, Selected: "",
 		Ready: func(registry.Ready) error { return testkit.ErrBoundary },
 	})
 	if !errors.Is(err, testkit.ErrBoundary) {
@@ -255,7 +255,7 @@ func TestSessionReportsCleanupFailures(t *testing.T) {
 	other := newSessionHarness(t)
 	scanFailure := &failingInput{Reader: errReader{}, closeErr: fs.ErrClosed}
 	err = application.NewSessions(other.deps).Run(context.Background(), application.RunCommand{
-		State: "/state", Root: "/workspace", Owner: 1, Input: scanFailure,
+		State: "/state", Root: "/workspace", Owner: 1, Input: scanFailure, Selected: "",
 		Ready: func(registry.Ready) error { return nil },
 	})
 	if err != nil {

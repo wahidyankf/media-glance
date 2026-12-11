@@ -32,7 +32,7 @@ func (b body) Close() error { return b.closeErr }
 
 func record(t *testing.T) registry.Record {
 	t.Helper()
-	r, err := registry.New(bytes.NewReader(make([]byte, 48)), registry.Params{Root: "/w", Port: registry.LowPort, Owner: 1, PID: 2})
+	r, err := registry.New(bytes.NewReader(make([]byte, 48)), registry.Params{Root: "/w", Port: registry.LowPort, Owner: 1, Initial: "", PID: 2, Started: time.Time{}})
 	if err != nil {
 		t.Fatal(err)
 	}

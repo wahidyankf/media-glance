@@ -2,6 +2,7 @@
 package search
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -82,7 +83,8 @@ func Rank(name, path, query string) (Ranked, bool) {
 		var matched bool
 		gap, first, matched = subsequenceScore([]rune(pathFolded), []rune(query))
 		if !matched {
-			return Ranked{}, false
+			var unmatched Ranked
+			return unmatched, false
 		}
 		rank = rankSubsequence
 	}
@@ -94,18 +96,12 @@ func Rank(name, path, query string) (Ranked, bool) {
 func Retain(results []Ranked, candidate Ranked, limit int) ([]Ranked, bool) {
 	index := sort.Search(len(results), func(index int) bool { return Less(candidate, results[index]) })
 	if len(results) < limit {
-		results = append(results, Ranked{})
-		copy(results[index+1:], results[index:])
-		results[index] = candidate
-		return results, false
+		return slices.Insert(results, index, candidate), false
 	}
 	if index >= limit {
 		return results, true
 	}
-	results = append(results, Ranked{})
-	copy(results[index+1:], results[index:limit])
-	results[index] = candidate
-	return results[:limit], true
+	return slices.Insert(results[:limit], index, candidate)[:limit], true
 }
 
 // Less orders two ranked entries by rank, gap, first match, path length, and path.
