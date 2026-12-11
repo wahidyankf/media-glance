@@ -14,7 +14,7 @@ import { checked } from "./command.mjs";
 // Go module, so no other file states the number.
 export const golangciLint = {
   module: "github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
-  version: "2.11.3",
+  version: "2.15.0",
 };
 export const manifests = {
   darwin_arm64: {
