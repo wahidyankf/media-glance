@@ -1,13 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
-	"sort"
 	"syscall"
+
+	"github.com/wahidyankf/media-glance/internal/application"
 
 	"github.com/wahidyankf/media-glance/internal/adapters/out/diag"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/registryfs"
@@ -66,57 +65,20 @@ func readRecord(state, instance string) (registryRecord, []byte, error) {
 	return registryStore().Read(state, instance)
 }
 
+func registryAdmin() *application.Registry {
+	return application.NewRegistry(registryStore(), viewerClient())
+}
+
 func probe(ctx context.Context, record registryRecord) error {
-	if !registry.Valid(record) {
-		return registry.ErrInvalidRecord
-	}
-	ready, err := viewerClient().Info(ctx, record)
-	if err != nil {
-		return err
-	}
-	if ready != record.Ready {
-		return fmt.Errorf("server identity does not match registry")
-	}
-	return nil
+	return registryAdmin().Probe(ctx, record)
 }
 
 func listServers(ctx context.Context, state string) ([]readyRecord, error) {
-	servers := []readyRecord{}
-	store := registryStore()
-	ids, err := store.Names(state)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range ids {
-		record, data, err := store.Read(state, id)
-		if err == nil {
-			err = probe(ctx, record)
-		}
-		if err == nil {
-			servers = append(servers, record.Ready)
-			continue
-		}
-		// A concurrent replacement is not ours to prune.
-		current, readErr := store.Raw(state, id)
-		if readErr == nil && data != nil && bytes.Equal(current, data) {
-			if err := store.Remove(state, id); err != nil {
-				return nil, err
-			}
-		}
-	}
-	sort.Slice(servers, func(i, j int) bool { return servers[i].Port < servers[j].Port })
-	return servers, nil
+	return registryAdmin().List(ctx, state)
 }
 
 func stopServer(ctx context.Context, state, instance string) error {
-	record, _, err := readRecord(state, instance)
-	if err != nil {
-		return err
-	}
-	if err := probe(ctx, record); err != nil {
-		return fmt.Errorf("refusing to stop unverified server: %w", err)
-	}
-	return viewerClient().RequestStop(ctx, record)
+	return registryAdmin().Stop(ctx, state, instance)
 }
 
 func isPortOccupied(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }

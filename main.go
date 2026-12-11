@@ -1,25 +1,19 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/process"
-	"github.com/wahidyankf/media-glance/internal/application"
-	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
-	"strings"
-	"sync"
-	"syscall"
-	"time"
+
+	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
+	"github.com/wahidyankf/media-glance/internal/application"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 )
 
 func main() {
@@ -84,42 +78,9 @@ func run(args []string, input io.ReadCloser, output io.Writer) error {
 		if !filepath.IsAbs(*root) || *owner < 1 {
 			return fmt.Errorf("serve requires absolute root and a positive owner-pid")
 		}
-		canonical, err := host.eval(*root)
-		if err != nil {
-			return fmt.Errorf("workspace: %w", err)
-		}
-		info, err := host.stat(canonical)
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() {
-			return fmt.Errorf("workspace root is not a directory")
-		}
-		selected := ""
-		if *initial != "" {
-			if !filepath.IsAbs(*initial) {
-				return fmt.Errorf("initial-file must be absolute or empty")
-			}
-			// The workspace root is canonical, so the initial file is resolved the
-			// same way before the containment check. An unresolved path through a
-			// symbolic link, such as a macOS /var temp path, would otherwise look
-			// like it escapes the root and the file would be dropped.
-			if resolved, err := host.eval(*initial); err == nil {
-				rel, err := host.rel(canonical, resolved)
-				if err != nil {
-					return err
-				}
-				if _, fi, err := resolvePath(canonical, rel); err == nil && fi.Mode().IsRegular() {
-					selected = filepath.ToSlash(rel)
-				}
-			}
-		}
-		if selected == "" {
-			if _, fi, err := resolvePath(canonical, "README.md"); err == nil && fi.Mode().IsRegular() {
-				selected = "README.md"
-			}
-		}
-		return serve(context.Background(), canonical, *state, selected, *owner, input, output)
+		return sessions().Serve(context.Background(), application.ServeCommand{
+			State: *state, Root: *root, Owner: *owner, Initial: *initial, Input: input, Ready: readyWriter(output),
+		})
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
@@ -139,126 +100,54 @@ func listenPort() (net.Listener, int, error) {
 }
 
 func serve(ctx context.Context, root, state, initial string, owner int, input io.ReadCloser, output io.Writer) error {
-	var err error
-	input, err = interruptibleInput(input)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := input.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
-			host.stderr.Println("owner input cleanup:", err)
-		}
-	}()
-	if err := host.kill(owner, 0); err != nil {
-		return fmt.Errorf("owner process is unavailable: %w", err)
-	}
+	return sessions().Run(ctx, application.RunCommand{
+		State: state, Root: root, Owner: owner, Selected: initial, Input: input, Ready: readyWriter(output),
+	})
+}
+
+// readyWriter writes the ready record as one JSON line.
+func readyWriter(output io.Writer) func(registry.Ready) error {
+	return func(ready registry.Ready) error { return json.NewEncoder(output).Encode(ready) }
+}
+
+func sessions() *application.Sessions {
+	return application.NewSessions(application.SessionDeps{
+		Paths: hostPaths{}, Processes: hostProcesses{}, OwnerPipe: interruptibleInput, Listen: listenEndpoint,
+		Entropy: entropy{}, Clock: hostClock{}, Workspaces: openWorkspaceFiles, Registry: registryAdmin(),
+		Render: hostRender{}, Subscribe: newSubscription, Diag: hostDiag{},
+	})
+}
+
+func openWorkspaceFiles(root string) (application.Workspace, error) { return host.openRoot(root) }
+
+// listenEndpoint binds the first free viewer port and serves each session through the host's HTTP server.
+func listenEndpoint() (*application.Endpoint, error) {
 	listener, port, err := listenPort()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() {
-		if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			host.stderr.Println("listener close:", err)
-		}
-	}()
-	record, err := newRecord(root, port, owner, initial)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := host.notify(ctx, os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	files, err := host.openRoot(root)
-	if err != nil {
-		return fmt.Errorf("open workspace: %w", err)
-	}
-	defer func() {
-		if err := files.Close(); err != nil {
-			host.stderr.Println("workspace close:", err)
-		}
-	}()
-	app := &viewer{root: root, files: files, record: record, stop: cancel}
-	server := host.server(app)
-	var workers sync.WaitGroup
-	workers.Add(3)
-	serverError := make(chan error, 1)
-	go func() {
-		defer workers.Done()
-		err := server.Serve(listener)
-		if err != nil && err != http.ErrServerClosed {
-			serverError <- err
-			cancel()
-		}
-	}()
-	go func() {
-		defer workers.Done()
-		scanner := bufio.NewScanner(input)
-		for scanner.Scan() {
-			if strings.TrimSpace(scanner.Text()) == "stop" {
-				cancel()
-				return
+	return &application.Endpoint{
+		Port: port,
+		Bind: func(session application.Session) *application.Server {
+			app := &viewer{root: session.Browser.Root(), record: session.Record, stop: session.Stop, session: &session}
+			server := host.server(app)
+			return &application.Server{
+				Serve: func() error {
+					if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+						return err
+					}
+					return nil
+				},
+				Close: server.Close,
 			}
-		}
-		if err := scanner.Err(); err != nil && ctx.Err() == nil {
-			host.stderr.Println("owner input:", err)
-		}
-		cancel()
-	}()
-	go func() {
-		defer workers.Done()
-		ticker := host.ticker(time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if err := process.New(process.Ops{Kill: host.kill}).Alive(owner); application.Gone(err) {
-					cancel()
-					return
-				}
+		},
+		Close: func() error {
+			if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+				return err
 			}
-		}
-	}()
-	// A registry reader must never encounter a server whose accept loop has
-	// not started. Verify this exact authenticated identity before publication.
-	startupErr := probe(ctx, record)
-	if startupErr == nil {
-		startupErr = writeRecord(state, record)
-		if startupErr == nil {
-			defer func() {
-				if err := removeRecord(state, record.Instance); err != nil {
-					host.stderr.Println("registry cleanup:", err)
-				}
-			}()
-			startupErr = json.NewEncoder(output).Encode(record.Ready)
-		}
-	}
-	if startupErr != nil {
-		cancel()
-		if err := input.Close(); err != nil {
-			host.stderr.Println("owner input close:", err)
-		}
-		if err := server.Close(); err != nil {
-			host.stderr.Println("server close:", err)
-		}
-		workers.Wait()
-		return startupErr
-	}
-	<-ctx.Done()
-	if err := input.Close(); err != nil {
-		host.stderr.Println("owner input close:", err)
-	}
-	// Closing active connections cancels SSE requests and releases their watches.
-	if err := server.Close(); err != nil {
-		host.stderr.Println("server close:", err)
-	}
-	workers.Wait()
-	select {
-	case err := <-serverError:
-		return err
-	default:
-		return nil
-	}
+			return nil
+		},
+	}, nil
 }
 
 func interruptibleInput(input io.ReadCloser) (io.ReadCloser, error) {

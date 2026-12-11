@@ -3,27 +3,56 @@ package main
 import (
 	"embed"
 	"encoding/json"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
-	"github.com/wahidyankf/media-glance/internal/domain/preview"
-	"github.com/wahidyankf/media-glance/internal/domain/registry"
-	"github.com/wahidyankf/media-glance/internal/domain/workspace"
-	"io"
 	"mime"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
+	"github.com/wahidyankf/media-glance/internal/application"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 )
 
 //go:embed web/*
 var frontend embed.FS
 
 type viewer struct {
-	root   string
-	files  workspaceFiles
-	record registryRecord
-	stop   func()
+	root    string
+	files   workspaceFiles
+	record  registryRecord
+	stop    func()
+	session *application.Session
+}
+
+// browser returns the session's browser, or one over the viewer's workspace and the host's ports.
+func (v *viewer) browser() *application.Browser {
+	if v.session != nil {
+		return v.session.Browser
+	}
+	return application.NewBrowser(v.root, v.files, browseDeps())
+}
+
+// statusOf maps a use case failure kind to its HTTP status.
+func statusOf(kind application.Kind) int {
+	switch kind {
+	case application.KindInvalid:
+		return http.StatusBadRequest
+	case application.KindForbidden:
+		return http.StatusForbidden
+	case application.KindNotFound:
+		return http.StatusNotFound
+	case application.KindUnavailable:
+		return http.StatusServiceUnavailable
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// writeFailure answers with the public text and status of a use case failure.
+func writeFailure(w http.ResponseWriter, err error) {
+	kind, text := application.KindOf(err)
+	http.Error(w, text, statusOf(kind))
 }
 
 func (v *viewer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -141,42 +170,19 @@ type treeEntry struct {
 }
 
 func (v *viewer) tree(w http.ResponseWriter, r *http.Request) {
-	name := r.URL.Query().Get("path")
-	path, info, err := v.resolve(name)
-	if err != nil || !info.IsDir() {
-		http.Error(w, "directory is unavailable", http.StatusNotFound)
-		return
-	}
-	entries, err := v.readDirectory(path)
+	tree, err := v.browser().Tree(r.URL.Query().Get("path"))
 	if err != nil {
-		http.Error(w, "cannot read directory", http.StatusForbidden)
+		writeFailure(w, err)
 		return
 	}
-	listed := []workspace.Entry{}
-	for _, entry := range entries {
-		if workspace.Excluded(entry.Name()) {
-			continue
-		}
-		rel := filepath.ToSlash(filepath.Join(name, entry.Name()))
-		_, fi, err := v.resolve(rel)
-		if err != nil {
-			continue
-		}
-		kind := workspace.KindFile
-		if fi.IsDir() {
-			kind = workspace.KindDirectory
-		}
-		listed = append(listed, workspace.Entry{Name: entry.Name(), Path: rel, Kind: kind, Size: fi.Size()})
-	}
-	workspace.SortEntries(listed)
-	result := make([]treeEntry, len(listed))
-	for i, entry := range listed {
+	result := make([]treeEntry, len(tree.Entries))
+	for i, entry := range tree.Entries {
 		result[i] = treeEntry(entry)
 	}
 	writeJSON(w, struct {
 		Path    string      `json:"path"`
 		Entries []treeEntry `json:"entries"`
-	}{name, result})
+	}{tree.Path, result})
 }
 
 type fileResult struct {
@@ -192,51 +198,18 @@ type fileResult struct {
 var syntaxStylesheet = render.SyntaxCSS
 
 func (v *viewer) file(w http.ResponseWriter, r *http.Request) {
-	name := r.URL.Query().Get("path")
-	path, info, err := v.resolve(name)
-	if err != nil || !info.Mode().IsRegular() {
-		http.Error(w, "file is unavailable", http.StatusNotFound)
-		return
-	}
-	file, err := v.open(path)
+	view, err := v.browser().File(r.URL.Query().Get("path"))
 	if err != nil {
-		http.Error(w, "cannot read file", http.StatusForbidden)
+		writeFailure(w, err)
 		return
 	}
-	defer func() {
-		if err := file.Close(); err != nil {
-			host.stderr.Println("file close:", err)
-		}
-	}()
-	limit := int64(previewLimit)
-	if info.Size() > limit {
-		limit = 8192
-	}
-	content, err := io.ReadAll(io.LimitReader(file, limit))
-	if err != nil {
-		http.Error(w, "cannot read file", http.StatusInternalServerError)
-		return
-	}
-	result := fileResult{Path: name, Name: filepath.Base(name), Kind: preview.PreviewKind(name, content, info.Size()), Size: info.Size(), URL: "api/raw?path=" + url.QueryEscape(name)}
-	switch result.Kind {
-	case "markdown":
-		html, _, err := host.markdown(content, name)
-		if err != nil {
-			http.Error(w, "cannot render document", http.StatusInternalServerError)
-			return
-		}
-		result.HTML = html
-	case "text":
-		result.Text = string(content)
-		result.HTML, _ = render.HighlightFile(name, content)
-	}
-	writeJSON(w, result)
+	writeJSON(w, fileResult(view))
 }
 
 func (v *viewer) syntaxCSS(w http.ResponseWriter, r *http.Request) {
-	css, err := syntaxStylesheet()
+	css, err := v.browser().SyntaxCSS()
 	if err != nil {
-		http.Error(w, "cannot render syntax stylesheet", http.StatusInternalServerError)
+		writeFailure(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
@@ -247,23 +220,17 @@ func (v *viewer) syntaxCSS(w http.ResponseWriter, r *http.Request) {
 
 func (v *viewer) raw(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'")
-	name := r.URL.Query().Get("path")
-	path, info, err := v.resolve(name)
-	if err != nil || !info.Mode().IsRegular() {
-		http.Error(w, "file is unavailable", http.StatusNotFound)
-		return
-	}
-	file, err := v.open(path)
+	file, err := v.browser().Raw(r.URL.Query().Get("path"))
 	if err != nil {
-		http.Error(w, "cannot read file", http.StatusForbidden)
+		writeFailure(w, err)
 		return
 	}
 	defer func() {
-		if err := file.Close(); err != nil {
+		if err := file.Content.Close(); err != nil {
 			host.stderr.Println("raw close:", err)
 		}
 	}()
-	typeName := host.mimeType(strings.ToLower(filepath.Ext(path)))
+	typeName := host.mimeType(strings.ToLower(filepath.Ext(file.Path)))
 	if typeName == "" {
 		typeName = "application/octet-stream"
 	}
@@ -272,7 +239,7 @@ func (v *viewer) raw(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", typeName)
 	if r.URL.Query().Get("download") == "1" {
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(name)}))
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
 	}
-	http.ServeContent(w, r, filepath.Base(name), info.ModTime(), file)
+	http.ServeContent(w, r, file.Name, file.Info.ModTime(), file.Content)
 }

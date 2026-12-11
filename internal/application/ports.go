@@ -83,6 +83,29 @@ type ViewerClient interface {
 	RequestStop(ctx context.Context, record registry.Record) error
 }
 
+// Endpoint is a bound loopback listener on Port.
+type Endpoint struct {
+	Port int
+	// Bind returns a server for a session; it does no I/O until Serve.
+	Bind func(session Session) *Server
+	// Close releases the listener; closing it twice is not an error.
+	Close func() error
+}
+
+// Server serves one session. Serve blocks until the server closes and returns nil for a normal close.
+type Server struct {
+	Serve func() error
+	Close func() error
+}
+
+// Session is what a running viewer serves: its record, its use cases, and how to stop it.
+type Session struct {
+	Record  registry.Record
+	Browser *Browser
+	Watcher *Watcher
+	Stop    func()
+}
+
 // Diagnostics reports a background failure that no caller can receive.
 type Diagnostics interface {
 	Report(label string, err error)

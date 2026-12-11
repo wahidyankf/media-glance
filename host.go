@@ -3,13 +3,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/clock"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/fswatch"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/process"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
-	"github.com/wahidyankf/media-glance/internal/adapters/out/viewerclient"
-	"github.com/wahidyankf/media-glance/internal/application"
 	"io"
 	"io/fs"
 	"log"
@@ -20,6 +13,14 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/wahidyankf/media-glance/internal/adapters/out/clock"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/fswatch"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/process"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/viewerclient"
+	"github.com/wahidyankf/media-glance/internal/application"
 )
 
 // Platform operations live at the boundary so decisions and failure paths can
@@ -113,4 +114,61 @@ var rawTemp = os.CreateTemp
 type serverLifecycle interface {
 	Serve(net.Listener) error
 	Close() error
+}
+
+// hostPaths is the Paths port over the host's path operations.
+type hostPaths struct{}
+
+func (hostPaths) EvalSymlinks(path string) (string, error) { return host.eval(path) }
+func (hostPaths) Rel(base, target string) (string, error)  { return host.rel(base, target) }
+func (hostPaths) Stat(path string) (fs.FileInfo, error)    { return host.stat(path) }
+func (hostPaths) Lstat(path string) (fs.FileInfo, error)   { return host.lstat(path) }
+func (hostPaths) Readlink(path string) (string, error)     { return host.readlink(path) }
+func (hostPaths) SameFile(a, b fs.FileInfo) bool           { return host.sameFile(a, b) }
+
+// hostRender is the Renderer port over the host's Markdown renderer and the syntax highlighter.
+type hostRender struct{}
+
+func (hostRender) Markdown(source []byte, document string) (string, []string, error) {
+	return host.markdown(source, document)
+}
+func (hostRender) Highlight(name string, source []byte) (string, bool) {
+	return render.HighlightFile(name, source)
+}
+func (hostRender) StyleSheet() ([]byte, error) { return syntaxStylesheet() }
+
+// hostClock is the Clock port over the host's clock; now replaces the host's clock when it is set.
+type hostClock struct{ now func() time.Time }
+
+func (c hostClock) Now() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return host.now()
+}
+func (hostClock) NewTimer(d time.Duration) *application.Timer { return host.newTimer(d) }
+func (hostClock) NewTicker(d time.Duration) *application.Ticker {
+	ticker := host.ticker(d)
+	return &application.Ticker{C: ticker.C, Stop: ticker.Stop}
+}
+func (hostClock) AfterFunc(d time.Duration, f func()) { host.after(d, f) }
+
+// hostDiag is the Diagnostics port over the host's stderr logger.
+type hostDiag struct{}
+
+func (hostDiag) Report(label string, err error) { host.stderr.Println(label+":", err) }
+
+// hostProcesses is the Processes port over the host's process operations.
+type hostProcesses struct{}
+
+func (hostProcesses) Self() int { return host.pid() }
+func (hostProcesses) Alive(pid int) error {
+	return process.New(process.Ops{Kill: host.kill}).Alive(pid)
+}
+func (hostProcesses) NotifyContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return host.notify(ctx, os.Interrupt, syscall.SIGTERM)
+}
+
+func browseDeps() application.BrowseDeps {
+	return application.BrowseDeps{Paths: hostPaths{}, Render: hostRender{}, Clock: hostClock{}, Diag: hostDiag{}}
 }
