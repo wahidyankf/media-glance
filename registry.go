@@ -3,18 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
-	"net/http"
-	"os"
-	"path/filepath"
 	"sort"
-	"strings"
 	"syscall"
-	"time"
+
+	"github.com/wahidyankf/media-glance/internal/adapters/out/diag"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/registryfs"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/viewerclient"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 )
 
 type readyRecord = registry.Ready
@@ -30,79 +28,50 @@ func newRecord(root string, port, owner int, initial string) (registryRecord, er
 	return registry.New(entropy{}, registry.Params{Root: root, Port: port, Owner: owner, Initial: initial, PID: host.pid(), Started: host.now()})
 }
 
+// registryStore builds the registry adapter over the host's file operations.
+func registryStore() *registryfs.Store {
+	return registryfs.New(registryfs.Ops{
+		MkdirAll: host.mkdir, Chmod: host.chmod, Link: host.link, Remove: host.remove, Lstat: host.lstat,
+		ReadFile: host.readFile, ReadDir: host.readDir,
+		CreateTemp: func(dir, pattern string) (io.WriteCloser, string, error) {
+			file, err := host.temp(dir, pattern)
+			if err != nil {
+				return nil, "", err
+			}
+			return file, file.Name(), nil
+		},
+	})
+}
+
+// viewerClient builds the client adapter over the host's transport.
+func viewerClient() *viewerclient.Client {
+	return viewerclient.New(viewerclient.Ops{Request: host.request}, diag.New(host.stderr.Writer()))
+}
+
 func writeRecord(state string, record registryRecord) error {
-	temporary, err := stageRecord(state, record)
-	if err != nil {
-		return err
-	}
-	return publishRecord(state, record, temporary)
+	return registryStore().Publish(state, record)
 }
 
 func stageRecord(state string, record registryRecord) (string, error) {
-	if err := host.mkdir(state, 0700); err != nil {
-		return "", err
-	}
-	if err := host.chmod(state, 0700); err != nil {
-		return "", err
-	}
-	// The registry scanner ignores this name until a complete, closed record
-	// is atomically published under its UUID. CreateTemp uses private mode 0600.
-	file, err := host.temp(state, ".media-viewer-*")
-	if err != nil {
-		return "", err
-	}
-	writeErr := json.NewEncoder(file).Encode(record)
-	closeErr := file.Close()
-	if err := errors.Join(writeErr, closeErr); err != nil {
-		return "", errors.Join(err, host.remove(file.Name()))
-	}
-	return file.Name(), nil
+	return registryStore().Stage(state, record)
 }
 
 func publishRecord(state string, record registryRecord, temporary string) error {
-	final := filepath.Join(state, record.Instance+".json")
-	// Linking within the state directory publishes atomically without replacing
-	// a record another process already owns.
-	if err := host.link(temporary, final); err != nil {
-		return errors.Join(err, host.remove(temporary))
-	}
-	if err := host.remove(temporary); err != nil {
-		return errors.Join(err, host.remove(final))
-	}
-	return nil
+	return registryStore().Commit(state, record, temporary)
 }
 
-func removeRecord(state, instance string) error {
-	err := host.remove(filepath.Join(state, instance+".json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+func removeRecord(state, instance string) error { return registryStore().Remove(state, instance) }
+
+func readRecord(state, instance string) (registryRecord, []byte, error) {
+	return registryStore().Read(state, instance)
 }
 
 func probe(ctx context.Context, record registryRecord) error {
 	if !registry.Valid(record) {
 		return registry.ErrInvalidRecord
 	}
-	address := registry.InfoURL(record)
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	ready, err := viewerClient().Info(ctx, record)
 	if err != nil {
-		return err
-	}
-	response, err := host.request(request, 500*time.Millisecond)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := response.Body.Close(); err != nil {
-			host.stderr.Println("probe close:", err)
-		}
-	}()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("server did not authenticate")
-	}
-	var ready readyRecord
-	if err := json.NewDecoder(io.LimitReader(response.Body, 8192)).Decode(&ready); err != nil {
 		return err
 	}
 	if ready != record.Ready {
@@ -111,44 +80,15 @@ func probe(ctx context.Context, record registryRecord) error {
 	return nil
 }
 
-func readRecord(state, instance string) (registryRecord, []byte, error) {
-	path := filepath.Join(state, instance+".json")
-	info, err := host.lstat(path)
-	if err != nil {
-		return registryRecord{}, nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > 16384 {
-		return registryRecord{}, nil, fmt.Errorf("invalid registry file")
-	}
-	data, err := host.readFile(path)
-	if err != nil {
-		return registryRecord{}, nil, err
-	}
-	var record registryRecord
-	if err := json.Unmarshal(data, &record); err != nil {
-		return record, data, err
-	}
-	if record.Instance != instance || !registry.Valid(record) {
-		return record, data, fmt.Errorf("invalid registry identity")
-	}
-	return record, data, nil
-}
-
 func listServers(ctx context.Context, state string) ([]readyRecord, error) {
 	servers := []readyRecord{}
-	entries, err := host.readDir(state)
-	if errors.Is(err, os.ErrNotExist) {
-		return servers, nil
-	}
+	store := registryStore()
+	ids, err := store.Names(state)
 	if err != nil {
 		return nil, err
 	}
-	for _, entry := range entries {
-		id := strings.TrimSuffix(entry.Name(), ".json")
-		if !strings.HasSuffix(entry.Name(), ".json") || !registry.ValidIdentity(id) {
-			continue
-		}
-		record, data, err := readRecord(state, id)
+	for _, id := range ids {
+		record, data, err := store.Read(state, id)
 		if err == nil {
 			err = probe(ctx, record)
 		}
@@ -157,9 +97,9 @@ func listServers(ctx context.Context, state string) ([]readyRecord, error) {
 			continue
 		}
 		// A concurrent replacement is not ours to prune.
-		current, readErr := host.readFile(filepath.Join(state, entry.Name()))
+		current, readErr := store.Raw(state, id)
 		if readErr == nil && data != nil && bytes.Equal(current, data) {
-			if err := removeRecord(state, id); err != nil {
+			if err := store.Remove(state, id); err != nil {
 				return nil, err
 			}
 		}
@@ -176,24 +116,7 @@ func stopServer(ctx context.Context, state, instance string) error {
 	if err := probe(ctx, record); err != nil {
 		return fmt.Errorf("refusing to stop unverified server: %w", err)
 	}
-	address := registry.StopURL(record)
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, nil)
-	if err != nil {
-		return err
-	}
-	response, err := host.request(request, 2*time.Second)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := response.Body.Close(); err != nil {
-			host.stderr.Println("stop close:", err)
-		}
-	}()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("server refused authenticated close")
-	}
-	return nil
+	return viewerClient().RequestStop(ctx, record)
 }
 
 func isPortOccupied(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }

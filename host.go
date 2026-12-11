@@ -3,12 +3,13 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"github.com/fsnotify/fsnotify"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/clock"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/fswatch"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/process"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/viewerclient"
 	"github.com/wahidyankf/media-glance/internal/application"
-	"github.com/wahidyankf/media-glance/internal/media"
 	"io"
 	"io/fs"
 	"log"
@@ -28,7 +29,6 @@ var host = struct {
 	markdown     func([]byte, string) (string, []string, error)
 	server       func(http.Handler) serverLifecycle
 	sameFile     func(fs.FileInfo, fs.FileInfo) bool
-	rawWatcher   func() (*fsnotify.Watcher, error)
 	subscription func() (*watchSubscription, error)
 	eval         func(string) (string, error)
 	rel          func(string, string) (string, error)
@@ -66,20 +66,17 @@ var host = struct {
 	stdin        io.ReadCloser
 	stdout       io.Writer
 }{
-	openRoot: openWorkspace, markdown: media.RenderMarkdown, server: func(handler http.Handler) serverLifecycle {
+	openRoot: openWorkspace, markdown: render.RenderMarkdown, server: func(handler http.Handler) serverLifecycle {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
 	},
-	sameFile: os.SameFile, rawWatcher: fsnotify.NewWatcher,
+	sameFile: os.SameFile, subscription: fswatch.New(fswatch.System()).Subscribe,
 	eval: filepath.EvalSymlinks, rel: filepath.Rel, stat: os.Stat, lstat: os.Lstat,
 	readFile: os.ReadFile, readDir: os.ReadDir, readlink: os.Readlink,
 	mkdir: os.MkdirAll, chmod: os.Chmod, remove: os.Remove, link: os.Link,
 	open:   func(name string) (io.ReadSeekCloser, error) { return rawOpen(name) },
 	temp:   func(dir, pattern string) (temporaryFile, error) { return rawTemp(dir, pattern) },
 	random: rand.Read, now: systemClock.Now, pid: systemProcess.PID, kill: systemProcess.Kill, listen: net.Listen,
-	request: func(request *http.Request, timeout time.Duration) (*http.Response, error) {
-		client := &http.Client{Timeout: timeout, CheckRedirect: rejectRedirect, Transport: clientTransport}
-		return client.Do(request)
-	}, exit: os.Exit, after: systemClock.AfterFunc, notify: systemProcess.Notify, ticker: systemClock.NewTicker,
+	request: viewerclient.System().Request, exit: os.Exit, after: systemClock.AfterFunc, notify: systemProcess.Notify, ticker: systemClock.NewTicker,
 	dup: systemPipe.Dup, nonblock: systemPipe.SetNonblock, closeFD: systemPipe.CloseFD, closeExec: systemPipe.CloseOnExec, closeFile: systemPipe.CloseFile,
 	newFile:  systemPipe.NewFile,
 	mimeType: mime.TypeByExtension, stderr: log.New(os.Stderr, "", 0),
@@ -90,8 +87,6 @@ type temporaryFile interface {
 	io.WriteCloser
 	Name() string
 }
-
-func rejectRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 var (
 	systemClock   = clock.System()
@@ -108,28 +103,12 @@ func newWatchTimer(d time.Duration) *watchTimer {
 }
 
 // watchSubscription exposes only the operations owned by an SSE request.
-type watchSubscription struct {
-	events <-chan fsnotify.Event
-	errors <-chan error
-	add    func(string) error
-	close  func() error
-	list   func() []string
-}
+type watchSubscription = application.Subscription
 
-func makeSubscription() (*watchSubscription, error) {
-	w, e := host.rawWatcher()
-	if e != nil {
-		return nil, e
-	}
-	return &watchSubscription{events: w.Events, errors: w.Errors, add: w.Add, close: w.Close, list: w.WatchList}, nil
-}
 func newSubscription() (*watchSubscription, error) { return host.subscription() }
-
-func init() { host.subscription = makeSubscription }
 
 var rawOpen = os.Open
 var rawTemp = os.CreateTemp
-var clientTransport http.RoundTripper = http.DefaultTransport
 
 type serverLifecycle interface {
 	Serve(net.Listener) error

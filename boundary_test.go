@@ -547,34 +547,8 @@ func TestRegistryReadProbeAndStop(t *testing.T) {
 	if _, _, e := readRecord("/state", r.Instance); e == nil {
 		t.Fatal("symlink")
 	}
-	if e := rejectRedirect(nil, nil); e != http.ErrUseLastResponse {
-		t.Fatal(e)
-	}
 }
 
-type roundTrip func(*http.Request) (*http.Response, error)
-
-func (fn roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
-func TestNativeAdapterForwarding(t *testing.T) {
-	savedOpen, savedTemp, savedTransport := rawOpen, rawTemp, clientTransport
-	t.Cleanup(func() {
-		rawOpen = savedOpen
-		rawTemp = savedTemp
-		clientTransport = savedTransport
-	})
-	rawOpen = func(string) (*os.File, error) { return nil, errBoundary }
-	if _, e := host.open("input"); !errors.Is(e, errBoundary) {
-		t.Fatal(e)
-	}
-	rawTemp = func(string, string) (*os.File, error) { return nil, errBoundary }
-	if _, e := host.temp("state", "pattern"); !errors.Is(e, errBoundary) {
-		t.Fatal(e)
-	}
-	clientTransport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, errBoundary })
-	if _, e := host.request(httptest.NewRequest("GET", "http://localhost/", nil), time.Second); e == nil {
-		t.Fatal("adapter swallowed failure")
-	}
-}
 func TestRegistryListStalenessAndStopResponses(t *testing.T) {
 	files := fakeHost(t)
 	r, e := newRecord("/workspace", 57300, 1, "")

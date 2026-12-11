@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/media-glance/internal/media"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
 )
 
 type behaviourRenderFile struct {
@@ -147,7 +147,7 @@ func TestBehaviourRenderIntegrationHighlightKeepsCRLF(t *testing.T) {
 func TestBehaviourRenderIntegrationHighlightLimitOverHTTP(t *testing.T) {
 	v, address := fixture(t)
 	head := "package main\n//"
-	exact := head + strings.Repeat("x", media.SyntaxHighlightLimit-len(head)-1) + "\n"
+	exact := head + strings.Repeat("x", render.SyntaxHighlightLimit-len(head)-1) + "\n"
 	behaviourRenderWrite(t, v, "exact.go", []byte(exact))
 	behaviourRenderWrite(t, v, "over.go", []byte(exact+"x"))
 	if got := behaviourRenderFetch(t, address, "exact.go"); got.HTML == "" {

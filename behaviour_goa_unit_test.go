@@ -651,7 +651,7 @@ func TestGoaUnitShutdownEndsLiveStream(t *testing.T) {
 	v := unitViewer(t)
 	_, _, sub := fakeSubscription(t)
 	released := false
-	sub.close = func() error {
+	sub.Close = func() error {
 		released = true
 		return nil
 	}

@@ -1,4 +1,4 @@
-package media
+package preview_test
 
 import (
 	"testing"

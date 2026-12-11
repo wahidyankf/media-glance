@@ -90,7 +90,7 @@ func TestArchitectureProductionPackagesFollowTheLayers(t *testing.T) {
 }
 
 // migrating lists the package directories that the migration has not moved into a layer yet.
-var migrating = map[string]bool{"": true, "internal/media": true}
+var migrating = map[string]bool{"": true}
 
 // skippedDirectories holds generated, vendored, and tool directories that contain no module source.
 var skippedDirectories = map[string]bool{

@@ -662,10 +662,7 @@ policies:
         - watch_unit_test.go
         - workspace_test.go
         - workspace_unit_test.go
-        - internal/media/files_test.go
-        - internal/media/render_test.go
-        - internal/media/syntax_test.go
-        - "internal/media/*_test.go"
+        - "internal/**/*_test.go"
         - test/lua/unit.lua
         - test/lua/core.lua
         - test/lua/installer.lua

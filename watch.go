@@ -148,7 +148,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 	var watcher *watchSubscription
 	defer func() {
 		if watcher != nil {
-			if err := watcher.close(); err != nil {
+			if err := watcher.Close(); err != nil {
 				host.stderr.Println("watcher close:", err)
 			}
 		}
@@ -173,7 +173,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 				changed = true
 			}
 		}
-		if watcher != nil && len(watcher.list()) != len(wanted) {
+		if watcher != nil && len(watcher.List()) != len(wanted) {
 			changed = true
 		}
 		if !changed {
@@ -190,8 +190,8 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("create watcher: %w", err)
 		}
 		for dir := range wanted {
-			if err := replacement.add(dir); err != nil {
-				if closeErr := replacement.close(); closeErr != nil {
+			if err := replacement.Add(dir); err != nil {
+				if closeErr := replacement.Close(); closeErr != nil {
 					host.stderr.Println("replacement watcher close:", closeErr)
 				}
 				return fmt.Errorf("subscribe watch directory: %w", err)
@@ -201,7 +201,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 		watcher = replacement
 		identities = wanted
 		if previous != nil {
-			if err := previous.close(); err != nil {
+			if err := previous.Close(); err != nil {
 				return fmt.Errorf("replace watcher: %w", err)
 			}
 		}
@@ -229,7 +229,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case _, ok := <-watcher.events:
+		case _, ok := <-watcher.Events:
 			if !ok {
 				return
 			}
@@ -241,7 +241,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 			}
 			timer.Reset(200 * time.Millisecond)
 			pending = timer.C
-		case err, ok := <-watcher.errors:
+		case err, ok := <-watcher.Errors:
 			if !ok {
 				return
 			}

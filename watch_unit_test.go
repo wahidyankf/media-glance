@@ -12,8 +12,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
-
-	"github.com/fsnotify/fsnotify"
 )
 
 func TestCanonicalParentsAndWatchPaths(t *testing.T) {
@@ -94,28 +92,18 @@ func (w *streamResponse) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 func (w *streamResponse) Flush() { w.flushes++ }
-func fakeSubscription(t *testing.T) (chan fsnotify.Event, chan error, *watchSubscription) {
+func fakeSubscription(t *testing.T) (chan struct{}, chan error, *watchSubscription) {
 	t.Helper()
-	events := make(chan fsnotify.Event, 8)
+	events := make(chan struct{}, 8)
 	errs := make(chan error, 8)
 	paths := []string{}
-	sub := &watchSubscription{events: events, errors: errs, add: func(s string) error { paths = append(paths, s); return nil }, close: func() error { return nil }, list: func() []string { return paths }}
+	sub := &watchSubscription{Events: events, Errors: errs, Add: func(s string) error { paths = append(paths, s); return nil }, Close: func() error { return nil }, List: func() []string { return paths }}
 	host.subscription = func() (*watchSubscription, error) { return sub, nil }
 	host.sameFile = func(a, b fs.FileInfo) bool { return a.Name() == b.Name() }
 	return events, errs, sub
 }
 func TestWatchFactoryAndRefusals(t *testing.T) {
 	v := unitViewer(t)
-	host.rawWatcher = func() (*fsnotify.Watcher, error) { return nil, errBoundary }
-	if _, e := makeSubscription(); e == nil {
-		t.Fatal(e)
-	}
-	host.rawWatcher = func() (*fsnotify.Watcher, error) {
-		return &fsnotify.Watcher{Events: make(chan fsnotify.Event), Errors: make(chan error)}, nil
-	}
-	if _, e := makeSubscription(); e != nil {
-		t.Fatal(e)
-	}
 	for _, route := range []string{"api/events?dirs=bad", "api/events?dirs=" + strings.Repeat("a", 32769), "api/events?dirs=[]&path=/absolute"} {
 		unitResponse(t, v, "GET", route, 400)
 	}
@@ -127,8 +115,8 @@ func TestWatchFactoryAndRefusals(t *testing.T) {
 	host.subscription = func() (*watchSubscription, error) { return nil, errBoundary }
 	unitResponse(t, v, "GET", "api/events?dirs=[]", 503)
 	_, _, sub := fakeSubscription(t)
-	sub.add = func(string) error { return errBoundary }
-	sub.close = func() error { return errBoundary }
+	sub.Add = func(string) error { return errBoundary }
+	sub.Close = func() error { return errBoundary }
 	unitResponse(t, v, "GET", "api/events?dirs=[]", 503)
 	host.stat = func(string) (fs.FileInfo, error) { return nil, errBoundary }
 	unitResponse(t, v, "GET", "api/events?dirs=[]", 503)
@@ -153,7 +141,7 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 				close(errs)
 			case "error":
 				errs <- errBoundary
-				sub.close = func() error { return errBoundary }
+				sub.Close = func() error { return errBoundary }
 			case "initial-write":
 				w.errAt = 1
 			case "keepalive", "keepalive-write":
@@ -169,7 +157,7 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 					w.errAt = 2
 				}
 			default:
-				events <- fsnotify.Event{Name: "README.md", Op: fsnotify.Write}
+				events <- struct{}{}
 				w.onWrite = func(n int) {
 					if n == 2 {
 						cancel()
@@ -191,7 +179,7 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 				}
 				if mode == "replace-close" {
 					host.sameFile = func(fs.FileInfo, fs.FileInfo) bool { return false }
-					sub.close = func() error { return errBoundary }
+					sub.Close = func() error { return errBoundary }
 				}
 			}
 			v.events(w, r)
@@ -232,13 +220,13 @@ func TestWatchPathBoundsAndDisappearingDirectory(t *testing.T) {
 	events, _, sub := fakeSubscription(t)
 	close(events)
 	v.events(&streamResponse{}, unitRequest(v, "GET", "api/events?dirs=[]"))
-	sub.list = func() []string { return nil }
+	sub.List = func() []string { return nil }
 }
 func TestWatchListChangedResubscribes(t *testing.T) {
 	v := unitViewer(t)
 	events, _, sub := fakeSubscription(t)
-	sub.list = func() []string { return nil }
-	events <- fsnotify.Event{Name: "README.md"}
+	sub.List = func() []string { return nil }
+	events <- struct{}{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	w := &streamResponse{onWrite: func(n int) {

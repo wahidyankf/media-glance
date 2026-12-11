@@ -3,10 +3,10 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
 	"github.com/wahidyankf/media-glance/internal/domain/preview"
 	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"github.com/wahidyankf/media-glance/internal/domain/workspace"
-	"github.com/wahidyankf/media-glance/internal/media"
 	"io"
 	"mime"
 	"net/http"
@@ -189,7 +189,7 @@ type fileResult struct {
 	Text string `json:"text,omitempty"`
 }
 
-var syntaxStylesheet = media.SyntaxCSS
+var syntaxStylesheet = render.SyntaxCSS
 
 func (v *viewer) file(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("path")
@@ -228,7 +228,7 @@ func (v *viewer) file(w http.ResponseWriter, r *http.Request) {
 		result.HTML = html
 	case "text":
 		result.Text = string(content)
-		result.HTML, _ = media.HighlightFile(name, content)
+		result.HTML, _ = render.HighlightFile(name, content)
 	}
 	writeJSON(w, result)
 }

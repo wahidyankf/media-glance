@@ -1,4 +1,5 @@
-package media
+// Package render turns workspace content into inert HTML: Markdown through Goldmark and source code through Chroma.
+package render
 
 import (
 	"bytes"
@@ -180,3 +181,22 @@ func RenderMarkdown(source []byte, document string) (string, []string, error) {
 	}
 	return output.String(), media.assets, nil
 }
+
+// Renderer is the application's Renderer port over this package's functions.
+type Renderer struct{}
+
+// New returns a renderer.
+func New() Renderer { return Renderer{} }
+
+// Markdown renders a document and returns the workspace assets it references.
+func (Renderer) Markdown(source []byte, document string) (string, []string, error) {
+	return RenderMarkdown(source, document)
+}
+
+// Highlight returns class-based HTML for a recognised source file.
+func (Renderer) Highlight(name string, source []byte) (string, bool) {
+	return HighlightFile(name, source)
+}
+
+// StyleSheet returns the token rules for both viewer themes.
+func (Renderer) StyleSheet() ([]byte, error) { return SyntaxCSS() }

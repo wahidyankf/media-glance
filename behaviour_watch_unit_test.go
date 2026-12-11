@@ -72,20 +72,20 @@ func behaviourWatchHas(list []string, want string) bool {
 
 // behaviourWatchSub is a subscription whose events a test sends, and which records its folders.
 type behaviourWatchSub struct {
-	events chan fsnotify.Event
+	events chan struct{}
 	adds   []string
 	closed bool
 	sub    *watchSubscription
 }
 
 func newBehaviourWatchSub() *behaviourWatchSub {
-	s := &behaviourWatchSub{events: make(chan fsnotify.Event, 8)}
+	s := &behaviourWatchSub{events: make(chan struct{}, 8)}
 	s.sub = &watchSubscription{
-		events: s.events,
-		errors: make(chan error, 8),
-		add:    func(path string) error { s.adds = append(s.adds, path); return nil },
-		close:  func() error { s.closed = true; return nil },
-		list:   func() []string { return s.adds },
+		Events: s.events,
+		Errors: make(chan error, 8),
+		Add:    func(path string) error { s.adds = append(s.adds, path); return nil },
+		Close:  func() error { s.closed = true; return nil },
+		List:   func() []string { return s.adds },
 	}
 	return s
 }
@@ -100,10 +100,10 @@ func TestBehaviourWatchSavedChangeSendsChangeEvent(t *testing.T) {
 		v := unitViewer(t)
 		behaviourAPIWorkspace(t, v)["notes.md"] = &fstest.MapFile{Data: []byte("# Notes\n")}
 		events, _, sub := fakeSubscription(t)
-		events <- row
+		events <- struct{}{}
 		body := behaviourWatchRun(t, v, "api/events?dirs=[]", behaviourWatchStopAfter(2))
-		if !behaviourWatchHas(sub.list(), "/workspace") {
-			t.Fatalf("root is not watched: %v", sub.list())
+		if !behaviourWatchHas(sub.List(), "/workspace") {
+			t.Fatalf("root is not watched: %v", sub.List())
 		}
 		if !strings.Contains(body, "event: change\n") {
 			t.Fatalf("no change event for %s: %q", row.Op, body)
@@ -117,7 +117,7 @@ func TestBehaviourWatchBurstSendsOneChangeAfterDebounce(t *testing.T) {
 	v := unitViewer(t)
 	events, _, _ := fakeSubscription(t)
 	for range saves {
-		events <- fsnotify.Event{Name: "/workspace/notes.md", Op: fsnotify.Write}
+		events <- struct{}{}
 	}
 	fired := make(chan time.Time, 1)
 	var resets []time.Duration
@@ -171,10 +171,10 @@ func TestBehaviourWatchChangeInAnyShownFolderSendsChangeEvent(t *testing.T) {
 			values.Set("path", "docs/guide.md")
 		}
 		events, _, sub := fakeSubscription(t)
-		events <- fsnotify.Event{Name: "/workspace/" + row.saved, Op: fsnotify.Write}
+		events <- struct{}{}
 		body := behaviourWatchRun(t, v, "api/events?"+values.Encode(), behaviourWatchStopAfter(2))
-		if !behaviourWatchHas(sub.list(), row.watched) {
-			t.Fatalf("%s: %s is not watched in %v", row.setup, row.watched, sub.list())
+		if !behaviourWatchHas(sub.List(), row.watched) {
+			t.Fatalf("%s: %s is not watched in %v", row.setup, row.watched, sub.List())
 		}
 		if !strings.Contains(body, "event: change\n") {
 			t.Fatalf("%s: no change event", row.setup)
@@ -197,9 +197,9 @@ func TestBehaviourWatchDropsFolderPathsBeyondLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	events, _, sub := fakeSubscription(t)
-	events <- fsnotify.Event{Name: "/workspace/dir-000/note.md", Op: fsnotify.Write}
+	events <- struct{}{}
 	body := behaviourWatchRun(t, v, "api/events?dirs="+url.QueryEscape(string(encoded)), behaviourWatchStopAfter(2))
-	list := sub.list()
+	list := sub.List()
 	if len(list) != maxWatchPaths {
 		t.Fatalf("%d folders watched", len(list))
 	}
@@ -231,11 +231,11 @@ func TestBehaviourWatchReplacedFolderKeepsSendingChanges(t *testing.T) {
 			identityChecks++
 			return identityChecks != 1
 		}
-		first.events <- fsnotify.Event{Name: "/workspace/docs", Op: fsnotify.Create}
+		first.events <- struct{}{}
 		body := behaviourWatchRun(t, v, "api/events?dirs="+url.QueryEscape(`["docs"]`), func(n int, stop func()) {
 			switch n {
 			case 2:
-				second.events <- fsnotify.Event{Name: "/workspace/docs/after.md", Op: fsnotify.Write}
+				second.events <- struct{}{}
 			case 3:
 				stop()
 			}
@@ -292,10 +292,10 @@ func TestBehaviourWatchExpandedOrOpenedFolderReportsChanges(t *testing.T) {
 		files["reports"] = &fstest.MapFile{Mode: fs.ModeDir | 0700}
 		files["reports/notes.md"] = &fstest.MapFile{Data: []byte("notes\n")}
 		events, _, sub := fakeSubscription(t)
-		events <- fsnotify.Event{Name: "/workspace/" + row.saved, Op: fsnotify.Write}
+		events <- struct{}{}
 		body := behaviourWatchRun(t, v, "api/events?"+row.query, behaviourWatchStopAfter(2))
-		if !behaviourWatchHas(sub.list(), row.watched) {
-			t.Fatalf("%s is not watched in %v", row.watched, sub.list())
+		if !behaviourWatchHas(sub.List(), row.watched) {
+			t.Fatalf("%s is not watched in %v", row.watched, sub.List())
 		}
 		if !strings.Contains(body, "event: change\n") {
 			t.Fatalf("no change event for %s", row.saved)
