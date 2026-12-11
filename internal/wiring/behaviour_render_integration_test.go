@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"bytes"
@@ -48,7 +48,8 @@ func behaviourRenderFetch(t *testing.T, address, name string) behaviourRenderFil
 
 // @scenario specs/behaviours/markdown-and-code.feature: A Markdown file is shown as a rendered document
 func TestBehaviourRenderIntegrationMarkdownArrivesRendered(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	for name, heading := range map[string]string{"notes.md": "Notes heading", "guide.markdown": "Guide heading"} {
 		behaviourRenderWrite(t, v, name, []byte("# "+heading+"\n\nBody.\n"))
 		got := behaviourRenderFetch(t, address, name)
@@ -60,7 +61,8 @@ func TestBehaviourRenderIntegrationMarkdownArrivesRendered(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Markdown renders tables task lists strikethrough and heading anchors
 func TestBehaviourRenderIntegrationMarkdownElementsArriveRendered(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	behaviourRenderWrite(t, v, "notes.md", []byte("| Name | Value |\n|---|---|\n| one | 1 |\n\n- [x] shipped\n\n~~struck text~~\n\n## Plan Anchor\n"))
 	html := behaviourRenderFetch(t, address, "notes.md").HTML
 	for _, want := range []string{"<table>", "<th>Name</th>", `type="checkbox"`, "<del>struck text</del>", `<h2 id="plan-anchor">Plan Anchor</h2>`} {
@@ -72,7 +74,8 @@ func TestBehaviourRenderIntegrationMarkdownElementsArriveRendered(t *testing.T) 
 
 // @scenario specs/behaviours/markdown-and-code.feature: A link with a javascript scheme has an empty href
 func TestBehaviourRenderIntegrationJavaScriptLinkIsEmpty(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	behaviourRenderWrite(t, v, "links.md", []byte("[Click](javascript:alert(1))\n"))
 	if html := behaviourRenderFetch(t, address, "links.md").HTML; !strings.Contains(html, `<a href="">`) {
 		t.Fatalf("link address was kept: %s", html)
@@ -81,7 +84,8 @@ func TestBehaviourRenderIntegrationJavaScriptLinkIsEmpty(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: A local image loads from the workspace relative to its document
 func TestBehaviourRenderIntegrationLocalImageIsServedFromWorkspace(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	png := []byte("\x89PNG\r\n\x1a\nbehaviour-render-logo")
 	behaviourRenderWrite(t, v, "img/logo.png", png)
 	behaviourRenderWrite(t, v, "docs/guide.md", []byte("![Logo](../img/logo.png)\n"))
@@ -97,7 +101,8 @@ func TestBehaviourRenderIntegrationLocalImageIsServedFromWorkspace(t *testing.T)
 
 // @scenario specs/behaviours/markdown-and-code.feature: Images in a Markdown document load lazily
 func TestBehaviourRenderIntegrationImagesAreMarkedLazy(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	behaviourRenderWrite(t, v, "links.md", []byte("![Remote](https://images.example.org/chart.png)\n"))
 	if html := behaviourRenderFetch(t, address, "links.md").HTML; !strings.Contains(html, `loading="lazy"`) {
 		t.Fatalf("image is not marked lazy: %s", html)
@@ -106,8 +111,9 @@ func TestBehaviourRenderIntegrationImagesAreMarkedLazy(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: A recognised source file is shown with syntax highlighting
 func TestBehaviourRenderIntegrationGoSourceIsHighlighted(t *testing.T) {
-	v, address := fixture(t)
-	behaviourRenderWrite(t, v, "main.go", []byte("package main\n\nfunc main() {}\n"))
+	h := newTestHost(t)
+	v, address := fixture(t, h)
+	behaviourRenderWrite(t, v, "main.go", []byte("package main\n\nfunc h.main() {}\n"))
 	got := behaviourRenderFetch(t, address, "main.go")
 	if got.Kind != "text" || !strings.Contains(got.HTML, `class="language-Go"`) || !strings.Contains(got.HTML, `<span class="`) {
 		t.Fatalf("kind=%q html=%s", got.Kind, got.HTML)
@@ -116,8 +122,9 @@ func TestBehaviourRenderIntegrationGoSourceIsHighlighted(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Fenced code is highlighted only for a known language
 func TestBehaviourRenderIntegrationFenceHighlightFollowsLanguage(t *testing.T) {
-	v, address := fixture(t)
-	behaviourRenderWrite(t, v, "fences.md", []byte("```go\nfunc main() {}\n```\n\n```no-such-language\n<safe>\n```\n"))
+	h := newTestHost(t)
+	v, address := fixture(t, h)
+	behaviourRenderWrite(t, v, "fences.md", []byte("```go\nfunc h.main() {}\n```\n\n```no-such-language\n<safe>\n```\n"))
 	html := behaviourRenderFetch(t, address, "fences.md").HTML
 	if strings.Count(html, `<pre class="chroma`) != 1 {
 		t.Fatalf("want exactly one highlighted block: %s", html)
@@ -129,8 +136,9 @@ func TestBehaviourRenderIntegrationFenceHighlightFollowsLanguage(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Highlighting keeps every character including CRLF line endings
 func TestBehaviourRenderIntegrationHighlightKeepsCRLF(t *testing.T) {
-	v, address := fixture(t)
-	source := "package main\r\n\r\nfunc main() {\r\n\tprintln(\"hello\")\r\n}\r\n"
+	h := newTestHost(t)
+	v, address := fixture(t, h)
+	source := "package main\r\n\r\nfunc h.main() {\r\n\tprintln(\"hello\")\r\n}\r\n"
 	behaviourRenderWrite(t, v, "main.go", []byte(source))
 	got := behaviourRenderFetch(t, address, "main.go")
 	code := regexp.MustCompile(`(?s)<code\b[^>]*>(.*?)</code>`).FindStringSubmatch(got.HTML)
@@ -145,7 +153,8 @@ func TestBehaviourRenderIntegrationHighlightKeepsCRLF(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Source files over the 128 KiB highlighting limit stay plain text
 func TestBehaviourRenderIntegrationHighlightLimitOverHTTP(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	head := "package main\n//"
 	exact := head + strings.Repeat("x", render.SyntaxHighlightLimit-len(head)-1) + "\n"
 	behaviourRenderWrite(t, v, "exact.go", []byte(exact))
@@ -160,7 +169,8 @@ func TestBehaviourRenderIntegrationHighlightLimitOverHTTP(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Later fenced code stays plain once the document budget is used up
 func TestBehaviourRenderIntegrationLaterFenceIsPlain(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	first := strings.Repeat("a", 120*1024)
 	second := strings.Repeat("b", 16*1024)
 	behaviourRenderWrite(t, v, "budget.md", []byte("```go\n"+first+"\n```\n\n```go\n"+second+"\n```\n"))
@@ -172,7 +182,8 @@ func TestBehaviourRenderIntegrationLaterFenceIsPlain(t *testing.T) {
 
 // @scenario specs/behaviours/mermaid.feature: Dollar sign math in ordinary Markdown is shown as written
 func TestBehaviourRenderIntegrationDollarMathIsText(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	behaviourRenderWrite(t, v, "math.md", []byte("Formula $x^2$ here.\n"))
 	html := behaviourRenderFetch(t, address, "math.md").HTML
 	if !strings.Contains(html, "$x^2$") || strings.Contains(html, "<math") {

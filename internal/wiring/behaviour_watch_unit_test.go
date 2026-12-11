@@ -1,4 +1,4 @@
-package main
+package wiring_test
 
 import (
 	"context"
@@ -92,14 +92,15 @@ func newBehaviourWatchSub() *behaviourWatchSub {
 
 // @scenario specs/behaviours/file-watching.feature: A saved change in a watched folder sends a change event
 func TestBehaviourWatchSavedChangeSendsChangeEvent(t *testing.T) {
+	h := newTestHost(t)
 	rows := []fsnotify.Event{
 		{Name: "/workspace/notes.md", Op: fsnotify.Write},
 		{Name: "/workspace/notes.md", Op: fsnotify.Create},
 	}
 	for _, row := range rows {
-		v := unitViewer(t)
+		v := unitViewer(t, h)
 		behaviourAPIWorkspace(t, v)["notes.md"] = &fstest.MapFile{Data: []byte("# Notes\n")}
-		events, _, sub := fakeSubscription(t)
+		events, _, sub := fakeSubscription(t, h)
 		events <- struct{}{}
 		body := behaviourWatchRun(t, v, "api/events?dirs=[]", behaviourWatchStopAfter(2))
 		if !behaviourWatchHas(sub.List(), "/workspace") {
@@ -113,15 +114,16 @@ func TestBehaviourWatchSavedChangeSendsChangeEvent(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A burst of saves sends one change event 200 milliseconds after the last save
 func TestBehaviourWatchBurstSendsOneChangeAfterDebounce(t *testing.T) {
+	h := newTestHost(t)
 	const saves = 5
-	v := unitViewer(t)
-	events, _, _ := fakeSubscription(t)
+	v := unitViewer(t, h)
+	events, _, _ := fakeSubscription(t, h)
 	for range saves {
 		events <- struct{}{}
 	}
 	fired := make(chan time.Time, 1)
 	var resets []time.Duration
-	host.newTimer = func(time.Duration) *watchTimer {
+	h.NewTimer = func(time.Duration) *watchTimer {
 		return &watchTimer{
 			C:    fired,
 			Stop: func() bool { return true },
@@ -150,6 +152,7 @@ func TestBehaviourWatchBurstSendsOneChangeAfterDebounce(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A change in any folder the viewer shows sends a change event
 func TestBehaviourWatchChangeInAnyShownFolderSendsChangeEvent(t *testing.T) {
+	h := newTestHost(t)
 	guideWithLink := "![plot](../assets/plot.png)\n"
 	rows := []struct {
 		setup, query, guide, saved, watched string
@@ -160,7 +163,7 @@ func TestBehaviourWatchChangeInAnyShownFolderSendsChangeEvent(t *testing.T) {
 		{"the file docs/guide.md open with a link to assets/plot.png", "[]", guideWithLink, "assets/plot.png", "/workspace/assets"},
 	}
 	for _, row := range rows {
-		v := unitViewer(t)
+		v := unitViewer(t, h)
 		files := behaviourAPIWorkspace(t, v)
 		files["root-note.md"] = &fstest.MapFile{Data: []byte("root\n")}
 		files["docs/extra.md"] = &fstest.MapFile{Data: []byte("extra\n")}
@@ -170,7 +173,7 @@ func TestBehaviourWatchChangeInAnyShownFolderSendsChangeEvent(t *testing.T) {
 		if strings.HasPrefix(row.setup, "the file docs/guide.md") {
 			values.Set("path", "docs/guide.md")
 		}
-		events, _, sub := fakeSubscription(t)
+		events, _, sub := fakeSubscription(t, h)
 		events <- struct{}{}
 		body := behaviourWatchRun(t, v, "api/events?"+values.Encode(), behaviourWatchStopAfter(2))
 		if !behaviourWatchHas(sub.List(), row.watched) {
@@ -184,7 +187,8 @@ func TestBehaviourWatchChangeInAnyShownFolderSendsChangeEvent(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: The stream watches at most 256 folder paths and drops the rest
 func TestBehaviourWatchDropsFolderPathsBeyondLimit(t *testing.T) {
-	v := unitViewer(t)
+	h := newTestHost(t)
+	v := unitViewer(t, h)
 	files := behaviourAPIWorkspace(t, v)
 	names := make([]string, 0, maxWatchPaths)
 	for index := range maxWatchPaths {
@@ -196,7 +200,7 @@ func TestBehaviourWatchDropsFolderPathsBeyondLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events, _, sub := fakeSubscription(t)
+	events, _, sub := fakeSubscription(t, h)
 	events <- struct{}{}
 	body := behaviourWatchRun(t, v, "api/events?dirs="+url.QueryEscape(string(encoded)), behaviourWatchStopAfter(2))
 	list := sub.List()
@@ -213,12 +217,13 @@ func TestBehaviourWatchDropsFolderPathsBeyondLimit(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A watched folder that is replaced keeps sending change events
 func TestBehaviourWatchReplacedFolderKeepsSendingChanges(t *testing.T) {
+	h := newTestHost(t)
 	rows := []string{"renamed away and a new folder takes its name", "deleted and created again"}
 	for _, row := range rows {
-		v := unitViewer(t)
+		v := unitViewer(t, h)
 		first, second := newBehaviourWatchSub(), newBehaviourWatchSub()
 		created := 0
-		host.subscription = func() (*watchSubscription, error) {
+		h.Subscription = func() (*watchSubscription, error) {
 			created++
 			if created == 1 {
 				return first.sub, nil
@@ -227,7 +232,7 @@ func TestBehaviourWatchReplacedFolderKeepsSendingChanges(t *testing.T) {
 		}
 		// The first identity check after the event reports a new folder; every later check matches.
 		identityChecks := 0
-		host.sameFile = func(fs.FileInfo, fs.FileInfo) bool {
+		h.SameFile = func(fs.FileInfo, fs.FileInfo) bool {
 			identityChecks++
 			return identityChecks != 1
 		}
@@ -254,8 +259,9 @@ func TestBehaviourWatchReplacedFolderKeepsSendingChanges(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A watcher failure is shown to the reader and the browser reconnects
 func TestBehaviourWatchFailureSendsWatchErrorAndEnds(t *testing.T) {
-	v := unitViewer(t)
-	_, errs, _ := fakeSubscription(t)
+	h := newTestHost(t)
+	v := unitViewer(t, h)
+	_, errs, _ := fakeSubscription(t, h)
 	errs <- errBoundary
 	body := behaviourWatchRun(t, v, "api/events?dirs=[]", behaviourWatchStopAfter(99))
 	want := "event: watch-error\ndata: {\"message\":\"Live update watcher failed; reconnecting\"}\n\n"
@@ -266,8 +272,9 @@ func TestBehaviourWatchFailureSendsWatchErrorAndEnds(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A stream that cannot start its watcher is refused with 503
 func TestBehaviourWatchStreamRefusedWhenWatcherCannotStart(t *testing.T) {
-	v := unitViewer(t)
-	host.subscription = func() (*watchSubscription, error) { return nil, errBoundary }
+	h := newTestHost(t)
+	v := unitViewer(t, h)
+	h.Subscription = func() (*watchSubscription, error) { return nil, errBoundary }
 	w := unitResponse(t, v, "GET", "api/events?dirs=[]", 503)
 	if got := strings.TrimSpace(w.Body.String()); got != "watcher unavailable" {
 		t.Fatalf("text %q", got)
@@ -279,6 +286,7 @@ func TestBehaviourWatchStreamRefusedWhenWatcherCannotStart(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
 func TestBehaviourWatchExpandedOrOpenedFolderReportsChanges(t *testing.T) {
+	h := newTestHost(t)
 	rows := []struct {
 		query, saved, watched string
 	}{
@@ -286,12 +294,12 @@ func TestBehaviourWatchExpandedOrOpenedFolderReportsChanges(t *testing.T) {
 		{"dirs=[]&path=" + url.QueryEscape("reports/notes.md"), "reports/notes.md", "/workspace/reports"},
 	}
 	for _, row := range rows {
-		v := unitViewer(t)
+		v := unitViewer(t, h)
 		files := behaviourAPIWorkspace(t, v)
 		files["docs/extra.md"] = &fstest.MapFile{Data: []byte("extra\n")}
 		files["reports"] = &fstest.MapFile{Mode: fs.ModeDir | 0700}
 		files["reports/notes.md"] = &fstest.MapFile{Data: []byte("notes\n")}
-		events, _, sub := fakeSubscription(t)
+		events, _, sub := fakeSubscription(t, h)
 		events <- struct{}{}
 		body := behaviourWatchRun(t, v, "api/events?"+row.query, behaviourWatchStopAfter(2))
 		if !behaviourWatchHas(sub.List(), row.watched) {

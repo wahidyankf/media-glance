@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"encoding/json"
@@ -17,12 +17,13 @@ import (
 )
 
 func TestServeProcessHelper(t *testing.T) {
+	h := newTestHost(t)
 	if os.Getenv("MEDIA_VIEWER_TEST_HELPER") != "1" {
 		return
 	}
 	for i, arg := range os.Args {
 		if arg == "--" {
-			if err := run(os.Args[i+1:], os.Stdin, os.Stdout); err != nil {
+			if err := h.run(os.Args[i+1:], os.Stdin, os.Stdout); err != nil {
 				t.Fatal(err)
 			}
 			return
@@ -110,6 +111,7 @@ func stoppedProcess(t *testing.T, process *processFixture) {
 
 // @scenario specs/behaviours/server-lifecycle.feature: The registry record is removed when the server stops
 func TestProcessEOFStopAndIndependentSessions(t *testing.T) {
+	h := newTestHost(t)
 	root := t.TempDir()
 	state := t.TempDir()
 	first := startProcess(t, root, state, os.Getpid())
@@ -129,7 +131,7 @@ func TestProcessEOFStopAndIndependentSessions(t *testing.T) {
 	}
 	stoppedProcess(t, second)
 	third := startProcess(t, root, state, os.Getpid())
-	if err := run([]string{"stop", "--state-dir", state, "--instance", third.ready.Instance}, io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
+	if err := h.run([]string{"stop", "--state-dir", state, "--instance", third.ready.Instance}, io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	stoppedProcess(t, third)

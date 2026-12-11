@@ -64,8 +64,7 @@ func TestArchitectureRulesReportSyntheticViolations(t *testing.T) {
 }
 
 // TestArchitectureProductionPackagesFollowTheLayers reads the imports of every production Go file in the module and
-// checks them against the dependency rules. A package listed in migrating is still being moved into its layer; its
-// findings are logged, not failed, and the list shrinks to empty as the migration completes.
+// checks them against the dependency rules.
 func TestArchitectureProductionPackagesFollowTheLayers(t *testing.T) {
 	t.Parallel()
 	packages, err := productionImports(os.DirFS("."))
@@ -76,21 +75,11 @@ func TestArchitectureProductionPackagesFollowTheLayers(t *testing.T) {
 		t.Fatal("no production package found")
 	}
 	for _, pkg := range slices.Sorted(maps.Keys(packages)) {
-		found := violations(pkg, packages[pkg])
-		if migrating[pkg] {
-			for _, finding := range found {
-				t.Logf("migrating %q: %s", pkg, finding)
-			}
-			continue
-		}
-		for _, finding := range found {
+		for _, finding := range violations(pkg, packages[pkg]) {
 			t.Errorf("%q: %s", pkg, finding)
 		}
 	}
 }
-
-// migrating lists the package directories that the migration has not moved into a layer yet.
-var migrating = map[string]bool{"": true}
 
 // skippedDirectories holds generated, vendored, and tool directories that contain no module source.
 var skippedDirectories = map[string]bool{

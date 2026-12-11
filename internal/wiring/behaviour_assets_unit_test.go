@@ -1,4 +1,4 @@
-package main
+package wiring_test
 
 import (
 	"io/fs"
@@ -110,11 +110,12 @@ func TestBehaviourAssetsDefaultSidebarWidthIsSeventeenRemAndElevenRemInNarrowWin
 
 // @scenario specs/behaviours/viewer-shell.feature: The viewer loads its four font families from its own address
 func TestBehaviourAssetsFontFacesAreServedByTheViewer(t *testing.T) {
+	h := newTestHost(t)
 	css := behaviourAssetsCSS(t)
 	family := regexp.MustCompile(`font-family:\s*"([^"]+)"`)
 	source := regexp.MustCompile(`url\("([^"]+)"\)`)
 	families := map[string]bool{}
-	v := unitViewer(t)
+	v := unitViewer(t, h)
 	for _, face := range regexp.MustCompile(`(?s)@font-face \{(.*?)\}`).FindAllStringSubmatch(css, -1) {
 		name := family.FindStringSubmatch(face[1])
 		src := source.FindStringSubmatch(face[1])
@@ -172,7 +173,8 @@ func TestBehaviourAssetsImagesAreNotInvertedOrRecoloured(t *testing.T) {
 
 // @scenario specs/behaviours/theme.feature: Syntax highlight colours switch with the theme
 func TestBehaviourAssetsSyntaxHighlightColoursSwitchToTheDarkSet(t *testing.T) {
-	v := unitViewer(t)
+	h := newTestHost(t)
+	v := unitViewer(t, h)
 	css := unitResponse(t, v, "GET", "syntax.css", 200).Body.String()
 	if slices.Equal(behaviourAssetsHighlightColours(t, css, "light"), behaviourAssetsHighlightColours(t, css, "dark")) {
 		t.Fatal("dark mode highlight colours are the same as the light mode colours")

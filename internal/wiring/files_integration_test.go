@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 )
 
 func TestContainment(t *testing.T) {
+	h := newTestHost(t)
 	root := t.TempDir()
 	canonical, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -29,12 +30,12 @@ func TestContainment(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"plan.md", "inside", ""} {
-		if _, _, err := resolvePath(root, name); err != nil {
+		if _, _, err := h.resolvePath(root, name); err != nil {
 			t.Errorf("allowed %q: %v", name, err)
 		}
 	}
 	for _, name := range []string{"../secret", "escape/secret", outside, "a\x00b", "nested/../../plan.md"} {
-		if _, _, err := resolvePath(root, name); err == nil {
+		if _, _, err := h.resolvePath(root, name); err == nil {
 			t.Errorf("allowed forbidden %q", name)
 		}
 	}

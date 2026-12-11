@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"bufio"
@@ -31,13 +31,15 @@ type goaCommandResult struct {
 
 // TestGoaCommandHelper runs the command line in a child process, as the installed binary runs.
 func TestGoaCommandHelper(t *testing.T) {
+	h := newTestHost(t)
 	if os.Getenv("MEDIA_VIEWER_GOA_HELPER") != "1" {
 		return
 	}
 	for i, arg := range os.Args {
 		if arg == "--" {
-			host.args = os.Args[i+1:]
-			main()
+			h.Args = os.Args[i+1:]
+			h.exit = os.Exit
+			h.main()
 			os.Exit(0)
 		}
 	}
@@ -186,13 +188,13 @@ func goaFreePort(t *testing.T) int {
 }
 
 // goaStaleRecord writes a registry record whose server is gone, so its probe fails.
-func goaStaleRecord(t *testing.T, state string) registryRecord {
+func goaStaleRecord(t *testing.T, h *testHost, state string) registryRecord {
 	t.Helper()
-	record, err := newRecord(t.TempDir(), goaFreePort(t), os.Getpid(), "")
+	record, err := h.newRecord(t.TempDir(), goaFreePort(t), os.Getpid(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeRecord(state, record); err != nil {
+	if err := h.writeRecord(state, record); err != nil {
 		t.Fatal(err)
 	}
 	return record
@@ -358,9 +360,10 @@ func TestGoaIntegrationListSortedByPort(t *testing.T) {
 
 // @scenario specs/behaviours/command-line.feature: List leaves out a server that fails its authenticated probe
 func TestGoaIntegrationListLeavesOutFailingServer(t *testing.T) {
+	h := newTestHost(t)
 	state := t.TempDir()
 	live := startProcess(t, goaCanonical(t), state, os.Getpid())
-	dead := goaStaleRecord(t, state)
+	dead := goaStaleRecord(t, h, state)
 	got := goaCommand(t, "", "list", "--state-dir", state)
 	var reply struct {
 		Servers []readyRecord `json:"servers"`
@@ -384,8 +387,9 @@ func TestGoaIntegrationStopRefusesMalformedIdentity(t *testing.T) {
 
 // @scenario specs/behaviours/command-line.feature: Stop refuses a server that fails its authenticated probe
 func TestGoaIntegrationStopRefusesUnverifiedServer(t *testing.T) {
+	h := newTestHost(t)
 	state := t.TempDir()
-	dead := goaStaleRecord(t, state)
+	dead := goaStaleRecord(t, h, state)
 	got := goaCommand(t, "", "stop", "--state-dir", state, "--instance", dead.Instance)
 	if got.stdout != "" || !strings.Contains(got.stderr, "refusing to stop unverified server") || got.code != 1 {
 		t.Fatalf("%+v", got)
@@ -548,12 +552,13 @@ func TestGoaIntegrationServeBindsFirstFreePort(t *testing.T) {
 
 // @scenario specs/behaviours/server-lifecycle.feature: Serve does not publish a server that fails its startup check
 func TestGoaIntegrationServeRefusesUnmatchedStartup(t *testing.T) {
-	saved := host
-	t.Cleanup(func() { host = saved })
+	h := newTestHost(t)
+	saved := h.Host
+	t.Cleanup(func() { h.Host = saved })
 	root := goaCanonical(t)
 	state := t.TempDir()
-	probe := host.request
-	host.request = func(request *http.Request, timeout time.Duration) (*http.Response, error) {
+	probe := h.Request
+	h.Request = func(request *http.Request, timeout time.Duration) (*http.Response, error) {
 		response, err := probe(request, timeout)
 		if err != nil {
 			return nil, err
@@ -580,7 +585,7 @@ func TestGoaIntegrationServeRefusesUnmatchedStartup(t *testing.T) {
 		}
 	}()
 	var stdout bytes.Buffer
-	err := serve(context.Background(), root, state, "", os.Getpid(), input, &stdout)
+	err := h.serve(context.Background(), root, state, "", os.Getpid(), input, &stdout)
 	if err == nil || !strings.Contains(err.Error(), "does not match") || stdout.Len() != 0 {
 		t.Fatalf("serve err=%v stdout=%q", err, stdout.String())
 	}
@@ -913,7 +918,8 @@ func TestGoaIntegrationListKeepsOwner(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Requests with a foreign host header are refused
 func TestGoaIntegrationForeignHostRefused(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	for _, name := range []string{"localhost", "evil.example", "127.0.0.1:1"} {
 		req := mustRequest(t, address+"api/info")
 		req.Host = name
@@ -926,7 +932,8 @@ func TestGoaIntegrationForeignHostRefused(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Requests from another origin are refused
 func TestGoaIntegrationForeignOriginRefused(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	for _, origin := range []string{"https://evil.example", "http://localhost", "null"} {
 		req := mustRequest(t, address+"api/info")
 		req.Header.Set("Origin", origin)
@@ -939,7 +946,8 @@ func TestGoaIntegrationForeignOriginRefused(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Requests outside the access token path are not found
 func TestGoaIntegrationRequestsOutsideTokenNotFound(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	origin := goaOrigin(t, address)
 	for _, path := range []string{"/", "/api/info", "/v/not-the-token/api/info"} {
 		if status, _ := request(t, origin+path); status != http.StatusNotFound {
@@ -950,7 +958,8 @@ func TestGoaIntegrationRequestsOutsideTokenNotFound(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Every response carries the safety headers
 func TestGoaIntegrationEveryResponseCarriesSafetyHeaders(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	foreign := mustRequest(t, address+"api/info")
 	foreign.Host = "evil.example"
 	for _, req := range []*http.Request{
@@ -967,7 +976,8 @@ func TestGoaIntegrationEveryResponseCarriesSafetyHeaders(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: The viewer page allows scripts only from its own origin
 func TestGoaIntegrationViewerPageScriptPolicy(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	response, _ := goaFetch(t, mustRequest(t, address))
 	if got := goaDirective(response.Header.Get("Content-Security-Policy"), "script-src"); got != "'self'" {
 		t.Fatalf("script-src=%q", got)
@@ -976,7 +986,8 @@ func TestGoaIntegrationViewerPageScriptPolicy(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Remote images may load from any host
 func TestGoaIntegrationRemoteImagesAllowed(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	response, _ := goaFetch(t, mustRequest(t, address))
 	sources := strings.Fields(goaDirective(response.Header.Get("Content-Security-Policy"), "img-src"))
 	if !containsString(sources, "https:") || !containsString(sources, "http:") {
@@ -996,7 +1007,8 @@ func containsString(list []string, value string) bool {
 
 // @scenario specs/behaviours/workspace-access.feature: A raw HTML file is served as sandboxed plain text
 func TestGoaIntegrationRawHTMLSandboxed(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	if err := os.WriteFile(filepath.Join(v.root, "page.html"), []byte("<script>bad()</script>"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -1009,7 +1021,8 @@ func TestGoaIntegrationRawHTMLSandboxed(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Raw HTML in a Markdown document is shown as escaped text
 func TestGoaIntegrationMarkdownScriptEscaped(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	if err := os.WriteFile(filepath.Join(v.root, "doc.md"), []byte("# Doc\n\n<script>bad()</script>\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -1025,7 +1038,8 @@ func TestGoaIntegrationMarkdownScriptEscaped(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: A caller holding the viewer URL can read workspace files
 func TestGoaIntegrationViewerURLReadsFiles(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	if err := os.WriteFile(filepath.Join(v.root, "notes.md"), []byte("# Notes\n\nsecret words"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -1041,7 +1055,8 @@ func TestGoaIntegrationViewerURLReadsFiles(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Folders are listed before files in case-insensitive name order
 func TestGoaIntegrationFoldersFirstCaseInsensitive(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	for _, dir := range []string{"docs", "Assets"} {
 		if err := os.Mkdir(filepath.Join(v.root, dir), 0700); err != nil {
 			t.Fatal(err)
@@ -1063,9 +1078,10 @@ func TestGoaIntegrationFoldersFirstCaseInsensitive(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Excluded folder names are left out of the explorer listing
 func TestGoaIntegrationExcludedFoldersLeftOutOfListing(t *testing.T) {
+	h := newTestHost(t)
 	for _, folder := range []string{".git", "node_modules", ".cache", "worktrees"} {
 		t.Run(folder, func(t *testing.T) {
-			v, address := fixture(t)
+			v, address := fixture(t, h)
 			if err := os.MkdirAll(filepath.Join(v.root, folder), 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -1083,9 +1099,10 @@ func TestGoaIntegrationExcludedFoldersLeftOutOfListing(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Excluded folder names are left out of search results
 func TestGoaIntegrationExcludedFoldersLeftOutOfSearch(t *testing.T) {
+	h := newTestHost(t)
 	for _, folder := range []string{".git", "node_modules", ".cache", "worktrees"} {
 		t.Run(folder, func(t *testing.T) {
-			v, address := fixture(t)
+			v, address := fixture(t, h)
 			if err := os.MkdirAll(filepath.Join(v.root, folder), 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -1110,7 +1127,8 @@ func TestGoaIntegrationExcludedFoldersLeftOutOfSearch(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: Other hidden folders appear in the explorer listing
 func TestGoaIntegrationOtherHiddenFoldersListed(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	if err := os.Mkdir(filepath.Join(v.root, ".notes"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -1125,7 +1143,8 @@ func TestGoaIntegrationOtherHiddenFoldersListed(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: A file in an excluded folder is still readable by its path
 func TestGoaIntegrationExcludedFolderFileReadable(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	if err := os.MkdirAll(filepath.Join(v.root, "node_modules", "pkg"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -1144,7 +1163,8 @@ func TestGoaIntegrationExcludedFolderFileReadable(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: A path that leaves the workspace is refused
 func TestGoaIntegrationEscapingPathsRefused(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	if err := os.WriteFile(filepath.Join(v.root, "notes.md"), []byte("# Notes"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -1158,7 +1178,8 @@ func TestGoaIntegrationEscapingPathsRefused(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: A symbolic link that points outside the workspace is refused
 func TestGoaIntegrationOutsideSymlinkRefused(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	outside := filepath.Join(goaCanonical(t), "secret.md")
 	if err := os.WriteFile(outside, []byte("# Secret"), 0600); err != nil {
 		t.Fatal(err)
@@ -1174,9 +1195,10 @@ func TestGoaIntegrationOutsideSymlinkRefused(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: A special file in the workspace cannot be viewed
 func TestGoaIntegrationSpecialFiles(t *testing.T) {
+	h := newTestHost(t)
 	for _, row := range []string{"named pipe", "socket file"} {
 		t.Run(row, func(t *testing.T) {
-			v, address := fixtureAt(t, shortSocketDir(t, "special-entry"), true)
+			v, address := fixtureAt(t, h, shortSocketDir(t, "special-entry"), true)
 			path := filepath.Join(v.root, "special-entry")
 			if row == "named pipe" {
 				if err := syscall.Mkfifo(path, 0600); err != nil {
@@ -1203,6 +1225,7 @@ func TestGoaIntegrationSpecialFiles(t *testing.T) {
 
 // @scenario specs/behaviours/workspace-access.feature: A file that cannot be shown inline is offered as a download
 func TestGoaIntegrationNonInlineFilesOfferedAsDownload(t *testing.T) {
+	h := newTestHost(t)
 	for _, row := range []struct {
 		name    string
 		content []byte
@@ -1212,7 +1235,7 @@ func TestGoaIntegrationNonInlineFilesOfferedAsDownload(t *testing.T) {
 		{"a text file that is not valid UTF-8", []byte("bad \xff\xfe text")},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			v, address := fixture(t)
+			v, address := fixture(t, h)
 			if err := os.WriteFile(filepath.Join(v.root, "sample.dat"), row.content, 0600); err != nil {
 				t.Fatal(err)
 			}

@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"bufio"
@@ -14,7 +14,8 @@ import (
 )
 
 func TestInRootSymlinkTargetsStayLive(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	for _, dir := range []string{"docs", "source", "links", "assets"} {
 		if err := os.Mkdir(filepath.Join(v.root, dir), 0700); err != nil {
 			t.Fatal(err)

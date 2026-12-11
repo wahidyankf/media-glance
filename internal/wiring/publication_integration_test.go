@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"context"
@@ -11,9 +11,10 @@ import (
 )
 
 func TestRegistryListBetweenStageAndPublish(t *testing.T) {
-	v, _ := fixture(t)
+	h := newTestHost(t)
+	v, _ := fixture(t, h)
 	state := t.TempDir()
-	temporary, err := stageRecord(state, v.record)
+	temporary, err := h.stageRecord(state, v.record)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +24,7 @@ func TestRegistryListBetweenStageAndPublish(t *testing.T) {
 		}
 	})
 	// Interleave listing while the complete, closed file is not yet published.
-	servers, err := listServers(context.Background(), state)
+	servers, err := h.listServers(context.Background(), state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +38,10 @@ func TestRegistryListBetweenStageAndPublish(t *testing.T) {
 	if info.Mode().Perm() != 0600 {
 		t.Fatalf("staged mode=%v", info.Mode())
 	}
-	if err := publishRecord(state, v.record, temporary); err != nil {
+	if err := h.publishRecord(state, v.record, temporary); err != nil {
 		t.Fatal(err)
 	}
-	servers, err = listServers(context.Background(), state)
+	servers, err = h.listServers(context.Background(), state)
 	if err != nil || len(servers) != 1 || servers[0].Instance != v.record.Instance {
 		t.Fatalf("published list=%v err=%v", servers, err)
 	}
@@ -49,7 +50,7 @@ func TestRegistryListBetweenStageAndPublish(t *testing.T) {
 	}
 	stopped := make(chan struct{})
 	v.stop = func() { close(stopped) }
-	if err := stopServer(context.Background(), state, v.record.Instance); err != nil {
+	if err := h.stopServer(context.Background(), state, v.record.Instance); err != nil {
 		t.Fatal(err)
 	}
 	select {

@@ -1,4 +1,4 @@
-package main
+package wiring_test
 
 import (
 	"bytes"
@@ -39,16 +39,16 @@ func (l *memoryListener) Accept() (net.Conn, error) {
 }
 func (l *memoryListener) Close() error { l.once.Do(func() { close(l.done) }); return l.closeErr }
 func (*memoryListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 57300} }
-func prepareServe(t *testing.T) {
+func prepareServe(t *testing.T, h *testHost) {
 	t.Helper()
-	fakeHost(t)
-	host.kill = func(int, syscall.Signal) error { return nil }
-	host.listen = func(string, string) (net.Listener, error) { return &memoryListener{done: make(chan struct{})}, nil }
-	host.notify = func(c context.Context, _ ...os.Signal) (context.Context, context.CancelFunc) {
+	fakeHost(t, h)
+	h.Kill = func(int, syscall.Signal) error { return nil }
+	h.Listen = func(string, string) (net.Listener, error) { return &memoryListener{done: make(chan struct{})}, nil }
+	h.Notify = func(c context.Context, _ ...os.Signal) (context.Context, context.CancelFunc) {
 		return context.WithCancel(c)
 	}
-	host.request = func(req *http.Request, _ time.Duration) (*http.Response, error) {
-		record, e := newRecord("/workspace", 57300, 1, "")
+	h.Request = func(req *http.Request, _ time.Duration) (*http.Response, error) {
+		record, e := h.newRecord("/workspace", 57300, 1, "")
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -61,51 +61,53 @@ func prepareServe(t *testing.T) {
 }
 func writeReady(w io.Writer, r readyRecord) error { return json.NewEncoder(w).Encode(r) }
 func TestCLIValidationAndVersion(t *testing.T) {
-	fakeHost(t)
+	h := newTestHost(t)
+	fakeHost(t, h)
 	input := io.NopCloser(strings.NewReader(""))
 	var b bytes.Buffer
-	if e := run([]string{"version", "--json"}, input, &b); e != nil || !strings.Contains(b.String(), `"protocol":1`) || !strings.Contains(b.String(), `"version":"v0.6.0"`) {
+	if e := h.run([]string{"version", "--json"}, input, &b); e != nil || !strings.Contains(b.String(), `"protocol":1`) || !strings.Contains(b.String(), `"version":"v0.6.0"`) {
 		t.Fatalf("%s %v", b.String(), e)
 	}
 	for _, args := range [][]string{nil, {"version"}, {"version", "other"}, {"list", "--bad"}, {"list"}, {"list", "--state-dir", "/state", "positional"}, {"stop", "--state-dir", "/state"}, {"what", "--state-dir", "/state"}, {"serve", "--state-dir", "/state"}, {"serve", "--state-dir", "/state", "--root", "/missing", "--owner-pid", "1"}, {"serve", "--state-dir", "/state", "--root", "/workspace/z.txt", "--owner-pid", "1"}, {"serve", "--state-dir", "/state", "--root", "/workspace", "--owner-pid", "1", "--initial-file", "relative"}} {
-		if e := run(args, input, io.Discard); e == nil {
+		if e := h.run(args, input, io.Discard); e == nil {
 			t.Fatalf("accepted %v", args)
 		}
 	}
-	if e := run([]string{"version", "--json"}, input, errorWriter{}); e == nil {
+	if e := h.run([]string{"version", "--json"}, input, errorWriter{}); e == nil {
 		t.Fatal("output failure")
 	}
-	host.readDir = func(string) ([]os.DirEntry, error) { return nil, os.ErrNotExist }
-	if e := run([]string{"list", "--state-dir", "/state"}, input, io.Discard); e != nil {
+	h.ReadDir = func(string) ([]os.DirEntry, error) { return nil, os.ErrNotExist }
+	if e := h.run([]string{"list", "--state-dir", "/state"}, input, io.Discard); e != nil {
 		t.Fatal(e)
 	}
-	host.readDir = func(string) ([]os.DirEntry, error) { return nil, errBoundary }
-	if e := run([]string{"list", "--state-dir", "/state"}, input, io.Discard); e == nil {
+	h.ReadDir = func(string) ([]os.DirEntry, error) { return nil, errBoundary }
+	if e := h.run([]string{"list", "--state-dir", "/state"}, input, io.Discard); e == nil {
 		t.Fatal("list failure")
 	}
 	id := "01234567-0123-0123-0123-012345678901"
-	if e := run([]string{"stop", "--state-dir", "/state", "--instance", id}, input, io.Discard); e == nil {
+	if e := h.run([]string{"stop", "--state-dir", "/state", "--instance", id}, input, io.Discard); e == nil {
 		t.Fatal("stop missing")
 	}
-	host.eval = func(s string) (string, error) { return s, nil }
-	host.stat = func(string) (fs.FileInfo, error) { return nil, errBoundary }
-	if e := run([]string{"serve", "--state-dir", "/state", "--root", "/workspace", "--owner-pid", "1"}, input, io.Discard); e == nil {
+	h.Eval = func(s string) (string, error) { return s, nil }
+	h.Stat = func(string) (fs.FileInfo, error) { return nil, errBoundary }
+	if e := h.run([]string{"serve", "--state-dir", "/state", "--root", "/workspace", "--owner-pid", "1"}, input, io.Discard); e == nil {
 		t.Fatal("stat")
 	}
-	host.exit = func(code int) {
+	h.exit = func(code int) {
 		if code != 1 {
 			t.Fatal(code)
 		}
 	}
-	host.args = nil
-	main()
+	h.Args = nil
+	h.main()
 }
 
 // @scenario specs/behaviours/server-lifecycle.feature: Serve binds the loopback address on the first free port
 func TestListenPortAllocation(t *testing.T) {
-	fakeHost(t)
+	h := newTestHost(t)
+	fakeHost(t, h)
 	calls := 0
-	host.listen = func(_, address string) (net.Listener, error) {
+	h.Listen = func(_, address string) (net.Listener, error) {
 		calls++
 		if calls == 1 {
 			return nil, syscall.EADDRINUSE
@@ -115,41 +117,42 @@ func TestListenPortAllocation(t *testing.T) {
 		}
 		return &memoryListener{done: make(chan struct{})}, nil
 	}
-	l, p, e := listenPort()
+	l, p, e := h.listenPort()
 	if e != nil || p != 57301 {
 		t.Fatal(p, e)
 	}
 	if e := l.Close(); e != nil {
 		t.Fatal(e)
 	}
-	host.listen = func(string, string) (net.Listener, error) { return nil, errBoundary }
-	if _, _, e := listenPort(); e == nil {
+	h.Listen = func(string, string) (net.Listener, error) { return nil, errBoundary }
+	if _, _, e := h.listenPort(); e == nil {
 		t.Fatal("bind failure")
 	}
-	host.listen = func(string, string) (net.Listener, error) { return nil, syscall.EADDRINUSE }
-	if _, _, e := listenPort(); e == nil {
+	h.Listen = func(string, string) (net.Listener, error) { return nil, syscall.EADDRINUSE }
+	if _, _, e := h.listenPort(); e == nil {
 		t.Fatal("exhaustion")
 	}
 }
 func TestServeMemoryBoundaries(t *testing.T) {
-	prepareServe(t)
-	if e := serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("stop\n")), io.Discard); e != nil {
+	h := newTestHost(t)
+	prepareServe(t, h)
+	if e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("stop\n")), io.Discard); e != nil {
 		t.Fatal(e)
 	}
-	if e := serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("ignored\n")), io.Discard); e != nil {
+	if e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("ignored\n")), io.Discard); e != nil {
 		t.Fatal(e)
 	}
-	host.request = func(*http.Request, time.Duration) (*http.Response, error) { return nil, errBoundary }
-	if e := serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
+	h.Request = func(*http.Request, time.Duration) (*http.Response, error) { return nil, errBoundary }
+	if e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
 		t.Fatal("probe")
 	}
-	host.kill = func(int, syscall.Signal) error { return errBoundary }
-	if e := serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
+	h.Kill = func(int, syscall.Signal) error { return errBoundary }
+	if e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
 		t.Fatal("owner")
 	}
-	host.kill = func(int, syscall.Signal) error { return nil }
-	host.listen = func(string, string) (net.Listener, error) { return nil, errBoundary }
-	if e := serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
+	h.Kill = func(int, syscall.Signal) error { return nil }
+	h.Listen = func(string, string) (net.Listener, error) { return nil, errBoundary }
+	if e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
 		t.Fatal("listener")
 	}
 }
@@ -165,29 +168,31 @@ func (f *fakeDescriptor) Fd() uintptr  { return 0 }
 func (f *fakeDescriptor) Name() string { return f.name }
 
 func TestCLIFocusedFileSelection(t *testing.T) {
+	h := newTestHost(t)
 	for _, initial := range []string{"", "/workspace/docs/a.md", "/outside/missing"} {
 		t.Run(initial, func(t *testing.T) {
-			prepareServe(t)
-			host.kill = func(int, syscall.Signal) error { return errBoundary }
+			prepareServe(t, h)
+			h.Kill = func(int, syscall.Signal) error { return errBoundary }
 			args := []string{"serve", "--state-dir", "/state", "--root", "/workspace", "--owner-pid", "1"}
 			if initial != "" {
 				args = append(args, "--initial-file", initial)
 			}
-			if e := run(args, io.NopCloser(strings.NewReader("")), io.Discard); !errors.Is(e, errBoundary) {
+			if e := h.run(args, io.NopCloser(strings.NewReader("")), io.Discard); !errors.Is(e, errBoundary) {
 				t.Fatal(e)
 			}
 		})
 	}
-	prepareServe(t)
-	host.rel = func(string, string) (string, error) { return "", errBoundary }
-	if e := run([]string{"serve", "--state-dir", "/state", "--root", "/workspace", "--owner-pid", "1", "--initial-file", "/workspace/docs/a.md"}, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
+	prepareServe(t, h)
+	h.Rel = func(string, string) (string, error) { return "", errBoundary }
+	if e := h.run([]string{"serve", "--state-dir", "/state", "--root", "/workspace", "--owner-pid", "1", "--initial-file", "/workspace/docs/a.md"}, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
 		t.Fatal("relative path")
 	}
 }
 func TestServeFailureAndOwnerDeath(t *testing.T) {
+	h := newTestHost(t)
 	for _, mode := range []string{"input-error", "input-close", "random", "registry", "output", "serve-error", "owner-death", "cleanup-error", "interrupt-error"} {
 		t.Run(mode, func(t *testing.T) {
-			prepareServe(t)
+			prepareServe(t, h)
 			input := io.ReadCloser(io.NopCloser(strings.NewReader("")))
 			output := io.Writer(io.Discard)
 			expect := false
@@ -198,10 +203,10 @@ func TestServeFailureAndOwnerDeath(t *testing.T) {
 			case "input-close":
 				input = &readStream{Reader: bytes.NewReader(nil), closeErr: errBoundary}
 			case "random":
-				host.random = func([]byte) (int, error) { return 0, errBoundary }
+				h.Random = func([]byte) (int, error) { return 0, errBoundary }
 				expect = true
 			case "registry":
-				host.mkdir = func(string, fs.FileMode) error { return errBoundary }
+				h.Mkdir = func(string, fs.FileMode) error { return errBoundary }
 				input = &readStream{Reader: bytes.NewReader(nil), closeErr: errBoundary}
 				expect = true
 			case "output":
@@ -220,7 +225,7 @@ func TestServeFailureAndOwnerDeath(t *testing.T) {
 				input = reader
 				attempted := make(chan struct{})
 				accepted = attempted
-				host.listen = func(string, string) (net.Listener, error) {
+				h.Listen = func(string, string) (net.Listener, error) {
 					return &memoryListener{done: make(chan struct{}), err: errBoundary, accepted: attempted}, nil
 				}
 				expect = true
@@ -233,7 +238,7 @@ func TestServeFailureAndOwnerDeath(t *testing.T) {
 				}()
 				input = reader
 				calls := 0
-				host.kill = func(int, syscall.Signal) error {
+				h.Kill = func(int, syscall.Signal) error {
 					calls++
 					if calls > 1 {
 						return syscall.ESRCH
@@ -242,20 +247,20 @@ func TestServeFailureAndOwnerDeath(t *testing.T) {
 				}
 				ticks := make(chan time.Time, 1)
 				ticks <- time.Time{}
-				host.ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} }
+				h.Ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} }
 			case "cleanup-error":
-				host.remove = func(name string) error {
+				h.Remove = func(name string) error {
 					if strings.HasSuffix(name, ".json") {
 						return errBoundary
 					}
 					return nil
 				}
 			case "interrupt-error":
-				host.dup = func(int) (int, error) { return 0, errBoundary }
+				h.Dup = func(int) (int, error) { return 0, errBoundary }
 				input = &fakeDescriptor{name: "pipe"}
 				expect = true
 			}
-			e := serve(context.Background(), "/workspace", "/state", "", 1, input, output)
+			e := h.serve(context.Background(), "/workspace", "/state", "", 1, input, output)
 			if expect != (e != nil) {
 				t.Fatalf("%s: %v", mode, e)
 			}
@@ -282,16 +287,17 @@ type memoryServer struct {
 func (s *memoryServer) Serve(net.Listener) error { <-s.done; return http.ErrServerClosed }
 func (s *memoryServer) Close() error             { s.once.Do(func() { close(s.done) }); return s.closeErr }
 func TestServeCloseFailuresReportedAndWaited(t *testing.T) {
+	h := newTestHost(t)
 	for _, startup := range []bool{false, true} {
 		t.Run(fmt.Sprint(startup), func(t *testing.T) {
-			prepareServe(t)
-			host.server = func(http.Handler) serverLifecycle {
+			prepareServe(t, h)
+			h.Server = func(http.Handler) serverLifecycle {
 				return &memoryServer{done: make(chan struct{}), closeErr: errBoundary}
 			}
 			if startup {
-				host.request = func(*http.Request, time.Duration) (*http.Response, error) { return nil, errBoundary }
+				h.Request = func(*http.Request, time.Duration) (*http.Response, error) { return nil, errBoundary }
 			}
-			e := serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard)
+			e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard)
 			if startup != (e != nil) {
 				t.Fatal(e)
 			}
@@ -300,12 +306,13 @@ func TestServeCloseFailuresReportedAndWaited(t *testing.T) {
 }
 
 func TestListenerCleanupFailure(t *testing.T) {
-	prepareServe(t)
-	host.listen = func(string, string) (net.Listener, error) {
+	h := newTestHost(t)
+	prepareServe(t, h)
+	h.Listen = func(string, string) (net.Listener, error) {
 		return &memoryListener{done: make(chan struct{}), closeErr: errBoundary}, nil
 	}
-	host.random = func([]byte) (int, error) { return 0, errBoundary }
-	if e := serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
+	h.Random = func([]byte) (int, error) { return 0, errBoundary }
+	if e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard); e == nil {
 		t.Fatal("random error lost")
 	}
 }

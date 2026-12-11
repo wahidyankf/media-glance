@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"bufio"
@@ -20,18 +20,18 @@ import (
 	"time"
 )
 
-func fixture(t *testing.T) (*viewer, string) {
+func fixture(t *testing.T, h *testHost) (*viewer, string) {
 	t.Helper()
-	return fixtureWithKeepAlives(t, true)
+	return fixtureWithKeepAlives(t, h, true)
 }
 
-func fixtureWithKeepAlives(t *testing.T, keepAlive bool) (*viewer, string) {
+func fixtureWithKeepAlives(t *testing.T, h *testHost, keepAlive bool) (*viewer, string) {
 	t.Helper()
-	return fixtureAt(t, t.TempDir(), keepAlive)
+	return fixtureAt(t, h, t.TempDir(), keepAlive)
 }
 
 // fixtureAt serves the workspace at root, for tests that need a particular path.
-func fixtureAt(t *testing.T, root string, keepAlive bool) (*viewer, string) {
+func fixtureAt(t *testing.T, h *testHost, root string, keepAlive bool) (*viewer, string) {
 	t.Helper()
 	canonical, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -41,7 +41,7 @@ func fixtureAt(t *testing.T, root string, keepAlive bool) (*viewer, string) {
 	var listener net.Listener
 	var port int
 	if keepAlive {
-		listener, port, err = listenPort()
+		listener, port, err = h.listenPort()
 	} else {
 		// Resource probes do not publish a registry record and can use an
 		// ephemeral port, isolated from editor/browser sessions on the pool.
@@ -60,11 +60,11 @@ func fixtureAt(t *testing.T, root string, keepAlive bool) (*viewer, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err := newRecord(root, port, os.Getpid(), "")
+	record, err := h.newRecord(root, port, os.Getpid(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage, err := openWorkspace(root)
+	storage, err := h.openWorkspace(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func fixtureAt(t *testing.T, root string, keepAlive bool) (*viewer, string) {
 			t.Error(err)
 		}
 	})
-	v := &viewer{root: root, files: storage, record: record, stop: func() {}}
+	v := &viewer{h: h, root: root, files: storage, record: record, stop: func() {}}
 	server := &http.Server{Handler: v}
 	server.SetKeepAlivesEnabled(keepAlive)
 	done := make(chan error, 1)
@@ -106,7 +106,8 @@ func request(t *testing.T, address string) (int, []byte) {
 }
 
 func TestMediaModuleIsServedAsExecutableJavaScript(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	response, err := http.Get(address + "media.js")
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +208,8 @@ func TestInitialFileReadinessURLSelectsContainedFile(t *testing.T) {
 }
 
 func TestHTTPFilesAndProtection(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	for name, data := range map[string]string{"README.md": "# Plan\n\n![Asset](image.svg)", "image.svg": "<svg/>", "source.html": "<script>bad()</script>", "binary.bin": "\x00\x01"} {
 		if err := os.WriteFile(filepath.Join(v.root, name), []byte(data), 0600); err != nil {
 			t.Fatal(err)
@@ -287,7 +289,8 @@ func TestHTTPFilesAndProtection(t *testing.T) {
 }
 
 func TestFileSearchContainsSymlinksAndStopsDirectoryCycles(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	outside := t.TempDir()
 	for directory, file := range map[string]string{
 		filepath.Join(v.root, "real"): filepath.Join(v.root, "real", "inside.txt"),
@@ -334,26 +337,27 @@ func TestFileSearchContainsSymlinksAndStopsDirectoryCycles(t *testing.T) {
 }
 
 func TestRegistryLiveStaleAndUnverifiedStop(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	state := t.TempDir()
-	if err := writeRecord(state, v.record); err != nil {
+	if err := h.writeRecord(state, v.record); err != nil {
 		t.Fatal(err)
 	}
-	servers, err := listServers(context.Background(), state)
+	servers, err := h.listServers(context.Background(), state)
 	if err != nil || len(servers) != 1 || servers[0].URL != address {
 		t.Fatalf("list=%v err=%v", servers, err)
 	}
-	stale, err := newRecord(v.root, v.record.Port, os.Getpid(), "")
+	stale, err := h.newRecord(v.root, v.record.Port, os.Getpid(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeRecord(state, stale); err != nil {
+	if err := h.writeRecord(state, stale); err != nil {
 		t.Fatal(err)
 	}
-	if err := stopServer(context.Background(), state, stale.Instance); err == nil {
+	if err := h.stopServer(context.Background(), state, stale.Instance); err == nil {
 		t.Fatal("closed wrong identity")
 	}
-	servers, err = listServers(context.Background(), state)
+	servers, err = h.listServers(context.Background(), state)
 	if err != nil || len(servers) != 1 {
 		t.Fatalf("prune=%v err=%v", servers, err)
 	}
@@ -370,7 +374,8 @@ func TestRegistryLiveStaleAndUnverifiedStop(t *testing.T) {
 }
 
 func TestExternalAtomicChangesSSE(t *testing.T) {
-	v, address := fixture(t)
+	h := newTestHost(t)
+	v, address := fixture(t, h)
 	if err := os.Mkdir(filepath.Join(v.root, "docs"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -452,6 +457,7 @@ func TestExternalAtomicChangesSSE(t *testing.T) {
 }
 
 func TestPortsOccupiedAndFull(t *testing.T) {
+	h := newTestHost(t)
 	var held []net.Listener
 	for port := 57300; port <= 57399; port++ {
 		listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
@@ -468,7 +474,7 @@ func TestPortsOccupiedAndFull(t *testing.T) {
 			}
 		}
 	}()
-	if listener, _, err := listenPort(); err == nil {
+	if listener, _, err := h.listenPort(); err == nil {
 		if err := listener.Close(); err != nil {
 			t.Error(err)
 		}
@@ -481,7 +487,7 @@ func TestPortsOccupiedAndFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	held = held[:len(held)-1]
-	listener, port, err := listenPort()
+	listener, port, err := h.listenPort()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,13 +500,14 @@ func TestPortsOccupiedAndFull(t *testing.T) {
 }
 
 func TestProtocolJSON(t *testing.T) {
-	v, _ := fixture(t)
+	h := newTestHost(t)
+	v, _ := fixture(t, h)
 	state := t.TempDir()
-	if err := writeRecord(state, v.record); err != nil {
+	if err := h.writeRecord(state, v.record); err != nil {
 		t.Fatal(err)
 	}
 	var output strings.Builder
-	if err := run([]string{"list", "--state-dir", state}, io.NopCloser(strings.NewReader("")), &output); err != nil {
+	if err := h.run([]string{"list", "--state-dir", state}, io.NopCloser(strings.NewReader("")), &output); err != nil {
 		t.Fatal(err)
 	}
 	var reply struct {

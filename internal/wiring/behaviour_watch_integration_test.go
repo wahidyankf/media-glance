@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"bufio"
@@ -115,6 +115,7 @@ func behaviourWatchWrite(t *testing.T, root, name, content string) {
 
 // @scenario specs/behaviours/file-watching.feature: A saved change in a watched folder sends a change event
 func TestBehaviourWatchServedSavedChangeSendsChangeEvent(t *testing.T) {
+	h := newTestHost(t)
 	for _, change := range []struct {
 		name  string
 		apply func(root string) error
@@ -131,7 +132,7 @@ func TestBehaviourWatchServedSavedChangeSendsChangeEvent(t *testing.T) {
 		}},
 	} {
 		t.Run(change.name, func(t *testing.T) {
-			root, address := behaviourAPIStart(t)
+			root, address := behaviourAPIStart(t, h)
 			behaviourWatchWrite(t, root.root, "notes.md", "# Notes\n")
 			stream := behaviourWatchOpen(t, address, url.Values{"dirs": {"[]"}})
 			if err := change.apply(root.root); err != nil {
@@ -146,7 +147,8 @@ func TestBehaviourWatchServedSavedChangeSendsChangeEvent(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A burst of saves sends one change event 200 milliseconds after the last save
 func TestBehaviourWatchServedBurstSendsOneChangeAfterQuiet(t *testing.T) {
-	root, address := behaviourAPIStart(t)
+	h := newTestHost(t)
+	root, address := behaviourAPIStart(t, h)
 	behaviourWatchWrite(t, root.root, "notes.md", "# Notes\n")
 	stream := behaviourWatchOpen(t, address, url.Values{"dirs": {"[]"}})
 	var last time.Time
@@ -167,6 +169,7 @@ func TestBehaviourWatchServedBurstSendsOneChangeAfterQuiet(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A change in any folder the viewer shows sends a change event
 func TestBehaviourWatchServedChangeInAnyShownFolder(t *testing.T) {
+	h := newTestHost(t)
 	guideWithLink := "![plot](../assets/plot.png)\n"
 	for _, row := range []struct {
 		setup, saved string
@@ -184,7 +187,7 @@ func TestBehaviourWatchServedChangeInAnyShownFolder(t *testing.T) {
 			func(t *testing.T, root string) { behaviourWatchWrite(t, root, "assets/plot.png", "png\n") }},
 	} {
 		t.Run(row.setup, func(t *testing.T) {
-			root, address := behaviourAPIStart(t)
+			root, address := behaviourAPIStart(t, h)
 			row.prepare(t, root.root)
 			if row.guide != "" {
 				behaviourWatchWrite(t, root.root, "docs/guide.md", row.guide)
@@ -200,7 +203,8 @@ func TestBehaviourWatchServedChangeInAnyShownFolder(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: The stream watches at most 256 folder paths and drops the rest
 func TestBehaviourWatchServedStreamDropsFolderPathsBeyondLimit(t *testing.T) {
-	root, address := behaviourAPIStart(t)
+	h := newTestHost(t)
+	root, address := behaviourAPIStart(t, h)
 	names := make([]string, 0, maxWatchPaths)
 	for index := 0; index < maxWatchPaths; index++ {
 		name := fmt.Sprintf("dir-%03d", index)
@@ -227,6 +231,7 @@ func TestBehaviourWatchServedStreamDropsFolderPathsBeyondLimit(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A watched folder that is replaced keeps sending change events
 func TestBehaviourWatchServedReplacedFolderKeepsSendingChanges(t *testing.T) {
+	h := newTestHost(t)
 	for _, row := range []struct {
 		name    string
 		replace func(root string) error
@@ -245,7 +250,7 @@ func TestBehaviourWatchServedReplacedFolderKeepsSendingChanges(t *testing.T) {
 		}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			root, address := behaviourAPIStart(t)
+			root, address := behaviourAPIStart(t, h)
 			behaviourWatchWrite(t, root.root, "docs/guide.md", "# Guide\n")
 			stream := behaviourWatchOpen(t, address, url.Values{"dirs": {`["docs"]`}})
 			if err := row.replace(root.root); err != nil {
@@ -267,12 +272,13 @@ func TestBehaviourWatchServedReplacedFolderKeepsSendingChanges(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A watcher failure is shown to the reader and the browser reconnects
 func TestBehaviourWatchServedWatcherFailureSendsWatchError(t *testing.T) {
+	h := newTestHost(t)
 	scratch := t.TempDir()
 	root := filepath.Join(scratch, "workspace")
 	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	_, address := behaviourAPIStartIn(t, root)
+	_, address := behaviourAPIStartIn(t, h, root)
 	behaviourWatchWrite(t, root, "notes.md", "# Notes\n")
 	stream := behaviourWatchOpen(t, address, url.Values{"dirs": {"[]"}})
 	// The viewer reads the watched folder through its parent. Without search
@@ -297,7 +303,8 @@ func TestBehaviourWatchServedWatcherFailureSendsWatchError(t *testing.T) {
 
 // @scenario specs/behaviours/file-watching.feature: A stream that cannot start its watcher is refused with 503
 func TestBehaviourWatchServedStreamRefusedWithoutWatcher(t *testing.T) {
-	_, address := behaviourAPIStart(t)
+	h := newTestHost(t)
+	_, address := behaviourAPIStart(t, h)
 	// A warm-up request leaves a kept-alive connection, which the refused stream reuses.
 	if resp, _ := behaviourAPIGet(t, address+"api/info"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("warm-up status %d", resp.StatusCode)

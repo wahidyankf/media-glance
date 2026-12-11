@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"net/http"
@@ -9,7 +9,8 @@ import (
 )
 
 func TestPatchedVendorSurface(t *testing.T) {
-	_, address := fixture(t)
+	h := newTestHost(t)
+	_, address := fixture(t, h)
 	status, data := request(t, address+"vendor/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs")
 	if status != 200 || !strings.Contains(string(data), `"0.18.3"`) || strings.Contains(string(data), `"0.16.45"`) {
 		t.Fatalf("patched KaTeX status=%d fixed=%v old=%v", status, strings.Contains(string(data), `"0.18.3"`), strings.Contains(string(data), `"0.16.45"`))

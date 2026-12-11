@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"bytes"
@@ -21,7 +21,8 @@ func TestCopiedProductionBinaryServesOfflineAssets(t *testing.T) {
 	binary := filepath.Join(outside, "media-glance")
 	buildContext, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	build := exec.CommandContext(buildContext, "go", "build", "-trimpath", "-o", binary, ".")
+	// The release binary is the module's root package.
+	build := exec.CommandContext(buildContext, "go", "build", "-trimpath", "-o", binary, "../..")
 	if output, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("build isolated binary: %v\n%s", e, output)
 	}

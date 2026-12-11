@@ -1,4 +1,4 @@
-package main
+package wiring_test
 
 import (
 	"context"
@@ -16,7 +16,8 @@ import (
 )
 
 func TestCanonicalParentsAndWatchPaths(t *testing.T) {
-	v := unitViewer(t)
+	h := newTestHost(t)
+	v := unitViewer(t, h)
 	for _, n := range []string{"README.md", "assets/missing.png", "docs/missing/sub/file.md"} {
 		if p := v.canonicalFileParent(n); p == "" {
 			t.Fatal(n)
@@ -29,37 +30,37 @@ func TestCanonicalParentsAndWatchPaths(t *testing.T) {
 	if got := v.watchPaths(nil, "missing.md"); len(got) != 1 {
 		t.Fatal(got)
 	}
-	host.readFile = func(string) ([]byte, error) { return nil, errBoundary }
+	h.ReadFile = func(string) ([]byte, error) { return nil, errBoundary }
 	v.watchPaths(nil, "README.md")
-	host.eval = func(string) (string, error) { return "", errBoundary }
+	h.Eval = func(string) (string, error) { return "", errBoundary }
 	if p := v.canonicalFileParent("x"); p != "" {
 		t.Fatal(p)
 	}
-	host.eval = func(string) (string, error) { return "/outside", nil }
+	h.Eval = func(string) (string, error) { return "/outside", nil }
 	if p := v.canonicalFileParent("x"); p != "" {
 		t.Fatal(p)
 	}
-	host.eval = func(s string) (string, error) { return s, nil }
-	host.rel = func(string, string) (string, error) { return "", errBoundary }
+	h.Eval = func(s string) (string, error) { return s, nil }
+	h.Rel = func(string, string) (string, error) { return "", errBoundary }
 	if p := v.canonicalFileParent("x"); p != "" {
 		t.Fatal(p)
 	}
 	v.watchPaths([]string{"docs"}, "x")
-	host.rel = filepath.Rel
-	host.lstat = func(string) (fs.FileInfo, error) { return nil, errBoundary }
+	h.Rel = filepath.Rel
+	h.Lstat = func(string) (fs.FileInfo, error) { return nil, errBoundary }
 	if p := v.canonicalFileParent("x"); p != "" {
 		t.Fatal(p)
 	}
-	host.lstat = func(string) (fs.FileInfo, error) {
+	h.Lstat = func(string) (fs.FileInfo, error) {
 		info, e := fs.Stat(fstest.MapFS{"x": {}}, "x")
 		return modeInfo{FileInfo: info, mode: fs.ModeSymlink}, e
 	}
-	host.readlink = func(string) (string, error) { return "", errBoundary }
+	h.Readlink = func(string) (string, error) { return "", errBoundary }
 	if p := v.canonicalFileParent("x"); p != "" {
 		t.Fatal(p)
 	}
 	for _, link := range []string{"/workspace/other", "other"} {
-		host.readlink = func(string) (string, error) { return link, nil }
+		h.Readlink = func(string) (string, error) { return link, nil }
 		if p := v.canonicalFileParent("x"); p != "" {
 			t.Fatal("loop should stop", p)
 		}
@@ -93,42 +94,44 @@ func (w *streamResponse) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 func (w *streamResponse) Flush() { w.flushes++ }
-func fakeSubscription(t *testing.T) (chan struct{}, chan error, *watchSubscription) {
+func fakeSubscription(t *testing.T, h *testHost) (chan struct{}, chan error, *watchSubscription) {
 	t.Helper()
 	events := make(chan struct{}, 8)
 	errs := make(chan error, 8)
 	paths := []string{}
 	sub := &watchSubscription{Events: events, Errors: errs, Add: func(s string) error { paths = append(paths, s); return nil }, Close: func() error { return nil }, List: func() []string { return paths }}
-	host.subscription = func() (*watchSubscription, error) { return sub, nil }
-	host.sameFile = func(a, b fs.FileInfo) bool { return a.Name() == b.Name() }
+	h.Subscription = func() (*watchSubscription, error) { return sub, nil }
+	h.SameFile = func(a, b fs.FileInfo) bool { return a.Name() == b.Name() }
 	return events, errs, sub
 }
 func TestWatchFactoryAndRefusals(t *testing.T) {
-	v := unitViewer(t)
+	h := newTestHost(t)
+	v := unitViewer(t, h)
 	for _, route := range []string{"api/events?dirs=bad", "api/events?dirs=" + strings.Repeat("a", 32769), "api/events?dirs=[]&path=/absolute"} {
 		unitResponse(t, v, "GET", route, 400)
 	}
 	tooMany := "[" + strings.Repeat(`"",`, 256) + `""]`
 	unitResponse(t, v, "GET", "api/events?dirs="+url.QueryEscape(tooMany), 400)
-	fakeSubscription(t)
+	fakeSubscription(t, h)
 	w := &failingResponse{}
 	v.events(w, unitRequest(v, "GET", "api/events?dirs=[]"))
-	host.subscription = func() (*watchSubscription, error) { return nil, errBoundary }
+	h.Subscription = func() (*watchSubscription, error) { return nil, errBoundary }
 	unitResponse(t, v, "GET", "api/events?dirs=[]", 503)
-	_, _, sub := fakeSubscription(t)
+	_, _, sub := fakeSubscription(t, h)
 	sub.Add = func(string) error { return errBoundary }
 	sub.Close = func() error { return errBoundary }
 	unitResponse(t, v, "GET", "api/events?dirs=[]", 503)
-	host.stat = func(string) (fs.FileInfo, error) { return nil, errBoundary }
+	h.Stat = func(string) (fs.FileInfo, error) { return nil, errBoundary }
 	unitResponse(t, v, "GET", "api/events?dirs=[]", 503)
 }
 func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
-	v := unitViewer(t)
+	h := newTestHost(t)
+	v := unitViewer(t, h)
 	for _, mode := range []string{"cancel", "events-closed", "errors-closed", "error", "initial-write", "change-write", "keepalive", "keepalive-write", "reconcile-error", "same-paths", "replace-close"} {
 		t.Run(mode, func(t *testing.T) {
-			saved := host
-			t.Cleanup(func() { host = saved })
-			events, errs, sub := fakeSubscription(t)
+			saved := h.Host
+			t.Cleanup(func() { h.Host = saved })
+			events, errs, sub := fakeSubscription(t, h)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			r := unitRequest(v, "GET", "api/events?dirs=[]").WithContext(ctx)
@@ -148,7 +151,7 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 			case "keepalive", "keepalive-write":
 				ticks := make(chan time.Time, 1)
 				ticks <- time.Time{}
-				host.ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} }
+				h.Ticker = func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} }
 				w.onWrite = func(n int) {
 					if n == 2 {
 						cancel()
@@ -169,8 +172,8 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 				}
 				if mode == "reconcile-error" {
 					count := 0
-					original := host.stat
-					host.stat = func(s string) (fs.FileInfo, error) {
+					original := h.Stat
+					h.Stat = func(s string) (fs.FileInfo, error) {
 						count++
 						if count > 1 {
 							return nil, errBoundary
@@ -179,7 +182,7 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 					}
 				}
 				if mode == "replace-close" {
-					host.sameFile = func(fs.FileInfo, fs.FileInfo) bool { return false }
+					h.SameFile = func(fs.FileInfo, fs.FileInfo) bool { return false }
 					sub.Close = func() error { return errBoundary }
 				}
 			}
@@ -189,9 +192,9 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 			}
 		})
 	}
-	_, errs, sub := fakeSubscription(t)
+	_, errs, sub := fakeSubscription(t, h)
 	errs <- errBoundary
-	host.subscription = func() (*watchSubscription, error) { return sub, nil }
+	h.Subscription = func() (*watchSubscription, error) { return sub, nil }
 	v.events(&streamResponse{errAt: 2}, httptest.NewRequest("GET", "/?dirs=%5B%5D", nil))
 }
 
@@ -202,12 +205,13 @@ type modeInfo struct {
 
 func (i modeInfo) Mode() fs.FileMode { return i.mode }
 func TestWatchPathBoundsAndDisappearingDirectory(t *testing.T) {
-	files := fakeHost(t)
-	storage, e := host.openRoot("/workspace")
+	h := newTestHost(t)
+	files := fakeHost(t, h)
+	storage, e := h.OpenRoot("/workspace")
 	if e != nil {
 		t.Fatal(e)
 	}
-	v := &viewer{root: "/workspace", files: storage}
+	v := &viewer{h: h, root: "/workspace", files: storage}
 	dirs := []string{}
 	for i := 0; i < 300; i++ {
 		name := fmt.Sprintf("dir-%03d", i)
@@ -217,18 +221,19 @@ func TestWatchPathBoundsAndDisappearingDirectory(t *testing.T) {
 	if got := v.watchPaths(dirs, ""); len(got) != maxWatchPaths {
 		t.Fatal(len(got))
 	}
-	host.eval = func(p string) (string, error) { return p, nil }
-	host.stat = func(string) (fs.FileInfo, error) { return fs.Stat(fstest.MapFS{"x": {Mode: fs.ModeDir}}, "x") }
+	h.Eval = func(p string) (string, error) { return p, nil }
+	h.Stat = func(string) (fs.FileInfo, error) { return fs.Stat(fstest.MapFS{"x": {Mode: fs.ModeDir}}, "x") }
 	v.watchPaths(nil, "../../../outside/file")
-	host.stat = func(string) (fs.FileInfo, error) { return nil, os.ErrNotExist }
-	events, _, sub := fakeSubscription(t)
+	h.Stat = func(string) (fs.FileInfo, error) { return nil, os.ErrNotExist }
+	events, _, sub := fakeSubscription(t, h)
 	close(events)
 	v.events(&streamResponse{}, unitRequest(v, "GET", "api/events?dirs=[]"))
 	sub.List = func() []string { return nil }
 }
 func TestWatchListChangedResubscribes(t *testing.T) {
-	v := unitViewer(t)
-	events, _, sub := fakeSubscription(t)
+	h := newTestHost(t)
+	v := unitViewer(t, h)
+	events, _, sub := fakeSubscription(t, h)
 	sub.List = func() []string { return nil }
 	events <- struct{}{}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -242,15 +247,16 @@ func TestWatchListChangedResubscribes(t *testing.T) {
 }
 
 func TestWatchStreamDrainsInitialTimerThatAlreadyFired(t *testing.T) {
-	v := unitViewer(t)
-	fakeSubscription(t)
-	saved := host
-	t.Cleanup(func() { host = saved })
+	h := newTestHost(t)
+	v := unitViewer(t, h)
+	fakeSubscription(t, h)
+	saved := h.Host
+	t.Cleanup(func() { h.Host = saved })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	fired := make(chan time.Time, 1)
 	fired <- time.Time{}
-	host.newTimer = func(time.Duration) *watchTimer {
+	h.NewTimer = func(time.Duration) *watchTimer {
 		return &watchTimer{
 			C: fired,
 			Stop: func() bool {

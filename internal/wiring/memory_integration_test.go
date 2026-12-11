@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"bufio"
@@ -23,9 +23,10 @@ import (
 // This exercises retained resources rather than RSS: Go may retain free heap
 // pages after a request, but closed streams must release their watches and FDs.
 func TestRepeatedRequestsAndStreamChurnReleaseResources(t *testing.T) {
+	h := newTestHost(t)
 	// An unregistered ephemeral listener isolates this fixture from editor/browser sessions.
 	// The requests and SSE streams under test still own their sockets normally.
-	v, address := fixtureWithKeepAlives(t, false)
+	v, address := fixtureWithKeepAlives(t, h, false)
 	for _, dir := range []string{"docs", "assets"} {
 		if err := os.Mkdir(filepath.Join(v.root, dir), 0700); err != nil {
 			t.Fatal(err)

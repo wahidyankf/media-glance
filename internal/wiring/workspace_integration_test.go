@@ -1,6 +1,6 @@
 //go:build integration
 
-package main
+package wiring_test
 
 import (
 	"os"
@@ -9,11 +9,12 @@ import (
 )
 
 func TestRootedWorkspaceOpensDirectoriesBeneathRoot(t *testing.T) {
+	h := newTestHost(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "example.py"), []byte("print('ok')"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	workspace, err := openWorkspace(root)
+	workspace, err := h.openWorkspace(root)
 	if err != nil {
 		t.Fatal(err)
 	}
