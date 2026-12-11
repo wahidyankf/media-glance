@@ -12,7 +12,7 @@ func TestBehaviourMediaImageNamesArePreviewedAsImages(t *testing.T) {
 
 	for _, name := range []string{"photo.png", "diagram.svg"} {
 		if got := preview.Kind(name, []byte("<svg/>"), 6); got != "image" {
-			t.Fatalf("PreviewKind(%q) = %q, want image", name, got)
+			t.Fatalf("Kind(%q) = %q, want image", name, got)
 		}
 	}
 }
@@ -23,7 +23,7 @@ func TestBehaviourMediaAudioAndVideoNamesArePreviewedAsPlayers(t *testing.T) {
 
 	for name, want := range map[string]string{"clip.mp3": "audio", "clip.mp4": "video"} {
 		if got := preview.Kind(name, nil, 0); got != want {
-			t.Fatalf("PreviewKind(%q) = %q, want %s", name, got, want)
+			t.Fatalf("Kind(%q) = %q, want %s", name, got, want)
 		}
 	}
 }
@@ -35,7 +35,7 @@ func TestBehaviourMediaBinaryFilesAreDownloadOnly(t *testing.T) {
 	content := []byte{'P', 'K', 0x03, 0x04, 0x00, 0xff}
 	for _, name := range []string{"data.bin", "archive.zip"} {
 		if got := preview.Kind(name, content, int64(len(content))); got != "download" {
-			t.Fatalf("PreviewKind(%q) = %q, want download", name, got)
+			t.Fatalf("Kind(%q) = %q, want download", name, got)
 		}
 	}
 }

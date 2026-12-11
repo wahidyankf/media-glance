@@ -208,7 +208,8 @@ and resource regression checks.
 
 External contributions are currently closed. Forks remain welcome under the MIT license.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers native development tools, hooks, complete checks, and releases.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers native development tools, hooks, complete checks, and releases. The
+[Go server architecture](docs/reference/architecture.md) describes the server's ports-and-adapters layout.
 Go, Lua, and JavaScript each have an independent **99% unit coverage gate**, with separate integration, Neovim,
 and browser tests. Changes reach `main` through pull requests with required CI.
 

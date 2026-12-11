@@ -23,6 +23,10 @@ when_to_use: >-
   and build/gate tooling, and Pi's and OpenCode's bindings. Exclude only vendor code, generated output, fixtures, and
   test code. The coverage runtimes are Go, Lua, and JavaScript with its TypeScript binding. Shell scripts have no
   coverage measure here; the lint entry checks them.
+- Keep the Go server's layers apart as the [Go server architecture](../../docs/reference/architecture.md) describes.
+  `architecture_test.go` fails on an import that crosses a layer or a package that fits no layer. The `lint-format`
+  entry runs golangci-lint with every linter on, NilAway, and govulncheck; fix a finding rather than silencing it, and
+  give any `//nolint` the linter name and a reason.
 - Reject empty, incomplete, or stale coverage reports. Do not lower thresholds, omit uncovered source, disable tests,
   or add exclusions to make a gate pass.
 - Test behavior at its owning boundary. Use meaningful unit tests for decisions and error paths; use isolated host,
