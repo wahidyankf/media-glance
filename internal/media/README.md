@@ -1,6 +1,6 @@
 # Media rendering
 
-`files.go` classifies previewable files. `render.go` renders Markdown with Goldmark,
+`render.go` renders Markdown with Goldmark,
 rewrites local links and asset URLs, and identifies referenced assets for live updates.
 
 The package renders supplied content without opening workspace files. The server anchors file access to its workspace

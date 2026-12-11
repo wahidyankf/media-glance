@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"github.com/wahidyankf/media-glance/internal/domain/preview"
 	"github.com/wahidyankf/media-glance/internal/media"
 	"io"
 	"mime"
@@ -221,7 +222,7 @@ func (v *viewer) file(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot read file", http.StatusInternalServerError)
 		return
 	}
-	result := fileResult{Path: name, Name: filepath.Base(name), Kind: media.PreviewKind(name, content, info.Size()), Size: info.Size(), URL: "api/raw?path=" + url.QueryEscape(name)}
+	result := fileResult{Path: name, Name: filepath.Base(name), Kind: preview.PreviewKind(name, content, info.Size()), Size: info.Size(), URL: "api/raw?path=" + url.QueryEscape(name)}
 	switch result.Kind {
 	case "markdown":
 		html, _, err := host.markdown(content, name)

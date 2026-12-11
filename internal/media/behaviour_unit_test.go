@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/wahidyankf/media-glance/internal/domain/preview"
 )
 
 // @scenario specs/behaviours/markdown-and-code.feature: A Markdown file is shown as a rendered document
@@ -13,7 +15,7 @@ func TestBehaviourRenderMarkdownFileIsRenderedNotRaw(t *testing.T) {
 	source := []byte("# Notes heading\n\nBody with **bold** text.\n")
 	for _, name := range []string{"notes.md", "guide.markdown"} {
 		t.Run(name, func(t *testing.T) {
-			if kind := PreviewKind(name, source, int64(len(source))); kind != "markdown" {
+			if kind := preview.PreviewKind(name, source, int64(len(source))); kind != "markdown" {
 				t.Fatalf("kind=%q, want markdown", kind)
 			}
 			result, _, err := RenderMarkdown(source, name)
@@ -168,7 +170,7 @@ func TestBehaviourRenderHighlightLimitIsExactly128KiB(t *testing.T) {
 // @scenario specs/behaviours/markdown-and-code.feature: A source file that is not valid UTF-8 is offered only as a download
 func TestBehaviourRenderInvalidUTF8SourceIsDownloadOnly(t *testing.T) {
 	content := []byte("package main\n\xff\xfe\n")
-	if kind := PreviewKind("broken.go", content, int64(len(content))); kind != "download" {
+	if kind := preview.PreviewKind("broken.go", content, int64(len(content))); kind != "download" {
 		t.Fatalf("kind=%q, want download", kind)
 	}
 	if got, ok := HighlightFile("broken.go", content); ok || got != "" {

@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/wahidyankf/media-glance/internal/media"
+	"github.com/wahidyankf/media-glance/internal/domain/preview"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -35,4 +35,4 @@ func resolvePath(root, name string) (string, fs.FileInfo, error) {
 	return path, info, nil
 }
 
-const previewLimit = media.PreviewLimit
+const previewLimit = preview.PreviewLimit
