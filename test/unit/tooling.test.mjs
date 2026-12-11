@@ -500,6 +500,21 @@ test("test targets run their entries in order with fresh reports and refuse a mi
       installed = true;
     });
     assert.ok(installed);
+    const checks = [];
+    dispatch(
+      "vulncheck",
+      root,
+      (command, args) => {
+        checks.push([command, ...args].join(" "));
+        return { status: 0, stdout: "/toolchain\n" };
+      },
+      io,
+      clock,
+    );
+    assert.deepEqual(checks, [
+      "go env GOROOT",
+      "/repo/.deps/bin/govulncheck ./...",
+    ]);
     assert.equal(main([], root, options(run, fs)).code, 1);
     assert.equal(main(["missing"], root, options(run, fs)).code, 1);
     assert.equal(main(["test-quick", "extra"], root, options(run, fs)).code, 1);

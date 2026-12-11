@@ -14,8 +14,8 @@ working preview; contributor automation belongs here or in the [workflow guide](
 
 ## Tools and setup
 
-Use Node.js 24.16.0, npm 11.11.0, Go 1.26.8, Neovim 0.10 or later, ShellCheck, and shfmt. The golangci-lint version is
-pinned in `scripts/tools.mjs`, and `npm run tools` installs it.
+Use Node.js 24.16.0, npm 11.11.0, Go 1.26.12, Neovim 0.10 or later, ShellCheck, and shfmt. The golangci-lint,
+NilAway, and govulncheck versions are pinned in `scripts/tools.mjs`, and `npm run tools` installs them.
 These are contributor tools; users running a release binary do not need Node.js or Go. The harness tests also use
 ripgrep for one search probe, which reports a skip without it.
 The Node versions are recorded in `package.json`; JavaScript dependencies are pinned in `package-lock.json`.
@@ -45,9 +45,9 @@ run `./rhino harness adapters generate`. To tell agents about other places and m
 worktree reads the primary checkout's copies unless it holds its own.
 
 `tools` explicitly downloads checksum-verified development tools into the ignored `.deps` directory:
-LuaCov 0.17.0, StyLua 2.5.2, and LuaLS 3.19.1. It also builds the golangci-lint version pinned in `scripts/tools.mjs`
-into `.deps/bin` with `go install`. Checks do not download missing tools. They use Neovim's installed runtime
-definitions when checking Lua.
+LuaCov 0.17.0, StyLua 2.5.2, and LuaLS 3.19.1. It also builds the golangci-lint, NilAway, and govulncheck versions
+pinned in `scripts/tools.mjs` into `.deps/bin` with `go install`. Checks do not download missing tools. They use
+Neovim's installed runtime definitions when checking Lua.
 
 Browser installation uses `.deps/playwright` and disables browser cache garbage collection. Tests use the same
 project cache, preserving browsers used by other projects.

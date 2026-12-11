@@ -159,7 +159,7 @@ test("unit-go downloads its modules before the denied run, and the denied run ca
     download < steps.indexOf(denied[0]),
     "the download precedes the denied run",
   );
-  assert.equal(steps[download].env.GOTOOLCHAIN, "go1.26.8");
+  assert.equal(steps[download].env.GOTOOLCHAIN, "go1.26.12");
   assert.equal(steps[download].env.GOPROXY, undefined);
   const plain = item.run
     .argv(ctx())
@@ -240,6 +240,25 @@ test("the lint gate runs golangci-lint from the project tool directory", () => {
     .filter((step) => step.argv)
     .map((step) => step.argv.join(" "));
   assert.ok(commands.includes("/repo/.deps/bin/golangci-lint run"));
+});
+
+test("the lint gate runs NilAway over the module and its integration tests, and the vulnerability check", () => {
+  const item = registry.find((entry) => entry.id === "lint-format");
+  const steps = item.run.argv(ctx()).filter((step) => step.argv);
+  const nilaway = steps.find(
+    (step) => step.argv[0] === "/repo/.deps/bin/nilaway",
+  );
+  assert.deepEqual(nilaway.argv.slice(1), [
+    "-include-pkgs=github.com/wahidyankf/media-glance",
+    "-tags=integration,e2e",
+    "./...",
+  ]);
+  assert.equal(nilaway.env.GOTOOLCHAIN, "go1.26.12");
+  assert.ok(
+    steps.some(
+      (step) => step.argv.slice(1).join(" ") === "scripts/cli.mjs vulncheck",
+    ),
+  );
 });
 
 test("the gate inventory names a missing entry, an extra row, and a wrong surface in injected text", () => {

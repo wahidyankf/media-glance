@@ -655,17 +655,10 @@ policies:
       - specs/behaviours
     levels:
       unit:
-        - "*_unit_test.go"
-        - boundary_test.go
-        - lifecycle_unit_test.go
-        - search_test.go
-        - watch_unit_test.go
-        - workspace_test.go
-        - workspace_unit_test.go
-        - internal/media/files_test.go
-        - internal/media/render_test.go
-        - internal/media/syntax_test.go
-        - "internal/media/*_test.go"
+        - "internal/**/*_unit_test.go"
+        - "internal/**/*_internal_test.go"
+        - internal/wiring/boundary_test.go
+        - internal/wiring/search_test.go
         - test/lua/unit.lua
         - test/lua/core.lua
         - test/lua/installer.lua
@@ -674,7 +667,7 @@ policies:
         - test/lua/behaviour-unit.lua
         - test/unit/*.test.mjs
       integration:
-        - "*_integration_test.go"
+        - "internal/**/*_integration_test.go"
         - test/lua/integration.lua
         - test/lua/behaviour-integration.lua
         - test/integration/*.test.mjs
