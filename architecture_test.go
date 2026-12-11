@@ -1,6 +1,14 @@
 package main_test
 
 import (
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -53,6 +61,84 @@ func TestArchitectureRulesReportSyntheticViolations(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestArchitectureProductionPackagesFollowTheLayers reads the imports of every production Go file in the module and
+// checks them against the dependency rules. A package listed in migrating is still being moved into its layer; its
+// findings are logged, not failed, and the list shrinks to empty as the migration completes.
+func TestArchitectureProductionPackagesFollowTheLayers(t *testing.T) {
+	t.Parallel()
+	packages, err := productionImports(os.DirFS("."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packages) == 0 {
+		t.Fatal("no production package found")
+	}
+	for _, pkg := range slices.Sorted(maps.Keys(packages)) {
+		found := violations(pkg, packages[pkg])
+		if migrating[pkg] {
+			for _, finding := range found {
+				t.Logf("migrating %q: %s", pkg, finding)
+			}
+			continue
+		}
+		for _, finding := range found {
+			t.Errorf("%q: %s", pkg, finding)
+		}
+	}
+}
+
+// migrating lists the package directories that the migration has not moved into a layer yet.
+var migrating = map[string]bool{"": true, "internal/media": true}
+
+// skippedDirectories holds generated, vendored, and tool directories that contain no module source.
+var skippedDirectories = map[string]bool{
+	".git": true, ".deps": true, "node_modules": true, "worktrees": true, "build": true, "dist": true,
+	"local-tmp": true, "coverage": true, ".coverage": true, "test-results": true, "playwright-report": true,
+}
+
+// productionImports maps each package directory to the imports of its production files, read without type checking.
+func productionImports(fsys fs.FS) (map[string][]string, error) {
+	packages := map[string][]string{}
+	files := token.NewFileSet()
+	err := fs.WalkDir(fsys, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if name != "." && (skippedDirectories[name] || strings.HasPrefix(entry.Name(), ".") || name == "web/vendor") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		source, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return err
+		}
+		parsed, err := parser.ParseFile(files, name, source, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		pkg := path.Dir(name)
+		if pkg == "." {
+			pkg = ""
+		}
+		imports := packages[pkg]
+		for _, spec := range parsed.Imports {
+			value, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			imports = append(imports, value)
+		}
+		packages[pkg] = imports
+		return nil
+	})
+	return packages, err
 }
 
 // modulePath is the import path prefix of every package in this module.
