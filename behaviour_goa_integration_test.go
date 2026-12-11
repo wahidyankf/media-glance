@@ -706,7 +706,10 @@ func TestGoaIntegrationShutdownEndsLiveStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case <-ended:
+	case streamErr := <-ended:
+		if streamErr != nil {
+			t.Logf("live update stream ended with: %v", streamErr)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("live update stream stayed open after shutdown")
 	}

@@ -63,7 +63,10 @@ func TestCopiedProductionBinaryServesOfflineAssets(t *testing.T) {
 			t.Error(e)
 		}
 		select {
-		case <-done:
+		case waitErr := <-done:
+			if waitErr != nil {
+				t.Logf("copied process exit: %v", waitErr)
+			}
 		case <-time.After(5 * time.Second):
 			t.Error("copied process cleanup timeout")
 		}
