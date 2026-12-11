@@ -124,8 +124,8 @@ func TestBehaviourWatchBurstSendsOneChangeAfterDebounce(t *testing.T) {
 	host.newTimer = func(time.Duration) *watchTimer {
 		return &watchTimer{
 			C:    fired,
-			stop: func() bool { return true },
-			reset: func(d time.Duration) bool {
+			Stop: func() bool { return true },
+			Reset: func(d time.Duration) bool {
 				resets = append(resets, d)
 				if len(resets) == saves {
 					fired <- time.Time{}

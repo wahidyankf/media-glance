@@ -7,6 +7,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/process"
+	"github.com/wahidyankf/media-glance/internal/application"
 	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
 	"net"
@@ -209,7 +212,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := host.kill(owner, 0); err == syscall.ESRCH {
+				if err := process.New(process.Ops{Kill: host.kill}).Alive(owner); application.Gone(err) {
 					cancel()
 					return
 				}
@@ -259,30 +262,8 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 }
 
 func interruptibleInput(input io.ReadCloser) (io.ReadCloser, error) {
-	file, ok := input.(descriptorFile)
-	if !ok {
-		return input, nil
-	}
-	// Inherited stdin starts as a blocking descriptor. Register a nonblocking
-	// duplicate with Go's poller so Close interrupts its scanner during an HTTP
-	// close or owner-death shutdown, even while the ownership pipe remains open.
-	descriptor, err := host.dup(int(file.Fd()))
-	if err != nil {
-		return nil, fmt.Errorf("duplicate ownership pipe: %w", err)
-	}
-	host.closeExec(descriptor)
-	if err := host.nonblock(descriptor, true); err != nil {
-		if closeErr := host.closeFD(descriptor); closeErr != nil {
-			return nil, fmt.Errorf("set ownership pipe nonblocking: %v; close: %w", err, closeErr)
-		}
-		return nil, fmt.Errorf("set ownership pipe nonblocking: %w", err)
-	}
-	replacement := host.newFile(uintptr(descriptor), file.Name())
-	if err := host.closeFile(file); err != nil {
-		if closeErr := replacement.Close(); closeErr != nil {
-			return nil, fmt.Errorf("close inherited ownership pipe: %v; close replacement: %w", err, closeErr)
-		}
-		return nil, fmt.Errorf("close inherited ownership pipe: %w", err)
-	}
-	return replacement, nil
+	return ownerpipe.New(ownerpipe.Ops{
+		Dup: host.dup, CloseOnExec: host.closeExec, SetNonblock: host.nonblock, CloseFD: host.closeFD,
+		NewFile: host.newFile, CloseFile: host.closeFile,
+	}).Interruptible(input)
 }

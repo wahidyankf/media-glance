@@ -153,44 +153,6 @@ func TestServeMemoryBoundaries(t *testing.T) {
 		t.Fatal("listener")
 	}
 }
-func TestOwnershipPipeErrors(t *testing.T) {
-	fakeHost(t)
-	file := &fakeDescriptor{name: "pipe"}
-	host.dup = func(int) (int, error) { return 0, errBoundary }
-	if _, e := interruptibleInput(file); e == nil {
-		t.Fatal("dup")
-	}
-	host.dup = func(int) (int, error) { return 1, nil }
-	host.closeExec = func(int) {}
-	host.nonblock = func(int, bool) error { return errBoundary }
-	host.closeFD = func(int) error { return nil }
-	if _, e := interruptibleInput(file); e == nil {
-		t.Fatal("nonblock")
-	}
-	host.closeFD = func(int) error { return errBoundary }
-	if _, e := interruptibleInput(file); e == nil {
-		t.Fatal("descriptor close")
-	}
-	host.nonblock = func(int, bool) error { return nil }
-	host.newFile = func(uintptr, string) io.ReadCloser { return &readStream{Reader: bytes.NewReader(nil)} }
-	host.closeFile = func(io.Closer) error { return errBoundary }
-	if _, e := interruptibleInput(file); e == nil {
-		t.Fatal("inherited close")
-	}
-	host.newFile = func(uintptr, string) io.ReadCloser {
-		return &readStream{Reader: bytes.NewReader(nil), closeErr: errBoundary}
-	}
-	if _, e := interruptibleInput(file); e == nil {
-		t.Fatal("replacement close")
-	}
-	host.closeFile = func(io.Closer) error { return nil }
-	if _, e := interruptibleInput(file); e != nil {
-		t.Fatal(e)
-	}
-	if e := closeDescriptor(&fakeDescriptor{readStream: readStream{closeErr: errBoundary}}); !errors.Is(e, errBoundary) {
-		t.Fatal(e)
-	}
-}
 
 // fakeDescriptor stands in for an inherited ownership pipe. It has a descriptor
 // and a name, but no operating-system resource behind them.

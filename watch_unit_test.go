@@ -261,11 +261,11 @@ func TestWatchStreamDrainsInitialTimerThatAlreadyFired(t *testing.T) {
 	host.newTimer = func(time.Duration) *watchTimer {
 		return &watchTimer{
 			C: fired,
-			stop: func() bool {
+			Stop: func() bool {
 				cancel()
 				return false
 			},
-			reset: func(time.Duration) bool { return false },
+			Reset: func(time.Duration) bool { return false },
 		}
 	}
 	v.events(&streamResponse{}, unitRequest(v, "GET", "api/events?dirs=[]").WithContext(ctx))

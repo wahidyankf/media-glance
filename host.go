@@ -4,6 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"github.com/fsnotify/fsnotify"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/clock"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
+	"github.com/wahidyankf/media-glance/internal/adapters/out/process"
+	"github.com/wahidyankf/media-glance/internal/application"
 	"github.com/wahidyankf/media-glance/internal/media"
 	"io"
 	"io/fs"
@@ -12,7 +16,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"syscall"
 	"time"
@@ -72,13 +75,13 @@ var host = struct {
 	mkdir: os.MkdirAll, chmod: os.Chmod, remove: os.Remove, link: os.Link,
 	open:   func(name string) (io.ReadSeekCloser, error) { return rawOpen(name) },
 	temp:   func(dir, pattern string) (temporaryFile, error) { return rawTemp(dir, pattern) },
-	random: rand.Read, now: time.Now, pid: os.Getpid, kill: syscall.Kill, listen: net.Listen,
+	random: rand.Read, now: systemClock.Now, pid: systemProcess.PID, kill: systemProcess.Kill, listen: net.Listen,
 	request: func(request *http.Request, timeout time.Duration) (*http.Response, error) {
 		client := &http.Client{Timeout: timeout, CheckRedirect: rejectRedirect, Transport: clientTransport}
 		return client.Do(request)
-	}, exit: os.Exit, after: time.AfterFunc, notify: signal.NotifyContext, ticker: time.NewTicker,
-	dup: syscall.Dup, nonblock: syscall.SetNonblock, closeFD: syscall.Close, closeExec: syscall.CloseOnExec, closeFile: closeDescriptor,
-	newFile:  func(fd uintptr, name string) io.ReadCloser { return rawNewFile(fd, name) },
+	}, exit: os.Exit, after: systemClock.AfterFunc, notify: systemProcess.Notify, ticker: systemClock.NewTicker,
+	dup: systemPipe.Dup, nonblock: systemPipe.SetNonblock, closeFD: systemPipe.CloseFD, closeExec: systemPipe.CloseOnExec, closeFile: systemPipe.CloseFile,
+	newFile:  systemPipe.NewFile,
 	mimeType: mime.TypeByExtension, stderr: log.New(os.Stderr, "", 0),
 	newTimer: newWatchTimer, args: os.Args[1:], stdin: os.Stdin, stdout: os.Stdout,
 }
@@ -90,30 +93,18 @@ type temporaryFile interface {
 
 func rejectRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-// descriptorFile is an inherited ownership pipe: a readable, closable handle
-// that also names its descriptor. An *os.File is one.
-type descriptorFile interface {
-	io.ReadCloser
-	Fd() uintptr
-	Name() string
-}
-
-func closeDescriptor(c io.Closer) error { return c.Close() }
+var (
+	systemClock   = clock.System()
+	systemProcess = process.System()
+	systemPipe    = ownerpipe.System()
+)
 
 // watchTimer is the part of a time.Timer that a watch stream uses, so a test
 // decides when a debounce fires instead of waiting on the wall clock.
-type watchTimer struct {
-	C     <-chan time.Time
-	stop  func() bool
-	reset func(time.Duration) bool
-}
-
-func (t *watchTimer) Stop() bool                 { return t.stop() }
-func (t *watchTimer) Reset(d time.Duration) bool { return t.reset(d) }
+type watchTimer = application.Timer
 
 func newWatchTimer(d time.Duration) *watchTimer {
-	timer := time.NewTimer(d)
-	return &watchTimer{C: timer.C, stop: timer.Stop, reset: timer.Reset}
+	return clock.New(systemClock).NewTimer(d)
 }
 
 // watchSubscription exposes only the operations owned by an SSE request.
@@ -138,7 +129,6 @@ func init() { host.subscription = makeSubscription }
 
 var rawOpen = os.Open
 var rawTemp = os.CreateTemp
-var rawNewFile = os.NewFile
 var clientTransport http.RoundTripper = http.DefaultTransport
 
 type serverLifecycle interface {

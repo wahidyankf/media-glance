@@ -219,9 +219,7 @@ func (v *viewer) events(w http.ResponseWriter, r *http.Request) {
 	}
 	flusher.Flush()
 	timer := host.newTimer(time.Hour)
-	if !timer.Stop() {
-		<-timer.C
-	}
+	timer.Disarm()
 	defer timer.Stop()
 	keepalive := host.ticker(15 * time.Second)
 	defer keepalive.Stop()

@@ -42,7 +42,7 @@ func fakeWatchTimer(time.Duration) *watchTimer {
 	fired := make(chan time.Time, 1)
 	return &watchTimer{
 		C: fired,
-		stop: func() bool {
+		Stop: func() bool {
 			select {
 			case <-fired:
 				return false
@@ -50,7 +50,7 @@ func fakeWatchTimer(time.Duration) *watchTimer {
 				return true
 			}
 		},
-		reset: func(time.Duration) bool {
+		Reset: func(time.Duration) bool {
 			select {
 			case fired <- time.Time{}:
 			default:
@@ -556,12 +556,11 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (fn roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
 func TestNativeAdapterForwarding(t *testing.T) {
-	savedOpen, savedTemp, savedTransport, savedNewFile := rawOpen, rawTemp, clientTransport, rawNewFile
+	savedOpen, savedTemp, savedTransport := rawOpen, rawTemp, clientTransport
 	t.Cleanup(func() {
 		rawOpen = savedOpen
 		rawTemp = savedTemp
 		clientTransport = savedTransport
-		rawNewFile = savedNewFile
 	})
 	rawOpen = func(string) (*os.File, error) { return nil, errBoundary }
 	if _, e := host.open("input"); !errors.Is(e, errBoundary) {
@@ -574,16 +573,6 @@ func TestNativeAdapterForwarding(t *testing.T) {
 	clientTransport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, errBoundary })
 	if _, e := host.request(httptest.NewRequest("GET", "http://localhost/", nil), time.Second); e == nil {
 		t.Fatal("adapter swallowed failure")
-	}
-	rawNewFile = func(fd uintptr, name string) *os.File {
-		if fd != ^uintptr(0) || name != "invalid" {
-			t.Fatal("descriptor or name not forwarded")
-		}
-		return nil
-	}
-	f := host.newFile(^uintptr(0), "invalid")
-	if file, ok := f.(*os.File); !ok || file != nil {
-		t.Fatal("invalid descriptor unexpectedly produced file")
 	}
 }
 func TestRegistryListStalenessAndStopResponses(t *testing.T) {
