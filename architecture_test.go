@@ -51,6 +51,13 @@ func TestArchitectureRulesReportSyntheticViolations(t *testing.T) {
 		{"domain imports web", "internal/domain/preview", []string{mod + "/web"}, 1},
 		{"domain imports a package that fits no layer", "internal/domain/preview", []string{mod + "/internal/media"}, 1},
 		{"a package that fits no layer", "internal/media", []string{"fmt"}, 1},
+		{"testkit imports wiring", "internal/testkit", []string{mod + "/internal/wiring"}, 1},
+		{"testkit imports an inbound adapter", "internal/testkit", []string{mod + "/internal/adapters/in/httpapi"}, 1},
+		{"testkit imports the application", "internal/testkit", []string{mod + "/internal/application"}, 0},
+		{"testkit imports a domain package", "internal/testkit", []string{mod + "/internal/domain/registry"}, 0},
+		{"web imports wiring", "web", []string{mod + "/internal/wiring"}, 1},
+		{"web imports a domain package", "web", []string{mod + "/internal/domain/preview"}, 1},
+		{"web imports embed", "web", []string{"embed"}, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -77,6 +84,28 @@ func TestArchitectureProductionPackagesFollowTheLayers(t *testing.T) {
 	for _, pkg := range slices.Sorted(maps.Keys(packages)) {
 		for _, finding := range violations(pkg, packages[pkg]) {
 			t.Errorf("%q: %s", pkg, finding)
+		}
+	}
+	if missing := missingLayers(slices.Collect(maps.Keys(packages))); len(missing) != 0 {
+		t.Errorf("layers with no production package: %q", missing)
+	}
+}
+
+// TestArchitectureMissingLayersAreReported proves that a layer with no package is reported, so a walk that misses a
+// directory cannot pass by checking nothing.
+func TestArchitectureMissingLayersAreReported(t *testing.T) {
+	t.Parallel()
+	all := []string{
+		"", "internal/domain/preview", "internal/application", "internal/adapters/in/cli",
+		"internal/adapters/out/clock", "internal/wiring",
+	}
+	if missing := missingLayers(all); len(missing) != 0 {
+		t.Fatalf("complete layout reported missing %q", missing)
+	}
+	for index, layer := range []string{"main", "domain", "application", "in", "out", "wiring"} {
+		without := slices.Delete(slices.Clone(all), index, index+1)
+		if missing := missingLayers(without); !slices.Equal(missing, []string{layer}) {
+			t.Errorf("without %s: missing = %q", layer, missing)
 		}
 	}
 }
@@ -285,26 +314,56 @@ func isAdapter(layer string) bool {
 // layerViolation returns why the layer from may not import the local package target in layer toLayer.
 func layerViolation(from, toLayer, target string) string {
 	switch from {
-	case "domain":
-		if toLayer != "domain" {
-			return "the domain may import only the domain"
-		}
-	case "application", "in", "out":
-		if toLayer != "domain" && toLayer != "application" {
-			return from + " may import only the domain and the application"
-		}
 	case "main":
 		if target != "internal/wiring" && target != "internal/adapters/in/cli" {
 			return "main may import only wiring and the cli adapter"
 		}
-	case "wiring", "web", "testkit":
-		// Wiring assembles every layer; the others import nothing local here.
+	case "wiring":
+		// Wiring assembles every layer.
+	default:
+		if rule := layerRule(from); !slices.Contains(rule.allowed, toLayer) {
+			return rule.reason
+		}
 	}
 	return ""
+}
+
+// importRule is the module layers a layer may import and the reason given when it imports another.
+type importRule struct {
+	allowed []string
+	reason  string
+}
+
+// layerRule returns the import rule of a layer other than main and wiring.
+func layerRule(from string) importRule {
+	inner := []string{"domain", "application"}
+	return map[string]importRule{
+		"domain":      {allowed: []string{"domain"}, reason: "the domain may import only the domain"},
+		"application": {allowed: inner, reason: "application may import only the domain and the application"},
+		"in":          {allowed: inner, reason: "in may import only the domain and the application"},
+		"out":         {allowed: inner, reason: "out may import only the domain and the application"},
+		"testkit":     {allowed: inner, reason: "testkit may import only the domain and the application"},
+		"web":         {allowed: nil, reason: "web imports no other package of the module"},
+	}[from]
 }
 
 // isStd reports whether an import path is in the standard library, whose first element has no dot.
 func isStd(imp string) bool {
 	first, _, _ := strings.Cut(imp, "/")
 	return !strings.Contains(first, ".")
+}
+
+// missingLayers returns each expected layer that none of pkgs belongs to, in layer order.
+func missingLayers(pkgs []string) []string {
+	present := map[string]bool{}
+	for _, pkg := range pkgs {
+		present[layerOf(pkg)] = true
+	}
+	var missing []string
+	for _, layer := range []string{"main", "domain", "application", "in", "out", "wiring"} {
+		if !present[layer] {
+			missing = append(missing, layer)
+		}
+	}
+	return missing
 }
