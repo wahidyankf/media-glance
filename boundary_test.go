@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
 	"io/fs"
 	"log"
@@ -383,18 +384,18 @@ func (*failingResponse) Write([]byte) (int, error) { return 0, errBoundary }
 func TestRegistryIdentityAndCreation(t *testing.T) {
 	fakeHost(t)
 	r, e := newRecord("/workspace", 57300, 1, "docs/file #.md")
-	if e != nil || !validRecord(r) || !strings.Contains(r.URL, "?file=") {
+	if e != nil || !registry.Valid(r) || !strings.Contains(r.URL, "?file=") {
 		t.Fatalf("%+v %v", r, e)
 	}
 	for _, value := range []string{"", "bad", strings.Repeat("a", 36), "01234567-0123-0123-0123-01234567890G"} {
-		if validIdentity(value) {
+		if registry.ValidIdentity(value) {
 			t.Fatal(value)
 		}
 	}
 	for _, change := range []func(*registryRecord){func(r *registryRecord) { r.Version = 2 }, func(r *registryRecord) { r.Token = strings.Repeat("x", 64) }, func(r *registryRecord) { r.URL = "%" }, func(r *registryRecord) { r.URL = "https://evil" }, func(r *registryRecord) { r.OwnerPID = 0 }} {
 		bad := r
 		change(&bad)
-		if validRecord(bad) {
+		if registry.Valid(bad) {
 			t.Fatal("invalid record accepted")
 		}
 	}
@@ -482,7 +483,7 @@ func TestRegistryReadProbeAndStop(t *testing.T) {
 	host.request = func(req *http.Request, _ time.Duration) (*http.Response, error) {
 		d := data
 		if strings.HasSuffix(req.URL.Path, "api/info") {
-			d, e = json.Marshal(r.readyRecord)
+			d, e = json.Marshal(r.Ready)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -609,9 +610,9 @@ func TestRegistryListStalenessAndStopResponses(t *testing.T) {
 	host.lstat = func(p string) (fs.FileInfo, error) { return fs.Stat(files, strings.TrimPrefix(p, "/")) }
 	host.readFile = func(p string) ([]byte, error) { return fs.ReadFile(files, strings.TrimPrefix(p, "/")) }
 	host.request = func(req *http.Request, _ time.Duration) (*http.Response, error) {
-		ready := r.readyRecord
+		ready := r.Ready
 		if req.URL.Port() == "57301" {
-			ready = second.readyRecord
+			ready = second.Ready
 		}
 		b, e := json.Marshal(ready)
 		if e != nil {

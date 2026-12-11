@@ -3,11 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/wahidyankf/media-glance/internal/domain/workspace"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -34,7 +34,7 @@ func (v *viewer) canonicalFileParent(name string) string {
 			}
 		}
 		rel, err := host.rel(v.root, canonical)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if err != nil || workspace.Escapes(rel) {
 			return ""
 		}
 		if missingParent {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
 	"os"
 	"os/exec"
@@ -86,7 +87,7 @@ func startProcessWithInitial(t *testing.T, root, state string, owner int, initia
 	case <-time.After(5 * time.Second):
 		t.Fatal("server readiness timed out")
 	}
-	if process.ready.Type != "ready" || process.ready.Version != 1 || !validIdentity(process.ready.Instance) {
+	if process.ready.Type != "ready" || process.ready.Version != 1 || !registry.ValidIdentity(process.ready.Instance) {
 		t.Fatalf("invalid ready: %+v", process.ready)
 	}
 	return process

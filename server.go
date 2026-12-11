@@ -3,15 +3,15 @@ package main
 import (
 	"embed"
 	"encoding/json"
-	"fmt"
 	"github.com/wahidyankf/media-glance/internal/domain/preview"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
+	"github.com/wahidyankf/media-glance/internal/domain/workspace"
 	"github.com/wahidyankf/media-glance/internal/media"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -31,7 +31,7 @@ func (v *viewer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; font-src 'self'; connect-src 'self'; frame-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-	base := fmt.Sprintf("127.0.0.1:%d", v.record.Port)
+	base := registry.Host(v.record.Port)
 	if r.Host != base {
 		http.Error(w, "invalid host", http.StatusForbidden)
 		return
@@ -64,7 +64,7 @@ func (v *viewer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch route {
 	case "api/info":
-		writeJSON(w, v.record.readyRecord)
+		writeJSON(w, v.record.Ready)
 	case "api/tree":
 		v.tree(w, r)
 	case "api/search":
@@ -140,10 +140,6 @@ type treeEntry struct {
 	Size int64  `json:"size,omitempty"`
 }
 
-func excluded(name string) bool {
-	return name == ".git" || name == "node_modules" || name == ".cache" || name == "worktrees"
-}
-
 func (v *viewer) tree(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("path")
 	path, info, err := v.resolve(name)
@@ -156,9 +152,9 @@ func (v *viewer) tree(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot read directory", http.StatusForbidden)
 		return
 	}
-	result := []treeEntry{}
+	listed := []workspace.Entry{}
 	for _, entry := range entries {
-		if excluded(entry.Name()) {
+		if workspace.Excluded(entry.Name()) {
 			continue
 		}
 		rel := filepath.ToSlash(filepath.Join(name, entry.Name()))
@@ -166,18 +162,17 @@ func (v *viewer) tree(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		kind := "file"
+		kind := workspace.KindFile
 		if fi.IsDir() {
-			kind = "directory"
+			kind = workspace.KindDirectory
 		}
-		result = append(result, treeEntry{entry.Name(), rel, kind, fi.Size()})
+		listed = append(listed, workspace.Entry{Name: entry.Name(), Path: rel, Kind: kind, Size: fi.Size()})
 	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Kind != result[j].Kind {
-			return result[i].Kind == "directory"
-		}
-		return strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
-	})
+	workspace.SortEntries(listed)
+	result := make([]treeEntry, len(listed))
+	for i, entry := range listed {
+		result[i] = treeEntry(entry)
+	}
 	writeJSON(w, struct {
 		Path    string      `json:"path"`
 		Entries []treeEntry `json:"entries"`

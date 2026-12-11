@@ -3,13 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,58 +17,17 @@ import (
 	"time"
 )
 
-type readyRecord struct {
-	Type     string `json:"type"`
-	Version  int    `json:"version"`
-	Instance string `json:"instance"`
-	Root     string `json:"root"`
-	Port     int    `json:"port"`
-	URL      string `json:"url"`
-	OwnerPID int    `json:"ownerPid"`
-	PID      int    `json:"pid"`
-}
+type readyRecord = registry.Ready
 
-type registryRecord struct {
-	readyRecord
-	Token     string `json:"token"`
-	StartedAt string `json:"startedAt"`
-}
+type registryRecord = registry.Record
 
-func validIdentity(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for i, c := range value {
-		if i == 8 || i == 13 || i == 18 || i == 23 {
-			if c != '-' {
-				return false
-			}
-		} else if !strings.ContainsRune("0123456789abcdef", c) {
-			return false
-		}
-	}
-	return true
-}
+// entropy reads random bytes through the host's random source.
+type entropy struct{}
+
+func (entropy) Read(b []byte) (int, error) { return host.random(b) }
 
 func newRecord(root string, port, owner int, initial string) (registryRecord, error) {
-	var identity [16]byte
-	var token [32]byte
-	if _, err := host.random(identity[:]); err != nil {
-		return registryRecord{}, err
-	}
-	if _, err := host.random(token[:]); err != nil {
-		return registryRecord{}, err
-	}
-	identity[6] = (identity[6] & 15) | 64
-	identity[8] = (identity[8] & 63) | 128
-	h := hex.EncodeToString(identity[:])
-	id := h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
-	secret := hex.EncodeToString(token[:])
-	address := fmt.Sprintf("http://127.0.0.1:%d/v/%s/", port, secret)
-	if initial != "" {
-		address += "?file=" + url.QueryEscape(initial)
-	}
-	return registryRecord{readyRecord{"ready", 1, id, root, port, address, owner, host.pid()}, secret, host.now().UTC().Format(time.RFC3339Nano)}, nil
+	return registry.New(entropy{}, registry.Params{Root: root, Port: port, Owner: owner, Initial: initial, PID: host.pid(), Started: host.now()})
 }
 
 func writeRecord(state string, record registryRecord) error {
@@ -122,22 +80,11 @@ func removeRecord(state, instance string) error {
 	return err
 }
 
-func validRecord(record registryRecord) bool {
-	if record.Version != 1 || record.Type != "ready" || !validIdentity(record.Instance) || record.Port < 57300 || record.Port > 57399 || record.OwnerPID < 1 || record.PID < 1 || !filepath.IsAbs(record.Root) || len(record.Token) != 64 {
-		return false
-	}
-	if _, err := hex.DecodeString(record.Token); err != nil {
-		return false
-	}
-	u, err := url.Parse(record.URL)
-	return err == nil && u.Scheme == "http" && u.Host == fmt.Sprintf("127.0.0.1:%d", record.Port) && u.Path == "/v/"+record.Token+"/" && u.User == nil
-}
-
 func probe(ctx context.Context, record registryRecord) error {
-	if !validRecord(record) {
-		return fmt.Errorf("invalid registry record")
+	if !registry.Valid(record) {
+		return registry.ErrInvalidRecord
 	}
-	address := fmt.Sprintf("http://127.0.0.1:%d/v/%s/api/info", record.Port, record.Token)
+	address := registry.InfoURL(record)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return err
@@ -158,7 +105,7 @@ func probe(ctx context.Context, record registryRecord) error {
 	if err := json.NewDecoder(io.LimitReader(response.Body, 8192)).Decode(&ready); err != nil {
 		return err
 	}
-	if ready != record.readyRecord {
+	if ready != record.Ready {
 		return fmt.Errorf("server identity does not match registry")
 	}
 	return nil
@@ -181,7 +128,7 @@ func readRecord(state, instance string) (registryRecord, []byte, error) {
 	if err := json.Unmarshal(data, &record); err != nil {
 		return record, data, err
 	}
-	if record.Instance != instance || !validRecord(record) {
+	if record.Instance != instance || !registry.Valid(record) {
 		return record, data, fmt.Errorf("invalid registry identity")
 	}
 	return record, data, nil
@@ -198,7 +145,7 @@ func listServers(ctx context.Context, state string) ([]readyRecord, error) {
 	}
 	for _, entry := range entries {
 		id := strings.TrimSuffix(entry.Name(), ".json")
-		if !strings.HasSuffix(entry.Name(), ".json") || !validIdentity(id) {
+		if !strings.HasSuffix(entry.Name(), ".json") || !registry.ValidIdentity(id) {
 			continue
 		}
 		record, data, err := readRecord(state, id)
@@ -206,7 +153,7 @@ func listServers(ctx context.Context, state string) ([]readyRecord, error) {
 			err = probe(ctx, record)
 		}
 		if err == nil {
-			servers = append(servers, record.readyRecord)
+			servers = append(servers, record.Ready)
 			continue
 		}
 		// A concurrent replacement is not ours to prune.
@@ -229,7 +176,7 @@ func stopServer(ctx context.Context, state, instance string) error {
 	if err := probe(ctx, record); err != nil {
 		return fmt.Errorf("refusing to stop unverified server: %w", err)
 	}
-	address := fmt.Sprintf("http://127.0.0.1:%d/v/%s/api/stop", record.Port, record.Token)
+	address := registry.StopURL(record)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, nil)
 	if err != nil {
 		return err

@@ -128,7 +128,7 @@ func goaUseFleet(records []registryRecord, fleet *goaFleet) {
 			if !fleet.answering[record.Instance] {
 				return nil, errBoundary
 			}
-			var body any = record.readyRecord
+			var body any = record.Ready
 			switch {
 			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/api/info"):
 			case request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/api/stop"):
@@ -164,7 +164,7 @@ func goaServeSetup(t *testing.T, initial string) *goaServe {
 	}
 	host.request = func(request *http.Request, _ time.Duration) (*http.Response, error) {
 		setup.probes = append(setup.probes, request.URL.String())
-		data, err := json.Marshal(setup.expected.readyRecord)
+		data, err := json.Marshal(setup.expected.Ready)
 		if err != nil {
 			return nil, err
 		}
@@ -498,7 +498,7 @@ func TestGoaUnitServeStopsWhenOwnerMissing(t *testing.T) {
 // @scenario specs/behaviours/server-lifecycle.feature: Serve does not publish a server that fails its startup check
 func TestGoaUnitServeDoesNotPublishFailingStartup(t *testing.T) {
 	setup := goaServeSetup(t, "")
-	other := setup.expected.readyRecord
+	other := setup.expected.Ready
 	other.Instance = "01234567-0123-4123-8123-0123456789ab"
 	host.request = func(*http.Request, time.Duration) (*http.Response, error) {
 		data, err := json.Marshal(other)

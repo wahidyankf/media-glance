@@ -53,7 +53,7 @@ func prepareServe(t *testing.T) {
 			t.Fatal(e)
 		}
 		var b bytes.Buffer
-		if e := writeReady(&b, record.readyRecord); e != nil {
+		if e := writeReady(&b, record.Ready); e != nil {
 			t.Fatal(e)
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(&b)}, nil

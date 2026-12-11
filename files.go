@@ -1,36 +1,31 @@
 package main
 
 import (
-	"fmt"
-	"github.com/wahidyankf/media-glance/internal/domain/preview"
 	"io/fs"
 	"path/filepath"
-	"strings"
+
+	"github.com/wahidyankf/media-glance/internal/domain/preview"
+	"github.com/wahidyankf/media-glance/internal/domain/workspace"
 )
 
 func resolvePath(root, name string) (string, fs.FileInfo, error) {
-	if strings.ContainsRune(name, 0) || filepath.IsAbs(name) {
-		return "", nil, fmt.Errorf("invalid workspace path")
-	}
-	for _, part := range strings.Split(filepath.ToSlash(name), "/") {
-		if part == ".." {
-			return "", nil, fmt.Errorf("parent traversal is forbidden")
-		}
+	if err := workspace.CheckName(name); err != nil {
+		return "", nil, err
 	}
 	path, err := host.eval(filepath.Join(root, name))
 	if err != nil {
 		return "", nil, err
 	}
 	rel, err := host.rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", nil, fmt.Errorf("path escapes workspace")
+	if err != nil || workspace.Escapes(rel) {
+		return "", nil, workspace.ErrEscapesWorkspace
 	}
 	info, err := host.stat(path)
 	if err != nil {
 		return "", nil, err
 	}
 	if !info.IsDir() && !info.Mode().IsRegular() {
-		return "", nil, fmt.Errorf("special files cannot be viewed")
+		return "", nil, workspace.ErrSpecialFile
 	}
 	return path, info, nil
 }

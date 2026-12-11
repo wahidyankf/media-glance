@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
 	"net"
 	"net/http"
@@ -65,7 +66,7 @@ func run(args []string, input io.ReadCloser, output io.Writer) error {
 			Servers []readyRecord `json:"servers"`
 		}{"list", 1, servers})
 	case "stop":
-		if !validIdentity(*instance) {
+		if !registry.ValidIdentity(*instance) {
 			return fmt.Errorf("instance must be a valid server identity")
 		}
 		if err := stopServer(context.Background(), *state, *instance); err != nil {
@@ -226,7 +227,7 @@ func serve(ctx context.Context, root, state, initial string, owner int, input io
 					host.stderr.Println("registry cleanup:", err)
 				}
 			}()
-			startupErr = json.NewEncoder(output).Encode(record.readyRecord)
+			startupErr = json.NewEncoder(output).Encode(record.Ready)
 		}
 	}
 	if startupErr != nil {
