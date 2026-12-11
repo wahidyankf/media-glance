@@ -7,7 +7,7 @@ import {
   readFileSync,
   rmSync,
 } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { checked } from "./command.mjs";
 
 // The golangci-lint version the lint gate runs. `npm run tools` builds exactly this version into .deps/bin from its
@@ -15,6 +15,21 @@ import { checked } from "./command.mjs";
 export const golangciLint = {
   module: "github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
   version: "2.15.0",
+};
+// The Go toolchain every Go command of the gates, the builds, and the tool setup runs under.
+export const goToolchain = "go1.26.12";
+// The other Go analyzers the lint gate runs, built the same way. NilAway finds nil dereferences that the compiler
+// allows; it publishes no releases, so its pin is a module pseudo-version. govulncheck finds calls into code with a
+// known vulnerability.
+export const goAnalyzers = {
+  nilaway: {
+    module: "go.uber.org/nilaway/cmd/nilaway",
+    version: "0.0.0-20261207123437-be94db5d41cc",
+  },
+  govulncheck: {
+    module: "golang.org/x/vuln/cmd/govulncheck",
+    version: "1.11.0",
+  },
 };
 export const manifests = {
   darwin_arm64: {
@@ -115,11 +130,41 @@ export function installTools(
     }
     io.chmodSync(join(deps, "bin/stylua"), 0o755);
     io.mkdirSync(join(deps, "bin"), { recursive: true });
-    exec("go", ["install", `${golangciLint.module}@v${golangciLint.version}`], {
-      env: { ...env, GOBIN: join(deps, "bin"), GOTOOLCHAIN: "go1.26.8" },
-    });
+    for (const tool of [
+      golangciLint,
+      goAnalyzers.nilaway,
+      goAnalyzers.govulncheck,
+    ])
+      exec("go", ["install", `${tool.module}@v${tool.version}`], {
+        env: { ...env, GOBIN: join(deps, "bin"), GOTOOLCHAIN: goToolchain },
+      });
   } finally {
     io.rmSync(stage, { recursive: true, force: true });
   }
   return deps;
+}
+
+// Runs the pinned govulncheck over the module. govulncheck asks `go list` for the Go version with GO111MODULE=off,
+// which turns off toolchain selection, so it would read the version of whichever go comes first on PATH. The
+// pinned toolchain's own go is put first instead.
+export function vulncheck(root, { run = spawnSync, env = process.env } = {}) {
+  const toolEnv = { ...env, GOTOOLCHAIN: goToolchain };
+  const goroot = checked(
+    "go",
+    ["env", "GOROOT"],
+    { cwd: root, env: toolEnv, stdio: "pipe", encoding: "utf8" },
+    run,
+  ).stdout.trim();
+  return checked(
+    join(root, ".deps/bin/govulncheck"),
+    ["./..."],
+    {
+      cwd: root,
+      env: {
+        ...toolEnv,
+        PATH: [join(goroot, "bin"), env.PATH ?? ""].join(delimiter),
+      },
+    },
+    run,
+  );
 }

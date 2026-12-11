@@ -5,6 +5,7 @@
 //   { ensure } or { remove }                   a directory made, or a path cleared
 //   { coverage: "go" | "lua" | "js" }          that runtime's 99% floor
 import { join } from "node:path";
+import { goToolchain } from "./tools.mjs";
 
 export const surfaces = [
   "pre-commit",
@@ -74,7 +75,7 @@ const publicSafetyFiles = [
   "scripts/public-safety/outbound-preflight.sh",
 ];
 const scanner = "scripts/public-safety/check.sh";
-const goEnv = { GOTOOLCHAIN: "go1.26.8" };
+const goEnv = { GOTOOLCHAIN: goToolchain };
 // The unit run only reads the module cache that its download step filled. With the proxy off, a module that is
 // missing fails the run loudly instead of reaching the network from inside the denial.
 const goUnitEnv = { ...goEnv, GOFLAGS: "-mod=readonly", GOPROXY: "off" };
@@ -130,6 +131,16 @@ export const registry = [
     cmd([ctx.execPath, "scripts/cli.mjs", "hermetic-scan"]),
     cmd(["go", "vet", "./..."], { env: goEnv }),
     cmd([join(ctx.root, ".deps/bin/golangci-lint"), "run"], { env: goEnv }),
+    cmd(
+      [
+        join(ctx.root, ".deps/bin/nilaway"),
+        "-include-pkgs=github.com/wahidyankf/media-glance",
+        "-tags=integration,e2e",
+        "./...",
+      ],
+      { env: goEnv },
+    ),
+    cmd([ctx.execPath, "scripts/cli.mjs", "vulncheck"]),
     cmd(["gofmt", "-l", "."], { mustBeSilent: true }),
     cmd([join(ctx.root, ".deps/bin/stylua"), "--check", "lua", "test/lua"]),
     { ensure: ".coverage" },

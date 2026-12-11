@@ -90,6 +90,16 @@ type goaState struct {
 	removed []string
 }
 
+// goaStoredRecord returns the bytes of the instance's stored record.
+func goaStoredRecord(t *testing.T, state *goaState, instance string) []byte {
+	t.Helper()
+	stored, ok := state.files[instance+".json"]
+	if !ok || stored == nil {
+		t.Fatalf("no stored record for %s", instance)
+	}
+	return stored.Data
+}
+
 // goaUseState serves the registry reads and removals of the run from memory.
 func goaUseState(t *testing.T, host *testHost, records ...registryRecord) *goaState {
 	t.Helper()
@@ -668,6 +678,9 @@ func goaServeUntilTrigger(t *testing.T, trigger string) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+	if server == nil {
+		t.Fatal("serve never built its server")
+	}
 	select {
 	case <-server.Closed():
 	default:
@@ -881,7 +894,7 @@ func TestGoaUnitListLeavesOwnerUnchanged(t *testing.T) {
 	fleet := &goaFleet{answering: map[string]bool{owned.Instance: true}}
 	goaUseFleet(host, []registryRecord{owned}, fleet)
 	state := goaUseState(t, host, owned)
-	before := slices.Clone(state.files[owned.Instance+".json"].Data)
+	before := slices.Clone(goaStoredRecord(t, state, owned.Instance))
 	got := goaCLI(host, []string{"list", "--state-dir", "/state"}, "")
 	var reply struct {
 		Servers []readyRecord `json:"servers"`
@@ -892,7 +905,7 @@ func TestGoaUnitListLeavesOwnerUnchanged(t *testing.T) {
 	if got.code != 0 || len(reply.Servers) != 1 || reply.Servers[0].OwnerPID != 4242 {
 		t.Fatalf("%+v servers=%v", got, reply.Servers)
 	}
-	if !bytes.Equal(before, state.files[owned.Instance+".json"].Data) || len(state.removed) != 0 {
+	if !bytes.Equal(before, goaStoredRecord(t, state, owned.Instance)) || len(state.removed) != 0 {
 		t.Fatalf("list changed the record: removed=%v", state.removed)
 	}
 }

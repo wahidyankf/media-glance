@@ -3,9 +3,12 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   downloads,
+  goAnalyzers,
   golangciLint,
+  goToolchain,
   installTools,
   sha256,
+  vulncheck,
 } from "../../scripts/tools.mjs";
 import { golangciPinFindings } from "../../scripts/wiring.mjs";
 import { memoryFs } from "./memory-fs.mjs";
@@ -185,6 +188,61 @@ test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go to
       `${golangciLint.module}@v${golangciLint.version}`,
     ]);
     assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
-    assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.8");
+    assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.12");
     assert.equal(build.options.env.PATH, "/usr/bin");
   }));
+
+test("setup builds the pinned NilAway and govulncheck into .deps/bin with the pinned Go toolchain", () =>
+  fixture((root, fs) => {
+    const calls = [];
+    fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
+    fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
+    installTools(root, {
+      ...host,
+      entries: [],
+      io: fs,
+      run: runner(fs, calls),
+      env: { PATH: "/usr/bin" },
+    });
+    const builds = calls.filter((call) => call.command === "go");
+    for (const tool of [goAnalyzers.nilaway, goAnalyzers.govulncheck]) {
+      const build = builds.find(
+        (call) => call.args[1] === `${tool.module}@v${tool.version}`,
+      );
+      assert.ok(build, `${tool.module} is built`);
+      assert.equal(build.args[0], "install");
+      assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
+      assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.12");
+    }
+  }));
+
+test("vulncheck runs the pinned govulncheck with the pinned toolchain's go first on PATH", () => {
+  const calls = [];
+  const run = (command, args, options) => {
+    calls.push({ command, args, options });
+    return { status: 0, stdout: "/toolchains/go1.26.12\n" };
+  };
+  vulncheck("/repo", { run, env: { PATH: "/usr/bin" } });
+  assert.equal(goToolchain, "go1.26.12");
+  assert.deepEqual(
+    calls.map((call) => [call.command, ...call.args].join(" ")),
+    ["go env GOROOT", "/repo/.deps/bin/govulncheck ./..."],
+  );
+  assert.equal(calls[0].options.env.GOTOOLCHAIN, "go1.26.12");
+  assert.equal(calls[1].options.cwd, "/repo");
+  assert.equal(calls[1].options.env.GOTOOLCHAIN, "go1.26.12");
+  assert.equal(calls[1].options.env.PATH, "/toolchains/go1.26.12/bin:/usr/bin");
+});
+
+test("vulncheck fails when the toolchain cannot be found or govulncheck reports a finding", () => {
+  for (const failing of ["go", "/repo/.deps/bin/govulncheck"]) {
+    const run = (command) => ({
+      status: command === failing ? 3 : 0,
+      stdout: "/toolchains/go1.26.12\n",
+    });
+    assert.throws(
+      () => vulncheck("/repo", { run, env: {} }),
+      new RegExp(`${failing} exited 3`),
+    );
+  }
+});

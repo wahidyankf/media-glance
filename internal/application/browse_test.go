@@ -75,8 +75,12 @@ func TestBrowserFilePreviewsByKind(t *testing.T) {
 
 	browser, files, diag := newBrowserWith(t, testkit.Renderer{Rendered: "<h1>Title</h1>", Highlighted: "<pre>py</pre>"})
 	checkRenderedViews(t, browser)
+	stored, ok := files.Files["big.txt"]
+	if !ok || stored == nil {
+		t.Fatal("the fixture has no big.txt")
+	}
 	big, err := browser.File("big.txt")
-	if err != nil || big.Text != "" || big.Size != int64(len(files.Files["big.txt"].Data)) {
+	if err != nil || big.Text != "" || big.Size != int64(len(stored.Data)) {
 		t.Fatalf("big view: kind=%s size=%d %v", big.Kind, big.Size, err)
 	}
 	if _, err := browser.File("docs"); kindOf(err) != application.KindNotFound {

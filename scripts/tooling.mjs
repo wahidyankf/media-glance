@@ -16,7 +16,7 @@ import { parseGateArgs, runSurface, runTarget } from "./gate-runner.mjs";
 import { targets as gateTargets } from "./gates.mjs";
 import { runScan } from "./hermetic-scan.mjs";
 import { networkDenialPrefix } from "./network-denial.mjs";
-import { installTools } from "./tools.mjs";
+import { goToolchain, installTools, vulncheck } from "./tools.mjs";
 import { formatFinding, runWiring } from "./wiring.mjs";
 
 export { checked } from "./command.mjs";
@@ -106,7 +106,7 @@ export function build(
       env: {
         ...env,
         CGO_ENABLED: "0",
-        GOTOOLCHAIN: "go1.26.8",
+        GOTOOLCHAIN: goToolchain,
         GOOS: platform,
         GOARCH: arch === "x64" ? "amd64" : arch,
       },
@@ -141,7 +141,7 @@ export function release(
         env: {
           ...env,
           CGO_ENABLED: "0",
-          GOTOOLCHAIN: "go1.26.8",
+          GOTOOLCHAIN: goToolchain,
           GOOS: platform,
           GOARCH: arch,
         },
@@ -210,6 +210,7 @@ export function dispatch(
   if (command === "setup")
     return exec("git", ["config", "core.hooksPath", ".husky"]);
   if (command === "vendor") return vendor(root, fsIo);
+  if (command === "vulncheck") return vulncheck(root, { run, env: host.env });
   if (command === "build") {
     vendor(root, fsIo);
     io.mkdirSync(join(root, "build"), { recursive: true });
@@ -260,7 +261,7 @@ export function main(args, root, options = {}) {
     const [command, ...rest] = args;
     if (!command || (rest.length > 0 && command !== "gate"))
       throw new Error(
-        "Usage: node scripts/cli.mjs <setup|tools|vendor|build|release|browser-install|wiring|test-quick|test-integration|test-e2e|test-behaviour-coverage|gate <surface>>",
+        "Usage: node scripts/cli.mjs <setup|tools|vendor|vulncheck|build|release|browser-install|wiring|test-quick|test-integration|test-e2e|test-behaviour-coverage|gate <surface>>",
       );
     return {
       code: 0,

@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"syscall"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestListenPortSkipsOccupiedPorts(t *testing.T) {
 		return listener, nil
 	})
 	got, port, err := httpapi.ListenPort(listen)
-	if err != nil || got != listener || port != 57302 || tried[0] != "127.0.0.1:57300" {
+	if err != nil || got != listener || port != 57302 || !slices.Equal(tried, []string{"127.0.0.1:57300", "127.0.0.1:57301", "127.0.0.1:57302"}) {
 		t.Fatalf("listen = %v %d %v %v", got, port, err, tried)
 	}
 	_, _, err = httpapi.ListenPort(testkit.ListenFailing(testkit.ErrBoundary))

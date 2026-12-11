@@ -44,7 +44,7 @@ func TestProcessesForwardEachCall(t *testing.T) {
 func checkProcessFailures(t *testing.T, processes *process.Processes) {
 	t.Helper()
 	gone := processes.Alive(3)
-	if !errors.Is(gone, application.ErrProcessGone) || !errors.Is(gone, syscall.ESRCH) || gone.Error() != syscall.ESRCH.Error() {
+	if gone == nil || !errors.Is(gone, application.ErrProcessGone) || !errors.Is(gone, syscall.ESRCH) || gone.Error() != syscall.ESRCH.Error() {
 		t.Fatal(gone)
 	}
 	denied := processes.Alive(4)

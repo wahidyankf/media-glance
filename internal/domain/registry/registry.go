@@ -140,7 +140,10 @@ func validToken(token string) bool {
 // validURL reports whether a record's URL is the plain loopback viewer address of its port and token.
 func validURL(record Record) bool {
 	parsed, err := url.Parse(record.URL)
-	return err == nil && parsed.Scheme == "http" && parsed.Host == Host(record.Port) &&
+	if err != nil {
+		return false
+	}
+	return parsed.Scheme == "http" && parsed.Host == Host(record.Port) &&
 		parsed.Path == "/v/"+record.Token+"/" && parsed.User == nil
 }
 

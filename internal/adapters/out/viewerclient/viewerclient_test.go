@@ -50,6 +50,14 @@ func (r responder) Request(*http.Request, time.Duration) (*http.Response, error)
 	return &http.Response{StatusCode: r.status, Body: body{Reader: strings.NewReader(r.text), closeErr: r.closeErr}}, nil
 }
 
+// checkSent checks that a request was sent with the method to the target.
+func checkSent(t *testing.T, seen *http.Request, method, target string) {
+	t.Helper()
+	if seen == nil || seen.Method != method || seen.URL.String() != target {
+		t.Fatalf("sent %v, want %s %s", seen, method, target)
+	}
+}
+
 func TestInfoReadsTheReportedIdentity(t *testing.T) {
 	t.Parallel()
 	record := record(t)
@@ -65,9 +73,10 @@ func TestInfoReadsTheReportedIdentity(t *testing.T) {
 		return responder{http.StatusOK, string(ready), errBoundary}.Request(req, d)
 	}}, diag)
 	got, err := client.Info(context.Background(), record)
-	if err != nil || got != record.Ready || seen.Method != http.MethodGet || seen.URL.String() != registry.InfoURL(record) {
+	if err != nil || got != record.Ready {
 		t.Fatal(got, err)
 	}
+	checkSent(t, seen, http.MethodGet, registry.InfoURL(record))
 	if timeout != 500*time.Millisecond || len(diag.labels) != 1 || diag.labels[0] != "probe close" {
 		t.Fatal(timeout, diag.labels)
 	}
@@ -105,7 +114,7 @@ func TestRequestStopPostsToTheStopRoute(t *testing.T) {
 		}
 		return responder{http.StatusOK, "{}", errBoundary}.Request(req, d)
 	}}, diag)
-	if err := client.RequestStop(context.Background(), record); err != nil || seen.Method != http.MethodPost ||
+	if err := client.RequestStop(context.Background(), record); err != nil || seen == nil || seen.Method != http.MethodPost ||
 		seen.URL.String() != registry.StopURL(record) || diag.labels[0] != "stop close" {
 		t.Fatal(err)
 	}
