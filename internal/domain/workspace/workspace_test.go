@@ -2,6 +2,7 @@ package workspace_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/wahidyankf/media-glance/internal/domain/workspace"
@@ -37,14 +38,18 @@ func TestEscapesAndExcluded(t *testing.T) {
 func TestSortEntriesPutsFoldersFirstIgnoringCase(t *testing.T) {
 	t.Parallel()
 	entries := []workspace.Entry{
-		{Name: "b.md", Kind: workspace.KindFile}, {Name: "Z", Kind: workspace.KindDirectory},
-		{Name: "A.md", Kind: workspace.KindFile}, {Name: "a", Kind: workspace.KindDirectory},
+		{Name: "b.md", Kind: workspace.KindFile},
+		{Name: "Z", Kind: workspace.KindDirectory},
+		{Name: "A.md", Kind: workspace.KindFile},
+		{Name: "a", Kind: workspace.KindDirectory},
 	}
 	workspace.SortEntries(entries)
 	got := ""
+	var gotSb47 strings.Builder
 	for _, entry := range entries {
-		got += entry.Name + ","
+		gotSb47.WriteString(entry.Name + ",")
 	}
+	got += gotSb47.String()
 	if got != "a,Z,A.md,b.md," {
 		t.Fatal(got)
 	}

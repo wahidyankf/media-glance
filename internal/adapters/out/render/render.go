@@ -3,6 +3,7 @@ package render
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -17,6 +18,16 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
+// These report a node of an unexpected type, which the registered node kinds rule out.
+var (
+	errUnexpectedLink  = errors.New("unexpected link node")
+	errUnexpectedImage = errors.New("unexpected image node")
+	errUnexpectedFence = errors.New("unexpected fence node")
+)
+
+// rendererPriority places the media renderer ahead of Goldmark's default HTML renderer, which uses 1000.
+const rendererPriority = 100
+
 type mediaRenderer struct {
 	document     string
 	assets       []string
@@ -24,27 +35,33 @@ type mediaRenderer struct {
 }
 
 func localTarget(document, destination string) (string, string) {
-	u, err := url.Parse(destination)
+	parsed, err := url.Parse(destination)
 	if err != nil {
 		return "", ""
 	}
-	if u.Scheme != "" {
-		if u.Scheme == "https" || u.Scheme == "http" || u.Scheme == "mailto" {
+	if parsed.Scheme != "" {
+		if parsed.Scheme == "https" || parsed.Scheme == "http" || parsed.Scheme == "mailto" {
 			return destination, ""
 		}
 		return "", ""
 	}
-	if u.Host != "" {
+	if parsed.Host != "" {
 		return "", ""
 	}
-	if u.Path == "" {
-		return "#" + u.Fragment, ""
+	if parsed.Path == "" {
+		return "#" + parsed.Fragment, ""
 	}
+	return workspaceTarget(document, parsed.Path)
+}
+
+// workspaceTarget resolves a link path against the document, or against the workspace root when it starts with a
+// slash, and refuses one that climbs out of the workspace.
+func workspaceTarget(document, linkPath string) (string, string) {
 	var target string
-	if strings.HasPrefix(u.Path, "/") {
-		target = path.Clean(strings.TrimPrefix(u.Path, "/"))
+	if after, ok := strings.CutPrefix(linkPath, "/"); ok {
+		target = path.Clean(after)
 	} else {
-		target = path.Clean(path.Join(path.Dir(document), u.Path))
+		target = path.Clean(path.Join(path.Dir(document), linkPath))
 	}
 	if target == ".." || strings.HasPrefix(target, "../") {
 		return "", ""
@@ -60,73 +77,71 @@ func (m *mediaRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(ast.KindHTMLBlock, m.rawHTML)
 }
 
-func (m *mediaRenderer) link(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (m *mediaRenderer) link(writer util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
-		_, err := w.WriteString("</a>")
-		return ast.WalkContinue, err
+		return ast.WalkContinue, writeHTML(writer, "</a>", "link end")
 	}
-	n, ok := node.(*ast.Link)
+	link, ok := node.(*ast.Link)
 	if !ok {
-		return ast.WalkStop, fmt.Errorf("unexpected link node")
+		return ast.WalkStop, errUnexpectedLink
 	}
-	destination, target := localTarget(m.document, string(n.Destination))
+	destination, target := localTarget(m.document, string(link.Destination))
 	href := destination
 	attr := ""
 	if target != "" {
-		u, err := url.Parse(string(n.Destination))
+		parsed, err := url.Parse(string(link.Destination))
 		if err != nil {
-			return ast.WalkStop, err
+			return ast.WalkStop, fmt.Errorf("parse link destination: %w", err)
 		}
 		href = "?file=" + url.QueryEscape(target)
-		if u.Fragment != "" {
-			href += "#" + url.PathEscape(u.Fragment)
+		if parsed.Fragment != "" {
+			href += "#" + url.PathEscape(parsed.Fragment)
 		}
 		attr = " data-file=\"" + html.EscapeString(target) + "\""
 	}
-	_, err := w.WriteString("<a href=\"" + html.EscapeString(href) + "\"" + attr + "> ")
-	return ast.WalkContinue, err
+	return ast.WalkContinue, writeHTML(writer, "<a href=\""+html.EscapeString(href)+"\""+attr+"> ", "link")
 }
 
-func (m *mediaRenderer) image(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (m *mediaRenderer) image(writer util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
 	}
-	n, ok := node.(*ast.Image)
+	imageNode, ok := node.(*ast.Image)
 	if !ok {
-		return ast.WalkStop, fmt.Errorf("unexpected image node")
+		return ast.WalkStop, errUnexpectedImage
 	}
-	destination, target := localTarget(m.document, string(n.Destination))
+	destination, target := localTarget(m.document, string(imageNode.Destination))
 	if target != "" {
 		m.assets = append(m.assets, target)
 		destination = "api/raw?path=" + url.QueryEscape(target)
 	}
 	var alt bytes.Buffer
-	if err := ast.Walk(n, func(child ast.Node, entering bool) (ast.WalkStatus, error) {
+	if err := ast.Walk(imageNode, func(child ast.Node, entering bool) (ast.WalkStatus, error) {
 		if text, ok := child.(*ast.Text); ok && entering {
 			alt.Write(text.Value(source))
 		}
 		return ast.WalkContinue, nil
 	}); err != nil {
-		return ast.WalkStop, err
+		return ast.WalkStop, fmt.Errorf("read image text: %w", err)
 	}
-	_, err := w.WriteString("<img src=\"" + html.EscapeString(destination) + "\" alt=\"" + html.EscapeString(alt.String()) + "\" loading=\"lazy\">")
-	return ast.WalkSkipChildren, err
+	image := "<img src=\"" + html.EscapeString(destination) + "\" alt=\"" + html.EscapeString(alt.String()) + "\" loading=\"lazy\">"
+	return ast.WalkSkipChildren, writeHTML(writer, image, "image")
 }
 
-func (m *mediaRenderer) fence(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (m *mediaRenderer) fence(writer util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
 	}
-	n, ok := node.(*ast.FencedCodeBlock)
+	block, ok := node.(*ast.FencedCodeBlock)
 	if !ok {
-		return ast.WalkStop, fmt.Errorf("unexpected fence node")
+		return ast.WalkStop, errUnexpectedFence
 	}
 	var content bytes.Buffer
-	for i := 0; i < n.Lines().Len(); i++ {
-		line := n.Lines().At(i)
+	for i := range block.Lines().Len() {
+		line := block.Lines().At(i)
 		content.Write(line.Value(source))
 	}
-	language := string(n.Language(source))
+	language := string(block.Language(source))
 	opening := "<pre><code class=\"language-" + html.EscapeString(language) + "\">"
 	closing := "</code></pre>"
 	if language == "mermaid" {
@@ -135,31 +150,29 @@ func (m *mediaRenderer) fence(w util.BufWriter, source []byte, node ast.Node, en
 	} else if content.Len() <= m.syntaxBudget {
 		m.syntaxBudget -= content.Len()
 		if highlighted, ok := highlightHTML("", language, content.Bytes()); ok {
-			_, err := w.WriteString(highlighted)
-			return ast.WalkSkipChildren, err
+			return ast.WalkSkipChildren, writeHTML(writer, highlighted, "highlighted fence")
 		}
 	}
 	escapedContent := html.EscapeString(content.String())
 	if language != "mermaid" {
 		escapedContent = strings.ReplaceAll(escapedContent, "\r", "&#13;")
 	}
-	_, err := w.WriteString(opening + escapedContent + closing)
-	return ast.WalkSkipChildren, err
+	return ast.WalkSkipChildren, writeHTML(writer, opening+escapedContent+closing, "fence")
 }
 
-func (m *mediaRenderer) rawHTML(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (m *mediaRenderer) rawHTML(writer util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	var content bytes.Buffer
 	if raw, ok := node.(*ast.RawHTML); ok {
-		for i := 0; i < raw.Segments.Len(); i++ {
+		for i := range raw.Segments.Len() {
 			segment := raw.Segments.At(i)
 			content.Write(segment.Value(source))
 		}
 	}
 	if block, ok := node.(*ast.HTMLBlock); ok {
-		for i := 0; i < block.Lines().Len(); i++ {
+		for i := range block.Lines().Len() {
 			segment := block.Lines().At(i)
 			content.Write(segment.Value(source))
 		}
@@ -167,17 +180,24 @@ func (m *mediaRenderer) rawHTML(w util.BufWriter, source []byte, node ast.Node, 
 			content.Write(block.ClosureLine.Value(source))
 		}
 	}
-	_, err := w.WriteString(html.EscapeString(content.String()))
-	return ast.WalkSkipChildren, err
+	return ast.WalkSkipChildren, writeHTML(writer, html.EscapeString(content.String()), "raw HTML")
 }
 
-// RenderMarkdown renders inert document HTML and returns referenced workspace assets.
-func RenderMarkdown(source []byte, document string) (string, []string, error) {
+// writeHTML writes one rendered piece of a document; what names the piece in an error.
+func writeHTML(w util.BufWriter, piece, what string) error {
+	if _, err := w.WriteString(piece); err != nil {
+		return fmt.Errorf("write %s: %w", what, err)
+	}
+	return nil
+}
+
+// Markdown renders inert document HTML and returns referenced workspace assets.
+func Markdown(source []byte, document string) (string, []string, error) {
 	media := &mediaRenderer{document: document, syntaxBudget: SyntaxHighlightLimit}
-	markdown := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList), goldmark.WithParserOptions(parser.WithAutoHeadingID()), goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(media, 100))))
+	markdown := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList), goldmark.WithParserOptions(parser.WithAutoHeadingID()), goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(media, rendererPriority))))
 	var output bytes.Buffer
 	if err := markdown.Convert(source, &output); err != nil {
-		return "", nil, err
+		return "", nil, fmt.Errorf("convert markdown: %w", err)
 	}
 	return output.String(), media.assets, nil
 }
@@ -190,7 +210,7 @@ func New() Renderer { return Renderer{} }
 
 // Markdown renders a document and returns the workspace assets it references.
 func (Renderer) Markdown(source []byte, document string) (string, []string, error) {
-	return RenderMarkdown(source, document)
+	return Markdown(source, document)
 }
 
 // Highlight returns class-based HTML for a recognised source file.

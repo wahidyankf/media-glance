@@ -83,6 +83,16 @@ func Host(port int) string {
 	return fmt.Sprintf("127.0.0.1:%d", port)
 }
 
+// The version and variant bits of a random (version 4) UUID, as RFC 9562 section 5.4 lays them out.
+const (
+	versionByte    = 6
+	versionKeep    = 0x0f
+	version4       = 0x40
+	variantByte    = 8
+	variantKeep    = 0x3f
+	variantRFC4122 = 0x80
+)
+
 // New draws a random version 4 identity and access token from entropy and returns the record of a viewer.
 func New(entropy io.Reader, params Params) (Record, error) {
 	var identity [identityBytes]byte
@@ -93,17 +103,17 @@ func New(entropy io.Reader, params Params) (Record, error) {
 	if _, err := io.ReadFull(entropy, token[:]); err != nil {
 		return Record{}, fmt.Errorf("draw token: %w", err)
 	}
-	identity[6] = (identity[6] & 0x0f) | 0x40
-	identity[8] = (identity[8] & 0x3f) | 0x80
+	identity[versionByte] = (identity[versionByte] & versionKeep) | version4
+	identity[variantByte] = (identity[variantByte] & variantKeep) | variantRFC4122
 	h := hex.EncodeToString(identity[:])
-	id := h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+	instance := h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 	secret := hex.EncodeToString(token[:])
 	address := "http://" + Host(params.Port) + "/v/" + secret + "/"
 	if params.Initial != "" {
 		address += "?file=" + url.QueryEscape(params.Initial)
 	}
 	ready := Ready{
-		Type: TypeReady, Version: Protocol, Instance: id, Root: params.Root, Port: params.Port, URL: address,
+		Type: TypeReady, Version: Protocol, Instance: instance, Root: params.Root, Port: params.Port, URL: address,
 		OwnerPID: params.Owner, PID: params.PID,
 	}
 	return Record{Ready: ready, Token: secret, StartedAt: params.Started.UTC().Format(time.RFC3339Nano)}, nil
@@ -111,17 +121,27 @@ func New(entropy io.Reader, params Params) (Record, error) {
 
 // Valid reports whether a record names a loopback viewer of this protocol with a well-formed identity and token.
 func Valid(record Record) bool {
-	if record.Version != Protocol || record.Type != TypeReady || !ValidIdentity(record.Instance) ||
-		record.Port < LowPort || record.Port > HighPort || record.OwnerPID < 1 || record.PID < 1 ||
-		!filepath.IsAbs(record.Root) || len(record.Token) != tokenChars {
-		return false
-	}
-	if _, err := hex.DecodeString(record.Token); err != nil {
-		return false
-	}
-	u, err := url.Parse(record.URL)
-	return err == nil && u.Scheme == "http" && u.Host == Host(record.Port) && u.Path == "/v/"+record.Token+"/" &&
-		u.User == nil
+	return validFields(record) && validToken(record.Token) && validURL(record)
+}
+
+// validFields reports whether a record's protocol, identity, ports, processes, root, and token length are valid.
+func validFields(record Record) bool {
+	return record.Version == Protocol && record.Type == TypeReady && ValidIdentity(record.Instance) &&
+		record.Port >= LowPort && record.Port <= HighPort && record.OwnerPID >= 1 && record.PID >= 1 &&
+		filepath.IsAbs(record.Root) && len(record.Token) == tokenChars
+}
+
+// validToken reports whether a token is hexadecimal.
+func validToken(token string) bool {
+	_, err := hex.DecodeString(token)
+	return err == nil
+}
+
+// validURL reports whether a record's URL is the plain loopback viewer address of its port and token.
+func validURL(record Record) bool {
+	parsed, err := url.Parse(record.URL)
+	return err == nil && parsed.Scheme == "http" && parsed.Host == Host(record.Port) &&
+		parsed.Path == "/v/"+record.Token+"/" && parsed.User == nil
 }
 
 // InfoURL returns the authenticated info route of a record's viewer.

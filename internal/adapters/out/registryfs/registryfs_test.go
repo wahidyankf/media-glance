@@ -75,7 +75,7 @@ func TestPublishStagesThenLinksUnderTheIdentity(t *testing.T) {
 
 func TestRegistryPublicationFailures(t *testing.T) {
 	t.Parallel()
-	r := record(t)
+	record := record(t)
 	var log []string
 	failing := map[string]func(*registryfs.Ops){
 		"mkdir": func(o *registryfs.Ops) { o.MkdirAll = func(string, fs.FileMode) error { return errBoundary } },
@@ -97,75 +97,54 @@ func TestRegistryPublicationFailures(t *testing.T) {
 	for name, change := range failing {
 		ops := memoryOps(fstest.MapFS{}, &log)
 		change(&ops)
-		if _, err := registryfs.New(ops).Stage("/state", r); err == nil {
+		if _, err := registryfs.New(ops).Stage("/state", record); err == nil {
 			t.Error(name)
 		}
 	}
 	ops := memoryOps(fstest.MapFS{}, &log)
 	ops.Link = func(string, string) error { return errBoundary }
-	if err := registryfs.New(ops).Commit("/state", r, "/temp"); err == nil {
+	if err := registryfs.New(ops).Commit("/state", record, "/temp"); err == nil {
 		t.Fatal("link")
 	}
 	ops = memoryOps(fstest.MapFS{}, &log)
 	ops.Remove = func(string) error { return errBoundary }
-	if err := registryfs.New(ops).Commit("/state", r, "/temp"); err == nil {
+	if err := registryfs.New(ops).Commit("/state", record, "/temp"); err == nil {
 		t.Fatal("remove temp")
 	}
-	if err := registryfs.New(ops).Remove("/state", r.Instance); err == nil {
+	if err := registryfs.New(ops).Remove("/state", record.Instance); err == nil {
 		t.Fatal("remove")
 	}
 	ops.Remove = func(string) error { return os.ErrNotExist }
-	if err := registryfs.New(ops).Remove("/state", r.Instance); err != nil {
+	if err := registryfs.New(ops).Remove("/state", record.Instance); err != nil {
 		t.Fatal(err)
 	}
 	ops.MkdirAll = func(string, fs.FileMode) error { return errBoundary }
-	if err := registryfs.New(ops).Publish("/state", r); err == nil {
+	if err := registryfs.New(ops).Publish("/state", record); err == nil {
 		t.Fatal("publish")
 	}
 }
 
 func TestReadNamesAndRaw(t *testing.T) {
 	t.Parallel()
-	r := record(t)
-	data, err := json.Marshal(r)
+	record := record(t)
+	data, err := json.Marshal(record)
 	if err != nil {
 		t.Fatal(err)
 	}
 	other := "01234567-0123-4123-8123-012345678901"
 	files := fstest.MapFS{
-		"state/" + r.Instance + ".json": {Data: data}, "state/" + other + ".json": {Data: []byte("invalid")},
+		"state/" + record.Instance + ".json": {Data: data}, "state/" + other + ".json": {Data: []byte("invalid")},
 		"state/ignore": {}, "state/bad.json": {}, "state/big-" + other + ".json": {},
-		"wrong/" + r.Instance + ".json": {Data: data}, "link/" + r.Instance + ".json": {Mode: fs.ModeSymlink},
+		"wrong/" + record.Instance + ".json": {Data: data}, "link/" + record.Instance + ".json": {Mode: fs.ModeSymlink},
 	}
 	var log []string
 	store := registryfs.New(memoryOps(files, &log))
-	got, raw, err := store.Read("/state", r.Instance)
-	if err != nil || got != r || !bytes.Equal(raw, data) {
+	got, raw, err := store.Read("/state", record.Instance)
+	if err != nil || got != record || !bytes.Equal(raw, data) {
 		t.Fatal(got, err)
 	}
-	if _, raw, err := store.Read("/state", other); err == nil || raw == nil {
-		t.Fatal("undecodable record")
-	}
-	files["state/"+other+".json"] = &fstest.MapFile{Data: []byte("{}")}
-	if _, _, err := store.Read("/state", other); !errors.Is(err, registryfs.ErrInvalidIdentity) {
-		t.Fatal(err)
-	}
-	if _, _, err := store.Read("/link", r.Instance); !errors.Is(err, registryfs.ErrInvalidFile) {
-		t.Fatal(err)
-	}
-	if _, _, err := store.Read("/missing", r.Instance); err == nil {
-		t.Fatal("missing record")
-	}
-	names, err := store.Names("/state")
-	if err != nil || strings.Join(names, ",") != other+","+r.Instance && strings.Join(names, ",") != r.Instance+","+other {
-		t.Fatal(names, err)
-	}
-	if names, err := store.Names("/missing"); err != nil || len(names) != 0 {
-		t.Fatal(names, err)
-	}
-	if b, err := store.Raw("/state", r.Instance); err != nil || !bytes.Equal(b, data) {
-		t.Fatal(err)
-	}
+	checkReadFailures(t, store, files, record.Instance, other)
+	checkNamesAndRaw(t, store, record.Instance, other, data)
 	ops := memoryOps(files, &log)
 	ops.ReadDir = func(string) ([]fs.DirEntry, error) { return nil, errBoundary }
 	if _, err := registryfs.New(ops).Names("/state"); !errors.Is(err, errBoundary) {
@@ -173,7 +152,40 @@ func TestReadNamesAndRaw(t *testing.T) {
 	}
 	ops = memoryOps(files, &log)
 	ops.ReadFile = func(string) ([]byte, error) { return nil, errBoundary }
-	if _, _, err := registryfs.New(ops).Read("/state", r.Instance); !errors.Is(err, errBoundary) {
+	if _, _, err := registryfs.New(ops).Read("/state", record.Instance); !errors.Is(err, errBoundary) {
+		t.Fatal(err)
+	}
+}
+
+// checkReadFailures checks reads of an undecodable, a mismatched, a linked, and a missing record.
+func checkReadFailures(t *testing.T, store *registryfs.Store, files fstest.MapFS, instance, other string) {
+	t.Helper()
+	if _, raw, readErr := store.Read("/state", other); readErr == nil || raw == nil {
+		t.Fatal("undecodable record")
+	}
+	files["state/"+other+".json"] = &fstest.MapFile{Data: []byte("{}")}
+	if _, _, readErr := store.Read("/state", other); !errors.Is(readErr, registryfs.ErrInvalidIdentity) {
+		t.Fatal(readErr)
+	}
+	if _, _, readErr := store.Read("/link", instance); !errors.Is(readErr, registryfs.ErrInvalidFile) {
+		t.Fatal(readErr)
+	}
+	if _, _, readErr := store.Read("/missing", instance); readErr == nil {
+		t.Fatal("missing record")
+	}
+}
+
+// checkNamesAndRaw checks the listed record names and a raw record read.
+func checkNamesAndRaw(t *testing.T, store *registryfs.Store, instance, other string, data []byte) {
+	t.Helper()
+	names, err := store.Names("/state")
+	if err != nil || strings.Join(names, ",") != other+","+instance && strings.Join(names, ",") != instance+","+other {
+		t.Fatal(names, err)
+	}
+	if names, err := store.Names("/missing"); err != nil || len(names) != 0 {
+		t.Fatal(names, err)
+	}
+	if b, err := store.Raw("/state", instance); err != nil || !bytes.Equal(b, data) {
 		t.Fatal(err)
 	}
 }

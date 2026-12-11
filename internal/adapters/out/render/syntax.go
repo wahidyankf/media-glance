@@ -15,14 +15,18 @@ import (
 	"github.com/alecthomas/chroma/v2/styles"
 )
 
+// SyntaxHighlightLimit is the largest source, in bytes, that is highlighted; a larger one is shown as plain text.
 const SyntaxHighlightLimit = 128 * 1024
 
-var syntaxFormatter = chromaHTML.New(
-	chromaHTML.WithClasses(true),
-	chromaHTML.WithModeClasses(true),
-	chromaHTML.PreventSurroundingPre(true),
-	chromaHTML.WithCSSComments(false),
-)
+// syntaxFormatter returns the class-based HTML formatter, without a surrounding pre element or CSS comments.
+func syntaxFormatter() *chromaHTML.Formatter {
+	return chromaHTML.New(
+		chromaHTML.WithClasses(true),
+		chromaHTML.WithModeClasses(true),
+		chromaHTML.PreventSurroundingPre(true),
+		chromaHTML.WithCSSComments(false),
+	)
+}
 
 // HighlightFile returns class-based HTML when Chroma recognizes the filename.
 func HighlightFile(name string, source []byte) (string, bool) {
@@ -33,7 +37,24 @@ func HighlightFile(name string, source []byte) (string, bool) {
 }
 
 func highlightHTML(name, language string, source []byte) (string, bool) {
-	return highlightHTMLWith(name, language, source, chroma.Tokenise, syntaxFormatter.Format)
+	return highlightHTMLWith(name, language, source, chroma.Tokenise, syntaxFormatter().Format)
+}
+
+// lowerExtension returns name with its extension in lower case, so a file named for example MAIN.GO matches.
+func lowerExtension(name string) string {
+	if extension := filepath.Ext(name); extension != "" {
+		return strings.TrimSuffix(name, extension) + strings.ToLower(extension)
+	}
+	return name
+}
+
+// preserves reports whether the tokens spell out the source exactly.
+func preserves(tokens []chroma.Token, source []byte) bool {
+	var original strings.Builder
+	for _, token := range tokens {
+		original.WriteString(token.Value)
+	}
+	return original.String() == string(source)
 }
 
 func highlightHTMLWith(
@@ -46,13 +67,10 @@ func highlightHTMLWith(
 		return "", false
 	}
 	var lexer chroma.Lexer
-	if strings.TrimSpace(language) != "" {
-		lexer = lexers.Get(strings.TrimSpace(language))
+	if trimmed := strings.TrimSpace(language); trimmed != "" {
+		lexer = lexers.Get(trimmed)
 	} else {
-		if extension := filepath.Ext(name); extension != "" {
-			name = strings.TrimSuffix(name, extension) + strings.ToLower(extension)
-		}
-		lexer = lexers.Match(name)
+		lexer = lexers.Match(lowerExtension(name))
 	}
 	if lexer == nil || lexer.Config().Name == "fallback" {
 		return "", false
@@ -61,11 +79,7 @@ func highlightHTMLWith(
 	if err != nil {
 		return "", false
 	}
-	var original strings.Builder
-	for _, token := range tokens {
-		original.WriteString(token.Value)
-	}
-	if original.String() != string(source) {
+	if !preserves(tokens, source) {
 		return "", false
 	}
 	style := styles.GetForMode("github", chroma.Light)
@@ -82,7 +96,7 @@ func highlightHTMLWith(
 
 // SyntaxCSS returns the bundled Chroma token rules for both viewer themes.
 func SyntaxCSS() ([]byte, error) {
-	return syntaxCSS(syntaxFormatter.WriteCSS)
+	return syntaxCSS(syntaxFormatter().WriteCSS)
 }
 
 func syntaxCSS(writeCSS func(io.Writer, *chroma.Style) error) ([]byte, error) {

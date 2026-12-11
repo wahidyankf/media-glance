@@ -57,8 +57,8 @@ func (r *Registry) List(ctx context.Context, state string) ([]registry.Ready, er
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
-		record, data, err := r.store.Read(state, id)
+	for _, identity := range ids {
+		record, data, err := r.store.Read(state, identity)
 		if err == nil {
 			err = r.Probe(ctx, record)
 		}
@@ -66,9 +66,9 @@ func (r *Registry) List(ctx context.Context, state string) ([]registry.Ready, er
 			servers = append(servers, record.Ready)
 			continue
 		}
-		current, readErr := r.store.Raw(state, id)
+		current, readErr := r.store.Raw(state, identity)
 		if readErr == nil && data != nil && bytes.Equal(current, data) {
-			if err := r.store.Remove(state, id); err != nil {
+			if err := r.store.Remove(state, identity); err != nil {
 				return nil, err
 			}
 		}

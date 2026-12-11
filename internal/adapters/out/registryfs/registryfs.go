@@ -138,7 +138,7 @@ func (s *Store) Read(state, instance string) (registry.Record, []byte, error) {
 	}
 	var record registry.Record
 	if err := json.Unmarshal(data, &record); err != nil {
-		return record, data, err
+		return record, data, err //nolint:wrapcheck // the decode error text is part of the command line output
 	}
 	if record.Instance != instance || !registry.Valid(record) {
 		return record, data, ErrInvalidIdentity

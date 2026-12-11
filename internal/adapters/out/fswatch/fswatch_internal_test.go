@@ -26,17 +26,17 @@ func TestSourceFromForwardsTheWatcherChannels(t *testing.T) {
 
 func TestForwardStopsWhileWaitingToDeliver(t *testing.T) {
 	t.Parallel()
-	in := make(chan fsnotify.Event, 1)
+	input := make(chan fsnotify.Event, 1)
 	out := make(chan struct{})
 	done := make(chan struct{})
-	in <- fsnotify.Event{Name: "a", Op: fsnotify.Write}
+	input <- fsnotify.Event{Name: "a", Op: fsnotify.Write}
 	finished := make(chan struct{})
 	go func() {
-		forward(in, out, done)
+		forward(input, out, done)
 		close(finished)
 	}()
 	// The forwarder holds the event and waits for a reader; closing done must release it.
-	for len(in) != 0 {
+	for len(input) != 0 {
 		runtime.Gosched()
 	}
 	close(done)

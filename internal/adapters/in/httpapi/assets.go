@@ -71,7 +71,8 @@ func (h *Handler) serveEmbedded(w http.ResponseWriter, r *http.Request, name str
 		return
 	}
 	w.Header().Set("Content-Type", h.opts.MimeType(filepath.Ext(name)))
-	if _, err := w.Write(data); err != nil {
+	// The bytes are an embedded frontend file chosen from a fixed list, not request input.
+	if _, err := w.Write(data); err != nil { //nolint:gosec // G705: embedded asset bytes, not request data
 		h.opts.Diag.Report("frontend write", err)
 	}
 }

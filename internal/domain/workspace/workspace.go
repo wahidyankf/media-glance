@@ -4,6 +4,7 @@ package workspace
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -35,10 +36,8 @@ func CheckName(name string) error {
 	if strings.ContainsRune(name, 0) || filepath.IsAbs(name) {
 		return ErrInvalidPath
 	}
-	for _, part := range strings.Split(filepath.ToSlash(name), "/") {
-		if part == ".." {
-			return ErrParentTraversal
-		}
+	if slices.Contains(strings.Split(filepath.ToSlash(name), "/"), "..") {
+		return ErrParentTraversal
 	}
 	return nil
 }

@@ -2,7 +2,6 @@ package httpapi_test
 
 import (
 	"errors"
-	"net"
 	"net/http"
 	"syscall"
 	"testing"
@@ -12,43 +11,26 @@ import (
 	"github.com/wahidyankf/media-glance/internal/testkit"
 )
 
-// memoryListener is a listener double that accepts nothing.
-type memoryListener struct {
-	net.Listener
-
-	closeErr error
-}
-
-func (l *memoryListener) Close() error { return l.closeErr }
-
-// memoryServer is a server double whose Serve returns serveErr.
-type memoryServer struct {
-	serveErr error
-}
-
-func (s *memoryServer) Serve(net.Listener) error { return s.serveErr }
-func (s *memoryServer) Close() error             { return nil }
-
 func TestListenPortSkipsOccupiedPorts(t *testing.T) {
 	t.Parallel()
 	var tried []string
-	listener := &memoryListener{}
-	listen := func(network, address string) (net.Listener, error) {
+	listener := &testkit.Listener{}
+	listen := testkit.ListenAt(func(address string) (*testkit.Listener, error) {
 		tried = append(tried, address)
 		if len(tried) < 3 {
 			return nil, syscall.EADDRINUSE
 		}
 		return listener, nil
-	}
+	})
 	got, port, err := httpapi.ListenPort(listen)
 	if err != nil || got != listener || port != 57302 || tried[0] != "127.0.0.1:57300" {
 		t.Fatalf("listen = %v %d %v %v", got, port, err, tried)
 	}
-	_, _, err = httpapi.ListenPort(func(string, string) (net.Listener, error) { return nil, testkit.ErrBoundary })
+	_, _, err = httpapi.ListenPort(testkit.ListenFailing(testkit.ErrBoundary))
 	if err == nil || err.Error() != "bind media viewer: injected boundary failure" {
 		t.Fatalf("bind failure: %v", err)
 	}
-	_, _, err = httpapi.ListenPort(func(string, string) (net.Listener, error) { return nil, syscall.EADDRINUSE })
+	_, _, err = httpapi.ListenPort(testkit.ListenFailing(syscall.EADDRINUSE))
 	if !errors.Is(err, httpapi.ErrPortsOccupied) || err.Error() != "all media viewer ports 57300–57399 are occupied" {
 		t.Fatalf("occupied: %v", err)
 	}
@@ -56,11 +38,11 @@ func TestListenPortSkipsOccupiedPorts(t *testing.T) {
 
 func TestListenBindsSessionsToServers(t *testing.T) {
 	t.Parallel()
-	listener := &memoryListener{}
-	servers := []*memoryServer{{}, {serveErr: http.ErrServerClosed}, {serveErr: testkit.ErrBoundary}}
+	listener := &testkit.Listener{}
+	servers := []*testkit.Server{{}, {ServeErr: http.ErrServerClosed}, {ServeErr: testkit.ErrBoundary}}
 	next := 0
 	ops := httpapi.ListenOps{
-		Listen: func(string, string) (net.Listener, error) { return listener, nil },
+		Listen: testkit.Listening(listener),
 		Server: func(http.Handler) httpapi.Lifecycle {
 			server := servers[next]
 			next++
@@ -83,17 +65,15 @@ func TestListenBindsSessionsToServers(t *testing.T) {
 	if err := endpoint.Close(); err != nil {
 		t.Fatal(err)
 	}
-	listener.closeErr = net.ErrClosed
+	listener.CloseErr = testkit.ErrListenerClosed
 	if err := endpoint.Close(); err != nil {
 		t.Fatalf("closed listener: %v", err)
 	}
-	listener.closeErr = testkit.ErrBoundary
+	listener.CloseErr = testkit.ErrBoundary
 	if err := endpoint.Close(); !errors.Is(err, testkit.ErrBoundary) {
 		t.Fatalf("close failure: %v", err)
 	}
-	if _, err := httpapi.Listen(httpapi.ListenOps{Listen: func(string, string) (net.Listener, error) {
-		return nil, testkit.ErrBoundary
-	}}, httpapi.Options{}); err == nil {
+	if _, err := httpapi.Listen(httpapi.ListenOps{Listen: testkit.ListenFailing(testkit.ErrBoundary)}, httpapi.Options{}); err == nil {
 		t.Fatal("bind failure ignored")
 	}
 }

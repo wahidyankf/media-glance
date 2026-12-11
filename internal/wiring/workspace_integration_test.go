@@ -9,18 +9,18 @@ import (
 )
 
 func TestRootedWorkspaceOpensDirectoriesBeneathRoot(t *testing.T) {
-	h := newTestHost(t)
+	host := newTestHost(t)
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "example.py"), []byte("print('ok')"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "example.py"), []byte("print('ok')"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	workspace, err := h.openWorkspace(root)
+	workspace, err := host.openWorkspace(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
-		if err := workspace.Close(); err != nil {
-			t.Error(err)
+		if closeErr := workspace.Close(); closeErr != nil {
+			t.Error(closeErr)
 		}
 	}()
 	directory, err := workspace.OpenDir(".")

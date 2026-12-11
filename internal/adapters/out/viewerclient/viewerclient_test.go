@@ -39,16 +39,21 @@ func record(t *testing.T) registry.Record {
 	return r
 }
 
-func respond(status int, text string, closeErr error) func(*http.Request, time.Duration) (*http.Response, error) {
-	return func(*http.Request, time.Duration) (*http.Response, error) {
-		return &http.Response{StatusCode: status, Body: body{Reader: strings.NewReader(text), closeErr: closeErr}}, nil
-	}
+// responder answers every request with one status and body.
+type responder struct {
+	status   int
+	text     string
+	closeErr error
+}
+
+func (r responder) Request(*http.Request, time.Duration) (*http.Response, error) {
+	return &http.Response{StatusCode: r.status, Body: body{Reader: strings.NewReader(r.text), closeErr: r.closeErr}}, nil
 }
 
 func TestInfoReadsTheReportedIdentity(t *testing.T) {
 	t.Parallel()
-	r := record(t)
-	ready, err := json.Marshal(r.Ready)
+	record := record(t)
+	ready, err := json.Marshal(record.Ready)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,34 +62,40 @@ func TestInfoReadsTheReportedIdentity(t *testing.T) {
 	diag := &reports{}
 	client := viewerclient.New(viewerclient.Ops{Request: func(req *http.Request, d time.Duration) (*http.Response, error) {
 		seen, timeout = req, d
-		return respond(http.StatusOK, string(ready), errBoundary)(req, d)
+		return responder{http.StatusOK, string(ready), errBoundary}.Request(req, d)
 	}}, diag)
-	got, err := client.Info(context.Background(), r)
-	if err != nil || got != r.Ready || seen.Method != http.MethodGet || seen.URL.String() != registry.InfoURL(r) {
+	got, err := client.Info(context.Background(), record)
+	if err != nil || got != record.Ready || seen.Method != http.MethodGet || seen.URL.String() != registry.InfoURL(record) {
 		t.Fatal(got, err)
 	}
 	if timeout != 500*time.Millisecond || len(diag.labels) != 1 || diag.labels[0] != "probe close" {
 		t.Fatal(timeout, diag.labels)
 	}
+	checkInfoFailures(t, record, diag)
+	var missing context.Context
+	if _, err := client.Info(missing, record); err == nil {
+		t.Fatal("nil context")
+	}
+}
+
+// checkInfoFailures checks that a transport failure, a refused status, and an undecodable body each fail.
+func checkInfoFailures(t *testing.T, record registry.Record, diag *reports) {
+	t.Helper()
 	cases := map[string]viewerclient.Ops{
 		"transport": {Request: func(*http.Request, time.Duration) (*http.Response, error) { return nil, errBoundary }},
-		"status":    {Request: respond(http.StatusForbidden, "", nil)},
-		"decode":    {Request: respond(http.StatusOK, "invalid", nil)},
+		"status":    {Request: responder{http.StatusForbidden, "", nil}.Request},
+		"decode":    {Request: responder{http.StatusOK, "invalid", nil}.Request},
 	}
 	for name, ops := range cases {
-		if _, err := viewerclient.New(ops, diag).Info(context.Background(), r); err == nil {
+		if _, err := viewerclient.New(ops, diag).Info(context.Background(), record); err == nil {
 			t.Error(name)
 		}
-	}
-	var missing context.Context
-	if _, err := client.Info(missing, r); err == nil {
-		t.Fatal("nil context")
 	}
 }
 
 func TestRequestStopPostsToTheStopRoute(t *testing.T) {
 	t.Parallel()
-	r := record(t)
+	record := record(t)
 	var seen *http.Request
 	diag := &reports{}
 	client := viewerclient.New(viewerclient.Ops{Request: func(req *http.Request, d time.Duration) (*http.Response, error) {
@@ -92,24 +103,24 @@ func TestRequestStopPostsToTheStopRoute(t *testing.T) {
 		if d != 2*time.Second {
 			t.Error(d)
 		}
-		return respond(http.StatusOK, "{}", errBoundary)(req, d)
+		return responder{http.StatusOK, "{}", errBoundary}.Request(req, d)
 	}}, diag)
-	if err := client.RequestStop(context.Background(), r); err != nil || seen.Method != http.MethodPost ||
-		seen.URL.String() != registry.StopURL(r) || diag.labels[0] != "stop close" {
+	if err := client.RequestStop(context.Background(), record); err != nil || seen.Method != http.MethodPost ||
+		seen.URL.String() != registry.StopURL(record) || diag.labels[0] != "stop close" {
 		t.Fatal(err)
 	}
-	refused := viewerclient.New(viewerclient.Ops{Request: respond(http.StatusForbidden, "", nil)}, diag)
-	if err := refused.RequestStop(context.Background(), r); !errors.Is(err, viewerclient.ErrStopRefused) {
+	refused := viewerclient.New(viewerclient.Ops{Request: responder{http.StatusForbidden, "", nil}.Request}, diag)
+	if err := refused.RequestStop(context.Background(), record); !errors.Is(err, viewerclient.ErrStopRefused) {
 		t.Fatal(err)
 	}
 	failing := viewerclient.New(viewerclient.Ops{Request: func(*http.Request, time.Duration) (*http.Response, error) {
 		return nil, errBoundary
 	}}, diag)
-	if err := failing.RequestStop(context.Background(), r); !errors.Is(err, errBoundary) {
+	if err := failing.RequestStop(context.Background(), record); !errors.Is(err, errBoundary) {
 		t.Fatal(err)
 	}
 	var missing context.Context
-	if err := client.RequestStop(missing, r); err == nil {
+	if err := client.RequestStop(missing, record); err == nil {
 		t.Fatal("nil context")
 	}
 }
@@ -120,8 +131,12 @@ func (fn roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return 
 
 func TestNativeAdapterForwarding(t *testing.T) {
 	t.Parallel()
-	request := viewerclient.Requester(roundTrip(func(*http.Request) (*http.Response, error) { return nil, errBoundary }))
-	if _, e := request(httptest.NewRequest(http.MethodGet, "http://localhost/", nil), time.Second); e == nil {
+	requester := viewerclient.Requester{Transport: roundTrip(func(*http.Request) (*http.Response, error) { return nil, errBoundary })}
+	response, e := requester.Request(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://localhost/", nil), time.Second)
+	if e == nil {
+		if closeErr := response.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 		t.Fatal("adapter swallowed failure")
 	}
 	if e := viewerclient.RejectRedirect(nil, nil); !errors.Is(e, http.ErrUseLastResponse) {

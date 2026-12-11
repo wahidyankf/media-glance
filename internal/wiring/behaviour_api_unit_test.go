@@ -15,9 +15,9 @@ import (
 )
 
 // behaviourAPIWorkspace returns the in-memory files that a unit viewer serves.
-func behaviourAPIWorkspace(t *testing.T, v *viewer) fstest.MapFS {
+func behaviourAPIWorkspace(t *testing.T, view *viewer) fstest.MapFS {
 	t.Helper()
-	workspace, ok := v.files.(*memoryWorkspace)
+	workspace, ok := view.files.(*memoryWorkspace)
 	if !ok {
 		t.Fatal("viewer workspace has unexpected type")
 	}
@@ -44,9 +44,11 @@ type behaviourAPISearch struct {
 
 // @scenario specs/behaviours/http-api.feature: The info route returns the ready record with the viewer URL
 func TestBehaviourAPIInfoRouteReturnsReadyRecord(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	w := unitResponse(t, v, "GET", "api/info", 200)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	w := unitResponse(t, view, "GET", "api/info", 200)
 	if got := w.Header().Get("Content-Type"); got != "application/json" {
 		t.Fatalf("content type %q", got)
 	}
@@ -55,19 +57,21 @@ func TestBehaviourAPIInfoRouteReturnsReadyRecord(t *testing.T) {
 	if record.Root != "/workspace" || record.Port != 57300 {
 		t.Fatalf("record names root %q and port %d", record.Root, record.Port)
 	}
-	if !strings.Contains(record.URL, "/v/"+v.record.Token+"/") {
+	if !strings.Contains(record.URL, "/v/"+view.record.Token+"/") {
 		t.Fatalf("url %q does not carry the access token path", record.URL)
 	}
 }
 
 // @scenario specs/behaviours/http-api.feature: The tree route lists the entries of a folder
 func TestBehaviourAPITreeRouteListsFolderEntries(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	files := behaviourAPIWorkspace(t, v)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	files := behaviourAPIWorkspace(t, view)
 	files["docs/guide.md"] = &fstest.MapFile{Data: []byte("# Guide\n")}
 	files["docs/notes.txt"] = &fstest.MapFile{Data: []byte("notes\n")}
-	w := unitResponse(t, v, "GET", "api/tree?path=docs", 200)
+	w := unitResponse(t, view, "GET", "api/tree?path=docs", 200)
 	var tree struct {
 		Path    string      `json:"path"`
 		Entries []treeEntry `json:"entries"`
@@ -86,11 +90,13 @@ func TestBehaviourAPITreeRouteListsFolderEntries(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The tree route answers 404 for a folder that is unavailable
 func TestBehaviourAPITreeRouteAnswers404ForUnavailableFolder(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	behaviourAPIWorkspace(t, v)["guide.md"] = &fstest.MapFile{Data: []byte("# Guide\n")}
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	behaviourAPIWorkspace(t, view)["guide.md"] = &fstest.MapFile{Data: []byte("# Guide\n")}
 	for _, path := range []string{"missing", "guide.md", "../outside"} {
-		w := unitResponse(t, v, "GET", "api/tree?path="+url.QueryEscape(path), 404)
+		w := unitResponse(t, view, "GET", "api/tree?path="+url.QueryEscape(path), 404)
 		if got := behaviourAPIText(w); got != "directory is unavailable" {
 			t.Fatalf("%s: text %q", path, got)
 		}
@@ -99,16 +105,18 @@ func TestBehaviourAPITreeRouteAnswers404ForUnavailableFolder(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The tree route answers 403 for a folder that cannot be read
 func TestBehaviourAPITreeRouteAnswers403ForUnreadableFolder(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	saved := h.ReadDir
-	h.ReadDir = func(name string) ([]os.DirEntry, error) {
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	saved := host.ReadDir
+	host.ReadDir = func(name string) ([]os.DirEntry, error) {
 		if name == "/workspace/docs" {
 			return nil, errBoundary
 		}
 		return saved(name)
 	}
-	w := unitResponse(t, v, "GET", "api/tree?path=docs", 403)
+	w := unitResponse(t, view, "GET", "api/tree?path=docs", 403)
 	if got := behaviourAPIText(w); got != "cannot read directory" {
 		t.Fatalf("text %q", got)
 	}
@@ -116,9 +124,11 @@ func TestBehaviourAPITreeRouteAnswers403ForUnreadableFolder(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The file route returns the details and content of a file
 func TestBehaviourAPIFileRouteReturnsDetailsAndContent(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	files := behaviourAPIWorkspace(t, v)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	files := behaviourAPIWorkspace(t, view)
 	files["guide.md"] = &fstest.MapFile{Data: []byte("# Guide\n\nBody text.\n")}
 	files["main.go"] = &fstest.MapFile{Data: []byte("package main\n")}
 	rows := []struct{ name, kind, field string }{
@@ -126,7 +136,7 @@ func TestBehaviourAPIFileRouteReturnsDetailsAndContent(t *testing.T) {
 		{"main.go", "text", "text"},
 	}
 	for _, row := range rows {
-		w := unitResponse(t, v, "GET", "api/file?path="+row.name, 200)
+		w := unitResponse(t, view, "GET", "api/file?path="+row.name, 200)
 		var result map[string]any
 		behaviourAPIDecode(t, w.Body.Bytes(), &result)
 		if result["kind"] != row.kind || result["name"] != row.name {
@@ -141,7 +151,9 @@ func TestBehaviourAPIFileRouteReturnsDetailsAndContent(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The file route refuses a file that is unavailable or unreadable
 func TestBehaviourAPIFileRouteRefusesUnavailableOrUnreadableFile(t *testing.T) {
-	h := newTestHost(t)
+	t.Parallel()
+
+	host := newTestHost(t)
 	rows := []struct {
 		setup, path, text string
 		status            int
@@ -151,16 +163,16 @@ func TestBehaviourAPIFileRouteRefusesUnavailableOrUnreadableFile(t *testing.T) {
 		{"a file named secret.md that cannot be read", "secret.md", "cannot read file", 403},
 	}
 	for _, row := range rows {
-		v := unitViewer(t, h)
-		behaviourAPIWorkspace(t, v)["secret.md"] = &fstest.MapFile{Data: []byte("# Secret\n")}
-		saved := h.open
-		h.open = func(name string) (io.ReadSeekCloser, error) {
+		view := unitViewer(t, host)
+		behaviourAPIWorkspace(t, view)["secret.md"] = &fstest.MapFile{Data: []byte("# Secret\n")}
+		saved := host.open
+		host.open = func(name string) (io.ReadSeekCloser, error) {
 			if name == "/workspace/secret.md" {
 				return nil, errBoundary
 			}
 			return saved(name)
 		}
-		w := unitResponse(t, v, "GET", "api/file?path="+url.QueryEscape(row.path), row.status)
+		w := unitResponse(t, view, "GET", "api/file?path="+url.QueryEscape(row.path), row.status)
 		if got := behaviourAPIText(w); got != row.text {
 			t.Fatalf("%s: text %q", row.setup, got)
 		}
@@ -169,11 +181,13 @@ func TestBehaviourAPIFileRouteRefusesUnavailableOrUnreadableFile(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The file route answers 500 when a Markdown document cannot be rendered
 func TestBehaviourAPIFileRouteAnswers500WhenRenderFails(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	behaviourAPIWorkspace(t, v)["doc.md"] = &fstest.MapFile{Data: []byte("# Title\n")}
-	h.Markdown = func([]byte, string) (string, []string, error) { return "", nil, errBoundary }
-	w := unitResponse(t, v, "GET", "api/file?path=doc.md", 500)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	behaviourAPIWorkspace(t, view)["doc.md"] = &fstest.MapFile{Data: []byte("# Title\n")}
+	host.Markdown = func([]byte, string) (string, []string, error) { return "", nil, errBoundary }
+	w := unitResponse(t, view, "GET", "api/file?path=doc.md", 500)
 	if got := behaviourAPIText(w); got != "cannot render document" {
 		t.Fatalf("text %q", got)
 	}
@@ -181,16 +195,18 @@ func TestBehaviourAPIFileRouteAnswers500WhenRenderFails(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The raw route streams a file with its content type
 func TestBehaviourAPIRawRouteStreamsFileWithContentType(t *testing.T) {
-	h := newTestHost(t)
+	t.Parallel()
+
+	host := newTestHost(t)
 	rows := []struct{ name, contentType string }{
 		{"photo.png", "image/png"},
 		{"archive.unknownext", "application/octet-stream"},
 	}
 	for _, row := range rows {
-		v := unitViewer(t, h)
+		view := unitViewer(t, host)
 		content := "bytes of " + row.name
-		behaviourAPIWorkspace(t, v)[row.name] = &fstest.MapFile{Data: []byte(content)}
-		w := unitResponse(t, v, "GET", "api/raw?path="+row.name, 200)
+		behaviourAPIWorkspace(t, view)[row.name] = &fstest.MapFile{Data: []byte(content)}
+		w := unitResponse(t, view, "GET", "api/raw?path="+row.name, 200)
 		if got := w.Header().Get("Content-Type"); got != row.contentType {
 			t.Fatalf("%s: content type %q", row.name, got)
 		}
@@ -202,10 +218,12 @@ func TestBehaviourAPIRawRouteStreamsFileWithContentType(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The raw route sends an attachment header when a download is requested
 func TestBehaviourAPIRawRouteSendsAttachmentForDownload(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	behaviourAPIWorkspace(t, v)["report.pdf"] = &fstest.MapFile{Data: []byte("%PDF-1.4\n")}
-	w := unitResponse(t, v, "GET", "api/raw?path=report.pdf&download=1", 200)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	behaviourAPIWorkspace(t, view)["report.pdf"] = &fstest.MapFile{Data: []byte("%PDF-1.4\n")}
+	w := unitResponse(t, view, "GET", "api/raw?path=report.pdf&download=1", 200)
 	disposition, params, err := mime.ParseMediaType(w.Header().Get("Content-Disposition"))
 	if err != nil {
 		t.Fatal(err)
@@ -217,13 +235,15 @@ func TestBehaviourAPIRawRouteSendsAttachmentForDownload(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The raw route returns only the requested byte range
 func TestBehaviourAPIRawRouteReturnsOnlyRequestedRange(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	behaviourAPIWorkspace(t, v)["clip.bin"] = &fstest.MapFile{Data: []byte("0123456789")}
-	request := unitRequest(v, "GET", "api/raw?path=clip.bin")
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	behaviourAPIWorkspace(t, view)["clip.bin"] = &fstest.MapFile{Data: []byte("0123456789")}
+	request := unitRequest(view, "GET", "api/raw?path=clip.bin")
 	request.Header.Set("Range", "bytes=0-4")
 	w := httptest.NewRecorder()
-	v.ServeHTTP(w, request)
+	view.ServeHTTP(w, request)
 	if w.Code != 206 {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -234,12 +254,14 @@ func TestBehaviourAPIRawRouteReturnsOnlyRequestedRange(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The search route returns matching entries
 func TestBehaviourAPISearchReturnsMatchingEntries(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	files := behaviourAPIWorkspace(t, v)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	files := behaviourAPIWorkspace(t, view)
 	files["release-notes.md"] = &fstest.MapFile{Data: []byte("notes\n")}
 	files["changelog.md"] = &fstest.MapFile{Data: []byte("log\n")}
-	w := unitResponse(t, v, "GET", "api/search?q=notes", 200)
+	w := unitResponse(t, view, "GET", "api/search?q=notes", 200)
 	var result behaviourAPISearch
 	behaviourAPIDecode(t, w.Body.Bytes(), &result)
 	listed := false
@@ -256,13 +278,15 @@ func TestBehaviourAPISearchReturnsMatchingEntries(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The search route reports incomplete when more than 50 files match
 func TestBehaviourAPISearchReportsIncompleteAboveFifty(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	files := behaviourAPIWorkspace(t, v)
-	for index := 0; index < 51; index++ {
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	files := behaviourAPIWorkspace(t, view)
+	for index := range 51 {
 		files[fmt.Sprintf("match-%02d.md", index)] = &fstest.MapFile{Data: []byte("match\n")}
 	}
-	w := unitResponse(t, v, "GET", "api/search?q=match", 200)
+	w := unitResponse(t, view, "GET", "api/search?q=match", 200)
 	var result behaviourAPISearch
 	behaviourAPIDecode(t, w.Body.Bytes(), &result)
 	if len(result.Entries) != 50 {
@@ -275,10 +299,12 @@ func TestBehaviourAPISearchReportsIncompleteAboveFifty(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: An empty search query returns no entries
 func TestBehaviourAPIEmptySearchQueryReturnsNoEntries(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	behaviourAPIWorkspace(t, v)["notes.md"] = &fstest.MapFile{Data: []byte("notes\n")}
-	w := unitResponse(t, v, "GET", "api/search?q=", 200)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	behaviourAPIWorkspace(t, view)["notes.md"] = &fstest.MapFile{Data: []byte("notes\n")}
+	w := unitResponse(t, view, "GET", "api/search?q=", 200)
 	if !strings.Contains(w.Body.String(), `"entries":[]`) {
 		t.Fatalf("body %s", w.Body.String())
 	}
@@ -291,9 +317,11 @@ func TestBehaviourAPIEmptySearchQueryReturnsNoEntries(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The search route refuses a query longer than 256 characters
 func TestBehaviourAPISearchRefusesQueryLongerThan256(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	w := unitResponse(t, v, "GET", "api/search?q="+strings.Repeat("a", 257), 400)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	w := unitResponse(t, view, "GET", "api/search?q="+strings.Repeat("a", 257), 400)
 	if got := behaviourAPIText(w); got != "query is too long" {
 		t.Fatalf("text %q", got)
 	}
@@ -301,9 +329,11 @@ func TestBehaviourAPISearchRefusesQueryLongerThan256(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The search route accepts a query of exactly 256 characters
 func TestBehaviourAPISearchAcceptsQueryOf256(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	w := unitResponse(t, v, "GET", "api/search?q="+strings.Repeat("a", 256), 200)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	w := unitResponse(t, view, "GET", "api/search?q="+strings.Repeat("a", 256), 200)
 	var result behaviourAPISearch
 	behaviourAPIDecode(t, w.Body.Bytes(), &result)
 	if result.Entries == nil {
@@ -313,7 +343,9 @@ func TestBehaviourAPISearchAcceptsQueryOf256(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The events route refuses malformed watch directories
 func TestBehaviourAPIEventsRefusesMalformedWatchDirectories(t *testing.T) {
-	h := newTestHost(t)
+	t.Parallel()
+
+	host := newTestHost(t)
 	many := make([]string, 257)
 	for index := range many {
 		many[index] = fmt.Sprintf("dir-%03d", index)
@@ -323,8 +355,8 @@ func TestBehaviourAPIEventsRefusesMalformedWatchDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dirs := range []string{"a value that is not JSON", string(tooMany)} {
-		v := unitViewer(t, h)
-		w := unitResponse(t, v, "GET", "api/events?dirs="+url.QueryEscape(dirs), 400)
+		view := unitViewer(t, host)
+		w := unitResponse(t, view, "GET", "api/events?dirs="+url.QueryEscape(dirs), 400)
 		if got := behaviourAPIText(w); got != "invalid watch directories" {
 			t.Fatalf("text %q", got)
 		}
@@ -333,9 +365,11 @@ func TestBehaviourAPIEventsRefusesMalformedWatchDirectories(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The events route refuses an absolute selected path
 func TestBehaviourAPIEventsRefusesAbsoluteSelectedPath(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	w := unitResponse(t, v, "GET", "api/events?dirs=[]&path="+url.QueryEscape("/etc/hosts"), 400)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	w := unitResponse(t, view, "GET", "api/events?dirs=[]&path="+url.QueryEscape("/etc/hosts"), 400)
 	if got := behaviourAPIText(w); got != "invalid selected path" {
 		t.Fatalf("text %q", got)
 	}
@@ -343,9 +377,11 @@ func TestBehaviourAPIEventsRefusesAbsoluteSelectedPath(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The syntax stylesheet holds highlight rules for both themes
 func TestBehaviourAPISyntaxStylesheetHoldsBothThemes(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	w := unitResponse(t, v, "GET", "syntax.css", 200)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	w := unitResponse(t, view, "GET", "syntax.css", 200)
 	if got := w.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/css") {
 		t.Fatalf("content type %q", got)
 	}
@@ -358,37 +394,41 @@ func TestBehaviourAPISyntaxStylesheetHoldsBothThemes(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: Only GET and HEAD reach the viewer routes
 func TestBehaviourAPIOnlyGetAndHeadReachViewerRoutes(t *testing.T) {
-	h := newTestHost(t)
+	t.Parallel()
+
+	host := newTestHost(t)
 	rows := []struct {
 		method string
 		status int
 	}{{"GET", 200}, {"HEAD", 200}, {"POST", 405}, {"DELETE", 405}}
 	for _, row := range rows {
-		v := unitViewer(t, h)
-		unitResponse(t, v, row.method, "api/info", row.status)
+		view := unitViewer(t, host)
+		unitResponse(t, view, row.method, "api/info", row.status)
 	}
 }
 
 // @scenario specs/behaviours/http-api.feature: The stop route returns the instance and then stops the viewer
 func TestBehaviourAPIStopRouteReturnsInstanceThenStops(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
 	stopped := false
-	v.stop = func() { stopped = true }
+	view.stop = func() { stopped = true }
 	var delays []time.Duration
 	var scheduled func()
-	h.After = func(delay time.Duration, run func()) *time.Timer {
+	host.After = func(delay time.Duration, run func()) *time.Timer {
 		delays = append(delays, delay)
 		scheduled = run
 		return nil
 	}
-	w := unitResponse(t, v, "POST", "api/stop", 200)
+	w := unitResponse(t, view, "POST", "api/stop", 200)
 	var body struct {
 		Instance string `json:"instance"`
 	}
 	behaviourAPIDecode(t, w.Body.Bytes(), &body)
-	if body.Instance != v.record.Instance {
-		t.Fatalf("instance %q, want %q", body.Instance, v.record.Instance)
+	if body.Instance != view.record.Instance {
+		t.Fatalf("instance %q, want %q", body.Instance, view.record.Instance)
 	}
 	if stopped {
 		t.Fatal("viewer stopped before the response was sent")
@@ -404,20 +444,22 @@ func TestBehaviourAPIStopRouteReturnsInstanceThenStops(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: The stop route refuses any method other than POST
 func TestBehaviourAPIStopRouteRefusesOtherMethods(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
 	stopped := false
-	v.stop = func() { stopped = true }
+	view.stop = func() { stopped = true }
 	scheduled := 0
-	h.After = func(time.Duration, func()) *time.Timer {
+	host.After = func(time.Duration, func()) *time.Timer {
 		scheduled++
 		return nil
 	}
-	w := unitResponse(t, v, "GET", "api/stop", 405)
+	w := unitResponse(t, view, "GET", "api/stop", 405)
 	if got := behaviourAPIText(w); got != "POST required" {
 		t.Fatalf("text %q", got)
 	}
-	unitResponse(t, v, "GET", "api/info", 200)
+	unitResponse(t, view, "GET", "api/info", 200)
 	if stopped || scheduled != 0 {
 		t.Fatalf("stopped=%t scheduled=%d", stopped, scheduled)
 	}
@@ -425,13 +467,15 @@ func TestBehaviourAPIStopRouteRefusesOtherMethods(t *testing.T) {
 
 // @scenario specs/behaviours/http-api.feature: Unknown names are not found and static assets match exact names
 func TestBehaviourAPIUnknownNamesAreNotFound(t *testing.T) {
-	h := newTestHost(t)
+	t.Parallel()
+
+	host := newTestHost(t)
 	rows := []struct {
 		name   string
 		status int
 	}{{"api/unknown", 404}, {"APP.JS", 404}, {"app.js", 200}}
 	for _, row := range rows {
-		v := unitViewer(t, h)
-		unitResponse(t, v, "GET", row.name, row.status)
+		view := unitViewer(t, host)
+		unitResponse(t, view, "GET", row.name, row.status)
 	}
 }

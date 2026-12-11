@@ -101,6 +101,8 @@ func newRecord(t *testing.T, port int, seed string) registry.Record {
 }
 
 func TestRegistryProbeVerifiesTheIdentity(t *testing.T) {
+	t.Parallel()
+
 	client := &viewerDouble{}
 	admin := application.NewRegistry(newMemoryStore(), client)
 	record := newRecord(t, 57300, "a")
@@ -120,7 +122,19 @@ func TestRegistryProbeVerifiesTheIdentity(t *testing.T) {
 	}
 }
 
+// answerFor returns a viewer double that verifies only the named instances.
+func answerFor(instances ...string) func(registry.Record) (registry.Ready, error) {
+	return func(record registry.Record) (registry.Ready, error) {
+		if slices.Contains(instances, record.Instance) {
+			return record.Ready, nil
+		}
+		return registry.Ready{}, testkit.ErrBoundary
+	}
+}
+
 func TestRegistryListPrunesUnverifiedRecordsItRead(t *testing.T) {
+	t.Parallel()
+
 	store := newMemoryStore()
 	client := &viewerDouble{}
 	admin := application.NewRegistry(store, client)
@@ -131,12 +145,7 @@ func TestRegistryListPrunesUnverifiedRecordsItRead(t *testing.T) {
 		}
 	}
 	store.raw["garbage"] = []byte("garbage")
-	client.answer = func(record registry.Record) (registry.Ready, error) {
-		if record.Instance == live.Instance || record.Instance == newer.Instance {
-			return record.Ready, nil
-		}
-		return registry.Ready{}, testkit.ErrBoundary
-	}
+	client.answer = answerFor(live.Instance, newer.Instance)
 	servers, err := admin.List(context.Background(), "/state")
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +156,16 @@ func TestRegistryListPrunesUnverifiedRecordsItRead(t *testing.T) {
 	if !slices.Equal(sorted(store.removed), sorted([]string{dead.Instance, "garbage"})) {
 		t.Fatalf("pruned = %v", store.removed)
 	}
+	checkListFailures(t, admin, store, client)
+	store.removeErr = nil
+	if err := admin.Remove("/state", live.Instance); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkListFailures checks that a replaced record is kept and that prune and names failures are returned.
+func checkListFailures(t *testing.T, admin *application.Registry, store *memoryStore, client *viewerDouble) {
+	t.Helper()
 	store.replaced = true
 	client.answer = func(registry.Record) (registry.Ready, error) { return registry.Ready{}, testkit.ErrBoundary }
 	if servers, err := admin.List(context.Background(), "/state"); err != nil || len(servers) != 0 || len(store.removed) != 2 {
@@ -161,13 +180,11 @@ func TestRegistryListPrunesUnverifiedRecordsItRead(t *testing.T) {
 	if _, err := admin.List(context.Background(), "/state"); !errors.Is(err, testkit.ErrBoundary) {
 		t.Fatalf("names failure: %v", err)
 	}
-	store.removeErr = nil
-	if err := admin.Remove("/state", live.Instance); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestRegistryStopVerifiesBeforeStopping(t *testing.T) {
+	t.Parallel()
+
 	store := newMemoryStore()
 	client := &viewerDouble{}
 	admin := application.NewRegistry(store, client)

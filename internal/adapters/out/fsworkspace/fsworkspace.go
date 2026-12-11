@@ -29,7 +29,9 @@ func System() Ops {
 	return Ops{OpenRoot: os.OpenRoot, ReadDir: (*os.File).ReadDir, CloseFile: closeFile}
 }
 
-func closeFile(c io.Closer) error { return c.Close() }
+func closeFile(c io.Closer) error {
+	return c.Close() //nolint:wrapcheck // the adapter forwards the operating system error as it is
+}
 
 // Opener opens workspaces.
 type Opener struct {

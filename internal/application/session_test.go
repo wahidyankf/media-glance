@@ -59,25 +59,25 @@ type sessionHarness struct {
 
 func newSessionHarness(t *testing.T) *sessionHarness {
 	t.Helper()
-	h := &sessionHarness{
+	harness := &sessionHarness{
 		files: testkit.NewFS(), store: newMemoryStore(), client: &viewerDouble{}, diag: &testkit.Diag{},
 		clock: &testkit.Clock{Ticks: make(chan time.Time)}, procs: &processDouble{},
 		served: make(chan application.Session, 1),
 	}
-	h.workspace = h.files.Workspace()
-	h.deps = application.SessionDeps{
-		Paths: h.files.Paths(), Processes: h.procs,
+	harness.workspace = harness.files.Workspace()
+	harness.deps = application.SessionDeps{
+		Paths: harness.files.Paths(), Processes: harness.procs,
 		OwnerPipe: func(input io.ReadCloser) (io.ReadCloser, error) { return input, nil },
-		Listen:    h.listen, Entropy: strings.NewReader(strings.Repeat("s", 64)), Clock: h.clock,
-		Workspaces: func(string) (application.Workspace, error) { return h.workspace, nil },
-		Registry:   application.NewRegistry(h.store, h.client), Render: testkit.Renderer{},
+		Listen:    harness.listen, Entropy: strings.NewReader(strings.Repeat("s", 64)), Clock: harness.clock,
+		Workspaces: func(string) (application.Workspace, error) { return harness.workspace, nil },
+		Registry:   application.NewRegistry(harness.store, harness.client), Render: testkit.Renderer{},
 		Subscribe: func() (*application.Subscription, error) {
 			_, _, sub := testkit.Subscription()
 			return sub, nil
 		},
-		Diag: h.diag,
+		Diag: harness.diag,
 	}
-	return h
+	return harness
 }
 
 func (h *sessionHarness) listen() (*application.Endpoint, error) {
@@ -123,10 +123,12 @@ func stopOnReady(readies *[]registry.Ready) (io.ReadCloser, func(registry.Ready)
 }
 
 func TestSessionServesUntilTheOwnerSaysStop(t *testing.T) {
-	h := newSessionHarness(t)
+	t.Parallel()
+
+	harness := newSessionHarness(t)
 	var readies []registry.Ready
 	input, ready := stopOnReady(&readies)
-	err := application.NewSessions(h.deps).Run(context.Background(), application.RunCommand{
+	err := application.NewSessions(harness.deps).Run(context.Background(), application.RunCommand{
 		State: "/state", Root: "/workspace", Owner: 1, Selected: "README.md", Input: input, Ready: ready,
 	})
 	if err != nil {
@@ -135,10 +137,10 @@ func TestSessionServesUntilTheOwnerSaysStop(t *testing.T) {
 	if len(readies) != 1 || !strings.HasSuffix(readies[0].URL, "?file=README.md") || readies[0].PID != 2 {
 		t.Fatalf("ready = %+v", readies)
 	}
-	if len(h.store.removed) != 1 || h.store.removed[0] != readies[0].Instance {
-		t.Fatalf("record not removed: %v", h.store.removed)
+	if len(harness.store.removed) != 1 || harness.store.removed[0] != readies[0].Instance {
+		t.Fatalf("record not removed: %v", harness.store.removed)
 	}
-	session := <-h.served
+	session := <-harness.served
 	if session.Browser.Root() != "/workspace" || session.Watcher == nil || session.Record.Instance != readies[0].Instance {
 		t.Fatalf("session = %+v", session)
 	}
@@ -146,18 +148,20 @@ func TestSessionServesUntilTheOwnerSaysStop(t *testing.T) {
 }
 
 func TestSessionEndsWhenTheOwnerExitsOrItsPipeEnds(t *testing.T) {
-	h := newSessionHarness(t)
-	h.procs.answers = []error{nil, application.ErrProcessGone}
+	t.Parallel()
+
+	harness := newSessionHarness(t)
+	harness.procs.answers = []error{nil, application.ErrProcessGone}
 	reader, writer := io.Pipe()
-	defer func() {
+	t.Cleanup(func() {
 		if err := writer.Close(); err != nil {
 			t.Error(err)
 		}
-	}()
-	err := application.NewSessions(h.deps).Run(context.Background(), application.RunCommand{
+	})
+	err := application.NewSessions(harness.deps).Run(context.Background(), application.RunCommand{
 		State: "/state", Root: "/workspace", Owner: 1, Input: reader,
 		Ready: func(registry.Ready) error {
-			go func() { h.clock.Ticks <- time.Time{} }()
+			go func() { harness.clock.Ticks <- time.Time{} }()
 			return nil
 		},
 	})
@@ -176,6 +180,8 @@ func TestSessionEndsWhenTheOwnerExitsOrItsPipeEnds(t *testing.T) {
 }
 
 func TestSessionStartupFailures(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]struct {
 		adapt func(h *sessionHarness)
 		want  string
@@ -183,8 +189,10 @@ func TestSessionStartupFailures(t *testing.T) {
 		"owner pipe": {func(h *sessionHarness) {
 			h.deps.OwnerPipe = func(io.ReadCloser) (io.ReadCloser, error) { return nil, testkit.ErrBoundary }
 		}, "injected boundary failure"},
-		"owner gone": {func(h *sessionHarness) { h.procs.answers = []error{testkit.ErrBoundary} },
-			"owner process is unavailable: injected boundary failure"},
+		"owner gone": {
+			func(h *sessionHarness) { h.procs.answers = []error{testkit.ErrBoundary} },
+			"owner process is unavailable: injected boundary failure",
+		},
 		"listen":  {func(h *sessionHarness) { h.listenErr = testkit.ErrBoundary }, "injected boundary failure"},
 		"entropy": {func(h *sessionHarness) { h.deps.Entropy = strings.NewReader("") }, "draw identity: EOF"},
 		"workspace": {func(h *sessionHarness) {
@@ -196,34 +204,38 @@ func TestSessionStartupFailures(t *testing.T) {
 		"publish": {func(h *sessionHarness) { h.store.publishErr = testkit.ErrBoundary }, "injected boundary failure"},
 		"serve":   {func(h *sessionHarness) { h.serveErr = testkit.ErrBoundary }, "injected boundary failure"},
 	}
-	for name, tc := range cases {
+	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
-			h := newSessionHarness(t)
-			tc.adapt(h)
+			t.Parallel()
+
+			harness := newSessionHarness(t)
+			test.adapt(harness)
 			reader, writer := io.Pipe()
 			defer func() {
 				if err := writer.Close(); err != nil {
 					t.Error(err)
 				}
 			}()
-			err := application.NewSessions(h.deps).Run(context.Background(), application.RunCommand{
+			err := application.NewSessions(harness.deps).Run(context.Background(), application.RunCommand{
 				State: "/state", Root: "/workspace", Owner: 1, Input: reader,
 				Ready: func(registry.Ready) error { return nil },
 			})
-			if err == nil || err.Error() != tc.want {
-				t.Fatalf("error = %v, want %s", err, tc.want)
+			if err == nil || err.Error() != test.want {
+				t.Fatalf("error = %v, want %s", err, test.want)
 			}
 		})
 	}
 }
 
 func TestSessionReportsCleanupFailures(t *testing.T) {
-	h := newSessionHarness(t)
-	h.closeErr = testkit.ErrBoundary
-	h.workspace.CloseErr = testkit.ErrBoundary
-	h.store.removeErr = testkit.ErrBoundary
+	t.Parallel()
+
+	harness := newSessionHarness(t)
+	harness.closeErr = testkit.ErrBoundary
+	harness.workspace.CloseErr = testkit.ErrBoundary
+	harness.store.removeErr = testkit.ErrBoundary
 	input := &failingInput{Reader: strings.NewReader("")}
-	err := application.NewSessions(h.deps).Run(context.Background(), application.RunCommand{
+	err := application.NewSessions(harness.deps).Run(context.Background(), application.RunCommand{
 		State: "/state", Root: "/workspace", Owner: 1, Input: input,
 		Ready: func(registry.Ready) error { return testkit.ErrBoundary },
 	})
@@ -236,25 +248,27 @@ func TestSessionReportsCleanupFailures(t *testing.T) {
 		"listener close: injected boundary failure", "owner input cleanup: injected boundary failure",
 	}
 	for _, line := range want {
-		if !slices.Contains(h.diag.Lines, line) {
-			t.Errorf("missing report %q in %q", line, h.diag.Lines)
+		if !slices.Contains(harness.diag.Lines, line) {
+			t.Errorf("missing report %q in %q", line, harness.diag.Lines)
 		}
 	}
-	h2 := newSessionHarness(t)
+	other := newSessionHarness(t)
 	scanFailure := &failingInput{Reader: errReader{}, closeErr: fs.ErrClosed}
-	err = application.NewSessions(h2.deps).Run(context.Background(), application.RunCommand{
+	err = application.NewSessions(other.deps).Run(context.Background(), application.RunCommand{
 		State: "/state", Root: "/workspace", Owner: 1, Input: scanFailure,
 		Ready: func(registry.Ready) error { return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(h2.diag.Lines, "owner input: injected boundary failure") {
-		t.Fatalf("scan failure report: %q", h2.diag.Lines)
+	if !slices.Contains(other.diag.Lines, "owner input: injected boundary failure") {
+		t.Fatalf("scan failure report: %q", other.diag.Lines)
 	}
 }
 
 func TestServeResolvesTheRootAndInitialFile(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]struct {
 		root, initial string
 		adapt         func(h *sessionHarness)
@@ -279,30 +293,34 @@ func TestServeResolvesTheRootAndInitialFile(t *testing.T) {
 		}},
 		"root file":        {root: "/workspace/z.txt", want: application.ErrRootNotDirectory.Error()},
 		"relative initial": {root: "/workspace", initial: "docs/a.md", want: application.ErrInitialRelative.Error()},
-		"initial rel": {root: "/workspace", initial: "/workspace/z.txt", want: "injected boundary failure",
+		"initial rel": {
+			root: "/workspace", initial: "/workspace/z.txt", want: "injected boundary failure",
 			adapt: func(h *sessionHarness) {
 				h.files.Rel = func(string, string) (string, error) { return "", testkit.ErrBoundary }
-			}},
+			},
+		},
 	}
-	for name, tc := range cases {
+	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
-			h := newSessionHarness(t)
-			if tc.adapt != nil {
-				tc.adapt(h)
+			t.Parallel()
+
+			harness := newSessionHarness(t)
+			if test.adapt != nil {
+				test.adapt(harness)
 			}
 			var readies []registry.Ready
 			input, ready := stopOnReady(&readies)
-			err := application.NewSessions(h.deps).Serve(context.Background(), application.ServeCommand{
-				State: "/state", Root: tc.root, Owner: 1, Initial: tc.initial, Input: input, Ready: ready,
+			err := application.NewSessions(harness.deps).Serve(context.Background(), application.ServeCommand{
+				State: "/state", Root: test.root, Owner: 1, Initial: test.initial, Input: input, Ready: ready,
 			})
-			if tc.want != "" {
-				if err == nil || err.Error() != tc.want {
-					t.Fatalf("error = %v, want %s", err, tc.want)
+			if test.want != "" {
+				if err == nil || err.Error() != test.want {
+					t.Fatalf("error = %v, want %s", err, test.want)
 				}
 				return
 			}
-			if err != nil || len(readies) != 1 || !strings.HasSuffix(readies[0].URL, tc.file) {
-				t.Fatalf("ready = %+v, %v; want suffix %s", readies, err, tc.file)
+			if err != nil || len(readies) != 1 || !strings.HasSuffix(readies[0].URL, test.file) {
+				t.Fatalf("ready = %+v, %v; want suffix %s", readies, err, test.file)
 			}
 		})
 	}
@@ -311,6 +329,7 @@ func TestServeResolvesTheRootAndInitialFile(t *testing.T) {
 // failingInput is an owner pipe whose close fails.
 type failingInput struct {
 	io.Reader
+
 	closeErr error
 }
 

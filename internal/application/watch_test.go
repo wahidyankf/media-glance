@@ -28,21 +28,21 @@ type watchHarness struct {
 
 func newWatchHarness(t *testing.T, renderer testkit.Renderer) *watchHarness {
 	t.Helper()
-	b, files, diag := newBrowserWith(t, renderer)
-	h := &watchHarness{files: files, diag: diag, clock: &testkit.Clock{Ticks: make(chan time.Time)}}
+	browser, files, diag := newBrowserWith(t, renderer)
+	harness := &watchHarness{files: files, diag: diag, clock: &testkit.Clock{Ticks: make(chan time.Time)}}
 	subscribe := func() (*application.Subscription, error) {
-		if h.fail != nil {
-			return nil, h.fail
+		if harness.fail != nil {
+			return nil, harness.fail
 		}
 		events, errs, sub := testkit.Subscription()
-		if h.adapt != nil {
-			h.adapt(sub)
+		if harness.adapt != nil {
+			harness.adapt(sub)
 		}
-		h.subs, h.events, h.errs = append(h.subs, sub), append(h.events, events), append(h.errs, errs)
+		harness.subs, harness.events, harness.errs = append(harness.subs, sub), append(harness.events, events), append(harness.errs, errs)
 		return sub, nil
 	}
-	h.watcher = application.NewWatcher(b, application.WatchDeps{Subscribe: subscribe, Clock: h.clock, Diag: diag})
-	return h
+	harness.watcher = application.NewWatcher(browser, application.WatchDeps{Subscribe: subscribe, Clock: harness.clock, Diag: diag})
+	return harness
 }
 
 // run runs a stream and returns its signals and a channel closed when Run returns.
@@ -60,6 +60,8 @@ func run(ctx context.Context, stream *application.Stream, emitErr error) (chan a
 }
 
 func TestWatchRequestBounds(t *testing.T) {
+	t.Parallel()
+
 	if _, err := application.NewWatchRequest(make([]string, application.MaxWatchPaths+1), ""); kindOf(err) != application.KindInvalid {
 		t.Fatalf("too many folders: %v", err)
 	}
@@ -76,36 +78,40 @@ func TestWatchRequestBounds(t *testing.T) {
 }
 
 func TestWatchStreamSignalsChangesKeepaliveAndFailure(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
-	stream, err := h.watcher.Open(application.WatchRequest{Dirs: []string{"docs", "z.txt", "missing"}, Selected: "README.md"})
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs", "z.txt", "missing"}, Selected: "README.md"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stream.Close()
+	t.Cleanup(stream.Close)
 	want := []string{"/workspace", "/workspace/assets", "/workspace/docs"}
-	if got := h.subs[0].List(); !slices.Equal(sorted(got), want) {
+	if got := harness.subs[0].List(); !slices.Equal(sorted(got), want) {
 		t.Fatalf("watched = %v, want %v", got, want)
 	}
 	signals, done := run(context.Background(), stream, nil)
-	h.events[0] <- struct{}{}
+	harness.events[0] <- struct{}{}
 	if signal := <-signals; signal.Kind != application.SignalChange || signal.Version != 1 {
 		t.Fatalf("change signal: %+v", signal)
 	}
-	h.clock.Ticks <- time.Time{}
+	harness.clock.Ticks <- time.Time{}
 	if signal := <-signals; signal.Kind != application.SignalAlive {
 		t.Fatalf("alive signal: %+v", signal)
 	}
-	h.errs[0] <- testkit.ErrBoundary
+	harness.errs[0] <- testkit.ErrBoundary
 	if signal := <-signals; signal.Kind != application.SignalFailure {
 		t.Fatalf("failure signal: %+v", signal)
 	}
 	<-done
-	if !slices.Contains(h.diag.Lines, "watch events: injected boundary failure") {
-		t.Fatalf("failure report: %q", h.diag.Lines)
+	if !slices.Contains(harness.diag.Lines, "watch events: injected boundary failure") {
+		t.Fatalf("failure report: %q", harness.diag.Lines)
 	}
 }
 
 func TestWatchStreamEndsWithItsSources(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]func(h *watchHarness, cancel context.CancelFunc){
 		"cancelled":     func(_ *watchHarness, cancel context.CancelFunc) { cancel() },
 		"events closed": func(h *watchHarness, _ context.CancelFunc) { close(h.events[0]) },
@@ -120,15 +126,17 @@ func TestWatchStreamEndsWithItsSources(t *testing.T) {
 	}
 	for name, end := range cases {
 		t.Run(name, func(t *testing.T) {
-			h := newWatchHarness(t, testkit.Renderer{})
-			stream, err := h.watcher.Open(application.WatchRequest{})
+			t.Parallel()
+
+			harness := newWatchHarness(t, testkit.Renderer{})
+			stream, err := harness.watcher.Open(application.WatchRequest{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			_, done := run(ctx, stream, testkit.ErrBoundary)
-			end(h, cancel)
+			end(harness, cancel)
 			<-done
 			stream.Close()
 			stream.Close()
@@ -137,43 +145,47 @@ func TestWatchStreamEndsWithItsSources(t *testing.T) {
 }
 
 func TestWatchStreamResubscribesWhenFoldersChange(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
-	stream, err := h.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	signals, done := run(context.Background(), stream, nil)
-	h.files.SameFile = func(a, b fs.FileInfo) bool { return false }
-	h.events[0] <- struct{}{}
+	harness.files.SameFile = func(_, _ fs.FileInfo) bool { return false }
+	harness.events[0] <- struct{}{}
 	if signal := <-signals; signal.Kind != application.SignalChange {
 		t.Fatalf("change signal: %+v", signal)
 	}
-	if len(h.subs) != 2 {
-		t.Fatalf("subscriptions = %d, want a replacement", len(h.subs))
+	if len(harness.subs) != 2 {
+		t.Fatalf("subscriptions = %d, want a replacement", len(harness.subs))
 	}
-	h.fail = testkit.ErrBoundary
-	h.events[1] <- struct{}{}
+	harness.fail = testkit.ErrBoundary
+	harness.events[1] <- struct{}{}
 	if signal := <-signals; signal.Kind != application.SignalFailure {
 		t.Fatalf("failure signal: %+v", signal)
 	}
 	<-done
-	if !slices.Contains(h.diag.Lines, "watch events: create watcher: injected boundary failure") {
-		t.Fatalf("reports: %q", h.diag.Lines)
+	if !slices.Contains(harness.diag.Lines, "watch events: create watcher: injected boundary failure") {
+		t.Fatalf("reports: %q", harness.diag.Lines)
 	}
 }
 
 func TestWatchOpenFailures(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
-	h.fail = testkit.ErrBoundary
-	if _, err := h.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
+	harness.fail = testkit.ErrBoundary
+	if _, err := harness.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
 		t.Fatalf("subscribe failure: %v", err)
 	}
-	h.fail = nil
-	h.adapt = func(sub *application.Subscription) {
+	harness.fail = nil
+	harness.adapt = func(sub *application.Subscription) {
 		sub.Add = func(string) error { return testkit.ErrBoundary }
 		sub.Close = func() error { return testkit.ErrBoundary }
 	}
-	if _, err := h.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
+	if _, err := harness.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
 		t.Fatalf("add failure: %v", err)
 	}
 	want := []string{
@@ -181,80 +193,86 @@ func TestWatchOpenFailures(t *testing.T) {
 		"replacement watcher close: injected boundary failure",
 		"watch setup: subscribe watch directory: injected boundary failure",
 	}
-	if !slices.Equal(h.diag.Lines, want) {
-		t.Fatalf("reports = %q", h.diag.Lines)
+	if !slices.Equal(harness.diag.Lines, want) {
+		t.Fatalf("reports = %q", harness.diag.Lines)
 	}
-	h.diag.Lines = nil
-	h.files.Stat = func(name string) (fs.FileInfo, error) {
+	harness.diag.Lines = nil
+	harness.files.Stat = func(name string) (fs.FileInfo, error) {
 		if name == testkit.Root {
 			return nil, testkit.ErrBoundary
 		}
 		return testkit.NewFS().Stat(name)
 	}
-	if _, err := h.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
+	if _, err := harness.watcher.Open(application.WatchRequest{}); kindOf(err) != application.KindUnavailable {
 		t.Fatalf("stat failure: %v", err)
 	}
 }
 
 func TestWatchStreamReportsCloseFailures(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
-	h.adapt = func(sub *application.Subscription) { sub.Close = func() error { return testkit.ErrBoundary } }
-	stream, err := h.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
+	harness.adapt = func(sub *application.Subscription) { sub.Close = func() error { return testkit.ErrBoundary } }
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	signals, done := run(context.Background(), stream, nil)
-	h.files.SameFile = func(a, b fs.FileInfo) bool { return false }
-	h.events[0] <- struct{}{}
+	harness.files.SameFile = func(_, _ fs.FileInfo) bool { return false }
+	harness.events[0] <- struct{}{}
 	if signal := <-signals; signal.Kind != application.SignalFailure {
 		t.Fatalf("replace failure signal: %+v", signal)
 	}
 	<-done
 	stream.Close()
 	want := []string{"watch events: replace watcher: injected boundary failure", "watcher close: injected boundary failure"}
-	if !slices.Equal(h.diag.Lines, want) {
-		t.Fatalf("reports = %q", h.diag.Lines)
+	if !slices.Equal(harness.diag.Lines, want) {
+		t.Fatalf("reports = %q", harness.diag.Lines)
 	}
 }
 
 func TestWatchStreamSkipsVanishedFoldersAndCountsWatches(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
-	stat := h.files.Stat
-	h.files.Stat = func(name string) (fs.FileInfo, error) {
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
+	stat := harness.files.Stat
+	harness.files.Stat = func(name string) (fs.FileInfo, error) {
 		if name == testkit.Root {
 			return nil, fs.ErrNotExist
 		}
 		return stat(name)
 	}
-	vanished, err := h.watcher.Open(application.WatchRequest{})
-	if err != nil || len(h.subs[0].List()) != 0 {
-		t.Fatalf("vanished root: %v %v", err, h.subs[0].List())
+	vanished, err := harness.watcher.Open(application.WatchRequest{})
+	if err != nil || len(harness.subs[0].List()) != 0 {
+		t.Fatalf("vanished root: %v %v", err, harness.subs[0].List())
 	}
 	vanished.Close()
-	h.files.Stat = stat
-	stream, err := h.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
+	harness.files.Stat = stat
+	stream, err := harness.watcher.Open(application.WatchRequest{Dirs: []string{"docs"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	signals, done := run(context.Background(), stream, nil)
-	h.subs[1].List = func() []string { return nil }
-	h.events[1] <- struct{}{}
+	harness.subs[1].List = func() []string { return nil }
+	harness.events[1] <- struct{}{}
 	<-signals
-	if len(h.subs) != 3 {
-		t.Fatalf("subscriptions = %d", len(h.subs))
+	if len(harness.subs) != 3 {
+		t.Fatalf("subscriptions = %d", len(harness.subs))
 	}
-	h.errs[2] <- testkit.ErrBoundary
+	harness.errs[2] <- testkit.ErrBoundary
 	<-signals
 	<-done
 }
 
 func TestWatchStreamRestartsTheDebounceOnEachEvent(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
 	fired := make(chan time.Time, 1)
 	fired <- time.Time{}
 	stops := []bool{false, true, false}
 	resets := make(chan struct{}, 4)
-	h.clock.Timers = func(time.Duration) *application.Timer {
+	harness.clock.Timers = func(time.Duration) *application.Timer {
 		return &application.Timer{
 			C: fired,
 			Stop: func() bool {
@@ -271,14 +289,14 @@ func TestWatchStreamRestartsTheDebounceOnEachEvent(t *testing.T) {
 			},
 		}
 	}
-	stream, err := h.watcher.Open(application.WatchRequest{})
+	stream, err := harness.watcher.Open(application.WatchRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	signals, done := run(context.Background(), stream, testkit.ErrBoundary)
-	h.events[0] <- struct{}{}
+	harness.events[0] <- struct{}{}
 	<-resets
-	h.events[0] <- struct{}{}
+	harness.events[0] <- struct{}{}
 	<-resets
 	fired <- time.Time{}
 	if signal := <-signals; signal.Kind != application.SignalChange || signal.Version != 1 {
@@ -288,8 +306,10 @@ func TestWatchStreamRestartsTheDebounceOnEachEvent(t *testing.T) {
 }
 
 func TestCanonicalFileParentFollowsLinksWithinTheWorkspace(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
-	files := h.files
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
+	files := harness.files
 	links := map[string]string{
 		"/workspace/rel.md": "docs/a.md", "/workspace/abs.md": "/workspace/assets/x.png",
 		"/workspace/loop.md": "loop.md", "/workspace/broken.md": "",
@@ -315,27 +335,29 @@ func TestCanonicalFileParentFollowsLinksWithinTheWorkspace(t *testing.T) {
 		"abs.md": "/workspace/assets", "loop.md": "", "broken.md": "", "denied.md": "",
 	}
 	for name, want := range cases {
-		if got := h.watcher.CanonicalFileParent(name); got != want {
+		if got := harness.watcher.CanonicalFileParent(name); got != want {
 			t.Errorf("CanonicalFileParent(%q) = %q, want %q", name, got, want)
 		}
 	}
 	files.Eval = func(string) (string, error) { return "", fs.ErrNotExist }
-	if got := h.watcher.CanonicalFileParent("x.md"); got != "" {
+	if got := harness.watcher.CanonicalFileParent("x.md"); got != "" {
 		t.Fatalf("unresolvable parent = %q", got)
 	}
 	files.Eval = func(string) (string, error) { return "/elsewhere", nil }
-	if got := h.watcher.CanonicalFileParent("x.md"); got != "" {
+	if got := harness.watcher.CanonicalFileParent("x.md"); got != "" {
 		t.Fatalf("escaping parent = %q", got)
 	}
 }
 
 func TestWatchPathsFollowSelectedDocumentAssets(t *testing.T) {
-	h := newWatchHarness(t, testkit.Renderer{})
-	h.files.Files["docs/page.md"] = &fstestAsset
-	if got := h.watcher.WatchPaths(nil, "docs/page.md"); !slices.Equal(got, []string{"/workspace", "/workspace/assets", "/workspace/docs"}) {
+	t.Parallel()
+
+	harness := newWatchHarness(t, testkit.Renderer{})
+	harness.files.Files["docs/page.md"] = fstestAsset()
+	if got := harness.watcher.WatchPaths(nil, "docs/page.md"); !slices.Equal(got, []string{"/workspace", "/workspace/assets", "/workspace/docs"}) {
 		t.Fatalf("asset folders = %v", got)
 	}
-	if got := h.watcher.WatchPaths(nil, "big.txt"); !slices.Equal(got, []string{"/workspace"}) {
+	if got := harness.watcher.WatchPaths(nil, "big.txt"); !slices.Equal(got, []string{"/workspace"}) {
 		t.Fatalf("big file folders = %v", got)
 	}
 	failing := newWatchHarness(t, testkit.Renderer{MarkdownErr: testkit.ErrBoundary})
@@ -349,21 +371,21 @@ func TestWatchPathsFollowSelectedDocumentAssets(t *testing.T) {
 	many := make([]string, 0, application.MaxWatchPaths+1)
 	for i := range application.MaxWatchPaths + 1 {
 		name := "d" + strings.Repeat("x", i)
-		h.files.Files[name] = &fstestDir
+		harness.files.Files[name] = fstestDir()
 		many = append(many, name)
 	}
-	if got := h.watcher.WatchPaths(many, ""); len(got) != application.MaxWatchPaths {
+	if got := harness.watcher.WatchPaths(many, ""); len(got) != application.MaxWatchPaths {
 		t.Fatalf("bounded folders = %d", len(got))
 	}
 	calls := 0
-	h.files.Rel = func(base, target string) (string, error) {
+	harness.files.Rel = func(base, target string) (string, error) {
 		calls++
 		if calls == 3 {
 			return "", testkit.ErrBoundary
 		}
 		return testkit.NewFS().Rel(base, target)
 	}
-	if got := h.watcher.WatchPaths([]string{"docs"}, ""); !slices.Equal(got, []string{"/workspace"}) {
+	if got := harness.watcher.WatchPaths([]string{"docs"}, ""); !slices.Equal(got, []string{"/workspace"}) {
 		t.Fatalf("unrelatable folders = %v", got)
 	}
 }

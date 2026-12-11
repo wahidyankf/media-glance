@@ -1,9 +1,15 @@
-package preview
+package preview_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/wahidyankf/media-glance/internal/domain/preview"
+)
 
 func TestPreviewKind(t *testing.T) {
-	for _, tt := range []struct {
+	t.Parallel()
+
+	for _, row := range []struct {
 		name    string
 		content []byte
 		size    int64
@@ -19,9 +25,11 @@ func TestPreviewKind(t *testing.T) {
 		{"unknown", []byte{0, 1, 2}, 3, "download"},
 		{"large.md", []byte("# Plan"), 2*1024*1024 + 1, "download"},
 	} {
-		t.Run(tt.name+tt.want, func(t *testing.T) {
-			if got := PreviewKind(tt.name, tt.content, tt.size); got != tt.want {
-				t.Fatalf("kind=%s want=%s", got, tt.want)
+		t.Run(row.name+row.want, func(t *testing.T) {
+			t.Parallel()
+
+			if got := preview.Kind(row.name, row.content, row.size); got != row.want {
+				t.Fatalf("kind=%s want=%s", got, row.want)
 			}
 		})
 	}

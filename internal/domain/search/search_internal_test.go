@@ -6,6 +6,8 @@ import (
 )
 
 func TestRankSearchOrdersMatchKindsAndFoldsCase(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, path, query string
 		wantRank, first   int
@@ -20,6 +22,8 @@ func TestRankSearchOrdersMatchKindsAndFoldsCase(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.path, func(t *testing.T) {
+			t.Parallel()
+
 			result, ok := Rank(test.name, test.path, Fold(test.query))
 			if !ok || result.rank != test.wantRank || result.first != test.first {
 				t.Fatalf("rank=%d first=%d matched=%t, want rank %d first %d", result.rank, result.first, ok, test.wantRank, test.first)
@@ -33,6 +37,8 @@ func TestRankSearchOrdersMatchKindsAndFoldsCase(t *testing.T) {
 }
 
 func TestSearchCandidateRetentionStaysAtLimitAndKeepsBest(t *testing.T) {
+	t.Parallel()
+
 	results := []Ranked{}
 	truncated := false
 	for index := 99; index >= 0; index-- {
@@ -51,6 +57,8 @@ func TestSearchCandidateRetentionStaysAtLimitAndKeepsBest(t *testing.T) {
 }
 
 func TestSearchResultComparisonUsesEveryScoreField(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		a, b Ranked
@@ -64,6 +72,8 @@ func TestSearchResultComparisonUsesEveryScoreField(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := Less(test.a, test.b); got != test.less {
 				t.Fatalf("less=%t, want %t", got, test.less)
 			}
@@ -72,6 +82,8 @@ func TestSearchResultComparisonUsesEveryScoreField(t *testing.T) {
 }
 
 func TestSearchRunePositionAndEmptySubsequence(t *testing.T) {
+	t.Parallel()
+
 	if got := runePosition("éclair", "air"); got != 3 {
 		t.Fatalf("rune position=%d, want 3", got)
 	}

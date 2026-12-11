@@ -30,14 +30,14 @@ func behaviourAssetsBlock(t *testing.T, css, header string) string {
 		t.Fatalf("stylesheet has no rule matching %s", header)
 	}
 	depth := 1
-	for i := loc[1]; i < len(css); i++ {
-		switch css[i] {
+	for index := loc[1]; index < len(css); index++ {
+		switch css[index] {
 		case '{':
 			depth++
 		case '}':
 			depth--
 			if depth == 0 {
-				return css[loc[1]:i]
+				return css[loc[1]:index]
 			}
 		}
 	}
@@ -89,6 +89,8 @@ func behaviourAssetsHighlightColours(t *testing.T, css, theme string) []string {
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The default sidebar width is 17rem and 11rem in a window 700 pixels wide or narrower
 func TestBehaviourAssetsDefaultSidebarWidthIsSeventeenRemAndElevenRemInNarrowWindows(t *testing.T) {
+	t.Parallel()
+
 	css := behaviourAssetsCSS(t)
 	wide := behaviourAssetsValue(t, behaviourAssetsBlock(t, css, `(?m)^\.layout \{`), "--sidebar-width")
 	narrowMedia := behaviourAssetsBlock(t, css, `(?m)^@media \(max-width: 700px\) \{`)
@@ -110,12 +112,14 @@ func TestBehaviourAssetsDefaultSidebarWidthIsSeventeenRemAndElevenRemInNarrowWin
 
 // @scenario specs/behaviours/viewer-shell.feature: The viewer loads its four font families from its own address
 func TestBehaviourAssetsFontFacesAreServedByTheViewer(t *testing.T) {
-	h := newTestHost(t)
+	t.Parallel()
+
+	host := newTestHost(t)
 	css := behaviourAssetsCSS(t)
 	family := regexp.MustCompile(`font-family:\s*"([^"]+)"`)
 	source := regexp.MustCompile(`url\("([^"]+)"\)`)
 	families := map[string]bool{}
-	v := unitViewer(t, h)
+	view := unitViewer(t, host)
 	for _, face := range regexp.MustCompile(`(?s)@font-face \{(.*?)\}`).FindAllStringSubmatch(css, -1) {
 		name := family.FindStringSubmatch(face[1])
 		src := source.FindStringSubmatch(face[1])
@@ -126,7 +130,7 @@ func TestBehaviourAssetsFontFacesAreServedByTheViewer(t *testing.T) {
 			t.Fatalf("font %s is not loaded from the viewer's own address", src[1])
 		}
 		families[name[1]] = true
-		w := unitResponse(t, v, "GET", src[1], 200)
+		w := unitResponse(t, view, "GET", src[1], 200)
 		if got := w.Header().Get("Content-Type"); got != "font/woff2" {
 			t.Fatalf("%s content type %q, want font/woff2", src[1], got)
 		}
@@ -143,6 +147,8 @@ func TestBehaviourAssetsFontFacesAreServedByTheViewer(t *testing.T) {
 
 // @scenario specs/behaviours/viewer-shell.feature: The document column stops at 123 characters without changing text size
 func TestBehaviourAssetsDocumentColumnStopsAt123CharactersWithoutChangingTextSize(t *testing.T) {
+	t.Parallel()
+
 	css := behaviourAssetsCSS(t)
 	column := behaviourAssetsBlock(t, css, `(?m)^\.document \{`)
 	if got := behaviourAssetsValue(t, column, "max-width"); got != "123ch" {
@@ -159,6 +165,8 @@ func TestBehaviourAssetsDocumentColumnStopsAt123CharactersWithoutChangingTextSiz
 
 // @scenario specs/behaviours/theme.feature: Images keep their own colours after a theme switch
 func TestBehaviourAssetsImagesAreNotInvertedOrRecoloured(t *testing.T) {
+	t.Parallel()
+
 	css := behaviourAssetsCSS(t)
 	for _, property := range []string{"filter", "invert(", "mix-blend-mode", "backdrop-filter"} {
 		if strings.Contains(css, property) {
@@ -173,9 +181,11 @@ func TestBehaviourAssetsImagesAreNotInvertedOrRecoloured(t *testing.T) {
 
 // @scenario specs/behaviours/theme.feature: Syntax highlight colours switch with the theme
 func TestBehaviourAssetsSyntaxHighlightColoursSwitchToTheDarkSet(t *testing.T) {
-	h := newTestHost(t)
-	v := unitViewer(t, h)
-	css := unitResponse(t, v, "GET", "syntax.css", 200).Body.String()
+	t.Parallel()
+
+	host := newTestHost(t)
+	view := unitViewer(t, host)
+	css := unitResponse(t, view, "GET", "syntax.css", 200).Body.String()
 	if slices.Equal(behaviourAssetsHighlightColours(t, css, "light"), behaviourAssetsHighlightColours(t, css, "dark")) {
 		t.Fatal("dark mode highlight colours are the same as the light mode colours")
 	}

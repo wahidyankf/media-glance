@@ -105,15 +105,15 @@ func (b *Browser) Tree(name string) (Tree, error) {
 			continue
 		}
 		rel := filepath.ToSlash(filepath.Join(name, entry.Name()))
-		_, fi, err := b.resolve(rel)
+		_, info, err := b.resolve(rel)
 		if err != nil {
 			continue
 		}
 		kind := workspace.KindFile
-		if fi.IsDir() {
+		if info.IsDir() {
 			kind = workspace.KindDirectory
 		}
-		listed = append(listed, workspace.Entry{Name: entry.Name(), Path: rel, Kind: kind, Size: fi.Size()})
+		listed = append(listed, workspace.Entry{Name: entry.Name(), Path: rel, Kind: kind, Size: info.Size()})
 	}
 	workspace.SortEntries(listed)
 	return Tree{Path: name, Entries: listed}, nil
@@ -130,8 +130,8 @@ func (b *Browser) File(name string) (FileView, error) {
 		return FileView{}, failure(KindForbidden, textCannotReadFile, err)
 	}
 	defer func() {
-		if err := file.Close(); err != nil {
-			b.deps.Diag.Report("file close", err)
+		if closeErr := file.Close(); closeErr != nil {
+			b.deps.Diag.Report("file close", closeErr)
 		}
 	}()
 	limit := int64(preview.PreviewLimit)
@@ -143,7 +143,7 @@ func (b *Browser) File(name string) (FileView, error) {
 		return FileView{}, failure(KindInternal, textCannotReadFile, err)
 	}
 	view := FileView{
-		Path: name, Name: filepath.Base(name), Kind: preview.PreviewKind(name, content, info.Size()), Size: info.Size(),
+		Path: name, Name: filepath.Base(name), Kind: preview.Kind(name, content, info.Size()), Size: info.Size(),
 		URL: "api/raw?path=" + url.QueryEscape(name),
 	}
 	switch view.Kind {

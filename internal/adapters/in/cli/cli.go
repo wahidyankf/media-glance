@@ -90,7 +90,7 @@ func (a *App) parse(args []string) (commandFlags, error) {
 	flags.StringVar(&parsed.initial, "initial-file", "", "initial absolute file or empty")
 	flags.StringVar(&parsed.instance, "instance", "", "server identity to stop")
 	if err := flags.Parse(args[1:]); err != nil {
-		return parsed, err
+		return parsed, err //nolint:wrapcheck // the flag error text is part of the command line output
 	}
 	if flags.NArg() != 0 || !filepath.IsAbs(parsed.state) {
 		return parsed, ErrStateDir
@@ -136,5 +136,5 @@ func (a *App) serve(ctx context.Context, parsed commandFlags) error {
 
 // write prints value as one JSON line.
 func (a *App) write(value any) error {
-	return json.NewEncoder(a.Stdout).Encode(value)
+	return json.NewEncoder(a.Stdout).Encode(value) //nolint:wrapcheck // a failed ready line is reported as it is
 }

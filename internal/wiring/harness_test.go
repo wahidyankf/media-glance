@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
 	"os"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/wahidyankf/media-glance/internal/testkit"
 
 	"github.com/wahidyankf/media-glance/internal/adapters/in/httpapi"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/fsworkspace"
@@ -57,123 +58,130 @@ func newTestHost(t *testing.T) *testHost {
 }
 
 // live returns a host whose every call forwards to the test host's current call.
-func (h *testHost) live() wiring.Host {
+func (host *testHost) live() wiring.Host {
 	return wiring.Host{
-		Args: h.Args, Stdin: h.Stdin, Stdout: h.Stdout, Stderr: h.Stderr,
-		OpenRoot:     func(root string) (application.Workspace, error) { return h.OpenRoot(root) },
-		Markdown:     func(source []byte, document string) (string, []string, error) { return h.Markdown(source, document) },
-		StyleSheet:   func() ([]byte, error) { return h.StyleSheet() },
-		Server:       func(handler http.Handler) httpapi.Lifecycle { return h.Server(handler) },
-		Listen:       func(network, address string) (net.Listener, error) { return h.Listen(network, address) },
-		Subscription: func() (*application.Subscription, error) { return h.Subscription() },
-		MimeType:     func(extension string) string { return h.MimeType(extension) },
+		Args: host.Args, Stdin: host.Stdin, Stdout: host.Stdout, Stderr: host.Stderr,
+		OpenRoot:     func(root string) (application.Workspace, error) { return host.OpenRoot(root) },
+		Markdown:     func(source []byte, document string) (string, []string, error) { return host.Markdown(source, document) },
+		StyleSheet:   func() ([]byte, error) { return host.StyleSheet() },
+		Server:       func(handler http.Handler) httpapi.Lifecycle { return host.Server(handler) },
+		Listen:       testkit.Forward(func() testkit.ListenFunc { return host.Listen }),
+		Subscription: func() (*application.Subscription, error) { return host.Subscription() },
+		MimeType:     func(extension string) string { return host.MimeType(extension) },
 		Request: func(request *http.Request, timeout time.Duration) (*http.Response, error) {
-			return h.Request(request, timeout)
+			return host.Request(request, timeout)
 		},
-		Eval:     func(path string) (string, error) { return h.Eval(path) },
-		Rel:      func(base, target string) (string, error) { return h.Rel(base, target) },
-		Stat:     func(path string) (fs.FileInfo, error) { return h.Stat(path) },
-		Lstat:    func(path string) (fs.FileInfo, error) { return h.Lstat(path) },
-		Readlink: func(path string) (string, error) { return h.Readlink(path) },
-		SameFile: func(a, b fs.FileInfo) bool { return h.SameFile(a, b) },
-		ReadFile: func(path string) ([]byte, error) { return h.ReadFile(path) },
-		ReadDir:  func(path string) ([]fs.DirEntry, error) { return h.ReadDir(path) },
-		Mkdir:    func(path string, mode fs.FileMode) error { return h.Mkdir(path, mode) },
-		Chmod:    func(path string, mode fs.FileMode) error { return h.Chmod(path, mode) },
-		Remove:   func(path string) error { return h.Remove(path) },
-		Link:     func(oldname, newname string) error { return h.Link(oldname, newname) },
-		Temp:     func(dir, pattern string) (wiring.TempFile, error) { return h.Temp(dir, pattern) },
-		Random:   func(b []byte) (int, error) { return h.Random(b) },
-		Now:      func() time.Time { return h.Now() },
-		NewTimer: func(d time.Duration) *application.Timer { return h.NewTimer(d) },
-		Ticker:   func(d time.Duration) *time.Ticker { return h.Ticker(d) },
-		After:    func(d time.Duration, f func()) *time.Timer { return h.After(d, f) },
-		PID:      func() int { return h.PID() },
-		Kill:     func(pid int, signal syscall.Signal) error { return h.Kill(pid, signal) },
+		Eval:     func(path string) (string, error) { return host.Eval(path) },
+		Rel:      func(base, target string) (string, error) { return host.Rel(base, target) },
+		Stat:     func(path string) (fs.FileInfo, error) { return host.Stat(path) },
+		Lstat:    func(path string) (fs.FileInfo, error) { return host.Lstat(path) },
+		Readlink: func(path string) (string, error) { return host.Readlink(path) },
+		SameFile: func(a, b fs.FileInfo) bool { return host.SameFile(a, b) },
+		ReadFile: func(path string) ([]byte, error) { return host.ReadFile(path) },
+		ReadDir:  func(path string) ([]fs.DirEntry, error) { return host.ReadDir(path) },
+		Mkdir:    func(path string, mode fs.FileMode) error { return host.Mkdir(path, mode) },
+		Chmod:    func(path string, mode fs.FileMode) error { return host.Chmod(path, mode) },
+		Remove:   func(path string) error { return host.Remove(path) },
+		Link:     func(oldname, newname string) error { return host.Link(oldname, newname) },
+		Temp:     func(dir, pattern string) (wiring.TempFile, error) { return host.Temp(dir, pattern) },
+		Random:   func(b []byte) (int, error) { return host.Random(b) },
+		Now:      func() time.Time { return host.Now() },
+		NewTimer: func(d time.Duration) *application.Timer { return host.NewTimer(d) },
+		Ticker:   func(d time.Duration) *time.Ticker { return host.Ticker(d) },
+		After:    func(d time.Duration, f func()) *time.Timer { return host.After(d, f) },
+		PID:      func() int { return host.PID() },
+		Kill:     func(pid int, signal syscall.Signal) error { return host.Kill(pid, signal) },
 		Notify: func(ctx context.Context, signals ...os.Signal) (context.Context, context.CancelFunc) {
-			return h.Notify(ctx, signals...)
+			return host.Notify(ctx, signals...)
 		},
-		Dup:       func(fd int) (int, error) { return h.Dup(fd) },
-		Nonblock:  func(fd int, nonblocking bool) error { return h.Nonblock(fd, nonblocking) },
-		CloseFD:   func(fd int) error { return h.CloseFD(fd) },
-		CloseExec: func(fd int) { h.CloseExec(fd) },
-		CloseFile: func(c io.Closer) error { return h.CloseFile(c) },
-		NewFile:   func(fd uintptr, name string) io.ReadCloser { return h.NewFile(fd, name) },
+		Dup:       func(fd int) (int, error) { return host.Dup(fd) },
+		Nonblock:  func(fd int, nonblocking bool) error { return host.Nonblock(fd, nonblocking) },
+		CloseFD:   func(fd int) error { return host.CloseFD(fd) },
+		CloseExec: func(fd int) { host.CloseExec(fd) },
+		CloseFile: func(c io.Closer) error { return host.CloseFile(c) },
+		NewFile:   func(fd uintptr, name string) io.ReadCloser { return host.NewFile(fd, name) },
 	}
 }
 
 // program assembles the program over the host's current calls.
-func (h *testHost) program() *wiring.Program { return wiring.Build(h.live()) }
+func (host *testHost) program() *wiring.Program { return wiring.Build(host.live()) }
 
 // main runs the command line as the binary does and passes a failure status to exit.
-func (h *testHost) main() {
-	if code := wiring.Run(context.Background(), h.live()); code != 0 {
-		h.exit(code)
+func (host *testHost) main() {
+	if code := wiring.Run(context.Background(), host.live()); code != 0 {
+		host.exit(code)
 	}
 }
 
 // run runs one command over the given streams and returns its failure.
-func (h *testHost) run(args []string, input io.ReadCloser, output io.Writer) error {
-	host := h.live()
-	host.Stdin, host.Stdout = input, output
-	return wiring.Build(host).CLI.Execute(context.Background(), args)
+func (host *testHost) run(args []string, input io.ReadCloser, output io.Writer) error {
+	streams := host.live()
+	streams.Stdin, streams.Stdout = input, output
+	return wiring.Build(streams).CLI.Execute(context.Background(), args)
 }
 
 // serve runs a session over a canonical root until it stops, writing the ready line to output.
-func (h *testHost) serve(ctx context.Context, root, state, initial string, owner int, input io.ReadCloser, output io.Writer) error {
-	return h.program().Sessions.Run(ctx, application.RunCommand{
-		State: state, Root: root, Owner: owner, Selected: initial, Input: input,
+func (host *testHost) serve(ctx context.Context, root, state string, owner int, input io.ReadCloser, output io.Writer) error {
+	return host.program().Sessions.Run(ctx, application.RunCommand{
+		State: state, Root: root, Owner: owner, Input: input,
 		Ready: func(ready registry.Ready) error { return json.NewEncoder(output).Encode(ready) },
 	})
 }
 
-func (h *testHost) probe(ctx context.Context, record registryRecord) error {
-	return h.program().Registry.Probe(ctx, record)
+func (host *testHost) probe(ctx context.Context, record registryRecord) error {
+	return host.program().Registry.Probe(ctx, record)
 }
 
-func (h *testHost) listServers(ctx context.Context, state string) ([]readyRecord, error) {
-	return h.program().Registry.List(ctx, state)
+func (host *testHost) listServers(ctx context.Context, state string) ([]readyRecord, error) {
+	return host.program().Registry.List(ctx, state)
 }
 
-func (h *testHost) stopServer(ctx context.Context, state, instance string) error {
-	return h.program().Registry.Stop(ctx, state, instance)
+func (host *testHost) stopServer(ctx context.Context, state, instance string) error {
+	return host.program().Registry.Stop(ctx, state, instance)
 }
 
 // newRecord draws the record of a viewer from the host's random source, process, and clock.
-func (h *testHost) newRecord(root string, port, owner int, initial string) (registryRecord, error) {
-	return registry.New(h.program().Entropy, registry.Params{
-		Root: root, Port: port, Owner: owner, Initial: initial, PID: h.PID(), Started: h.Now(),
+func (host *testHost) newRecord(root string, port, owner int, initial string) (registryRecord, error) {
+	return registry.New(host.program().Entropy, registry.Params{
+		Root: root, Port: port, Owner: owner, Initial: initial, PID: host.PID(), Started: host.Now(),
 	})
 }
 
-func (h *testHost) writeRecord(state string, record registryRecord) error {
-	return h.program().Store.Publish(state, record)
+func (host *testHost) writeRecord(state string, record registryRecord) error {
+	return host.program().Store.Publish(state, record)
 }
 
-func (h *testHost) stageRecord(state string, record registryRecord) (string, error) {
-	return h.program().Store.Stage(state, record)
+func (host *testHost) stageRecord(state string, record registryRecord) (string, error) {
+	return host.program().Store.Stage(state, record)
 }
 
-func (h *testHost) publishRecord(state string, record registryRecord, temporary string) error {
-	return h.program().Store.Commit(state, record, temporary)
+func (host *testHost) publishRecord(state string, record registryRecord, temporary string) error {
+	return host.program().Store.Commit(state, record, temporary)
 }
 
-func (h *testHost) removeRecord(state, instance string) error {
-	return h.program().Store.Remove(state, instance)
+func (host *testHost) removeRecord(state, instance string) error {
+	return host.program().Store.Remove(state, instance)
 }
 
-func (h *testHost) readRecord(state, instance string) (registryRecord, []byte, error) {
-	return h.program().Store.Read(state, instance)
+// readRecord reads one record from the "/state" registry directory.
+func (host *testHost) readRecord(instance string) (registryRecord, []byte, error) {
+	return host.program().Store.Read("/state", instance)
 }
 
-func (h *testHost) listenPort() (net.Listener, int, error) { return httpapi.ListenPort(h.Listen) }
+func (host *testHost) listenPort() (io.Closer, int, error) {
+	listener, port, err := httpapi.ListenPort(host.Listen)
+	if err != nil {
+		return nil, port, err
+	}
+	return listener, port, nil
+}
 
-func (h *testHost) resolvePath(root, name string) (string, fs.FileInfo, error) {
-	return application.ResolvePath(h.program().Paths, root, name)
+func (host *testHost) resolvePath(root, name string) (string, fs.FileInfo, error) {
+	return application.ResolvePath(host.program().Paths, root, name)
 }
 
 // openWorkspace opens a workspace on the host file system.
-func (h *testHost) openWorkspace(name string) (workspaceFiles, error) {
+func (host *testHost) openWorkspace(name string) (*fsworkspace.Rooted, error) {
 	return fsworkspace.NewOpener(fsworkspace.System()).Open(name)
 }
 
@@ -183,47 +191,47 @@ type viewer struct {
 	files  workspaceFiles
 	record registryRecord
 	stop   func()
-	h      *testHost
+	host   *testHost
 }
 
-func (v *viewer) browser() *application.Browser {
-	p := v.h.program()
-	return application.NewBrowser(v.root, v.files, application.BrowseDeps{
+func (view *viewer) browser() *application.Browser {
+	p := view.host.program()
+	return application.NewBrowser(view.root, view.files, application.BrowseDeps{
 		Paths: p.Paths, Render: p.Render, Clock: p.Clock, Diag: p.Diag,
 	})
 }
 
-func (v *viewer) watcher() *application.Watcher {
-	p := v.h.program()
-	return application.NewWatcher(v.browser(), application.WatchDeps{
-		Subscribe: func() (*application.Subscription, error) { return v.h.Subscription() }, Clock: p.Clock, Diag: p.Diag,
+func (view *viewer) watcher() *application.Watcher {
+	p := view.host.program()
+	return application.NewWatcher(view.browser(), application.WatchDeps{
+		Subscribe: func() (*application.Subscription, error) { return view.host.Subscription() }, Clock: p.Clock, Diag: p.Diag,
 	})
 }
 
-func (v *viewer) handler() *httpapi.Handler {
+func (view *viewer) handler() *httpapi.Handler {
 	return httpapi.NewHandler(application.Session{
-		Record: v.record, Browser: v.browser(), Watcher: v.watcher(), Stop: v.stop,
-	}, v.h.program().Handler)
+		Record: view.record, Browser: view.browser(), Watcher: view.watcher(), Stop: view.stop,
+	}, view.host.program().Handler)
 }
 
-func (v *viewer) ServeHTTP(w http.ResponseWriter, r *http.Request) { v.handler().ServeHTTP(w, r) }
+func (view *viewer) ServeHTTP(w http.ResponseWriter, r *http.Request) { view.handler().ServeHTTP(w, r) }
 
-func (v *viewer) events(w http.ResponseWriter, r *http.Request) { v.handler().Events(w, r) }
+func (view *viewer) events(w http.ResponseWriter, r *http.Request) { view.handler().Events(w, r) }
 
-func (v *viewer) syntaxCSS(w http.ResponseWriter, r *http.Request) { v.handler().SyntaxCSS(w, r) }
+func (view *viewer) syntaxCSS(w http.ResponseWriter, r *http.Request) { view.handler().SyntaxCSS(w, r) }
 
-func (v *viewer) canonicalFileParent(name string) string {
-	return v.watcher().CanonicalFileParent(name)
+func (view *viewer) canonicalFileParent(name string) string {
+	return view.watcher().CanonicalFileParent(name)
 }
 
-func (v *viewer) watchPaths(dirs []string, selected string) []string {
-	return v.watcher().WatchPaths(dirs, selected)
+func (view *viewer) watchPaths(dirs []string, selected string) []string {
+	return view.watcher().WatchPaths(dirs, selected)
 }
 
 // searchWorkspace walks the workspace within limits on a clock that reads now.
-func (v *viewer) searchWorkspace(ctx context.Context, query string, limits search.Limits, now func() time.Time) ([]search.Entry, bool) {
-	p := v.h.program()
-	return application.NewBrowser(v.root, v.files, application.BrowseDeps{
+func (view *viewer) searchWorkspace(ctx context.Context, query string, limits search.Limits, now func() time.Time) ([]search.Entry, bool) {
+	p := view.host.program()
+	return application.NewBrowser(view.root, view.files, application.BrowseDeps{
 		Paths: p.Paths, Render: p.Render, Clock: fixedClock{Clock: p.Clock, now: now}, Diag: p.Diag,
 	}).Scan(ctx, query, limits)
 }

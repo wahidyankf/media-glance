@@ -14,6 +14,8 @@ import (
 var errSyntaxCSSWrite = errors.New("syntax css writer failed")
 
 func TestHighlightFileRecognizesCommonLanguagesAndPreservesCRLF(t *testing.T) {
+	t.Parallel()
+
 	for name, source := range map[string]string{
 		"example.py": "def greet(name):\n\treturn name\n",
 		"EXAMPLE.PY": "def greet(name):\n\treturn name\n",
@@ -23,6 +25,8 @@ func TestHighlightFileRecognizesCommonLanguagesAndPreservesCRLF(t *testing.T) {
 		"Dockerfile": "FROM alpine:3.20\n",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			got, ok := HighlightFile(name, []byte(source))
 			if !ok || !strings.Contains(got, `<span class="`) {
 				t.Fatalf("source was not highlighted: %s", got)
@@ -40,6 +44,8 @@ func TestHighlightFileRecognizesCommonLanguagesAndPreservesCRLF(t *testing.T) {
 }
 
 func TestHighlightFileEscapesCRLFForBrowserTextPreservation(t *testing.T) {
+	t.Parallel()
+
 	source := []byte("package example\r\nfunc main() {}\r\n")
 	highlighted, ok := HighlightFile("example.go", source)
 	if !ok {
@@ -59,6 +65,8 @@ func TestHighlightFileEscapesCRLFForBrowserTextPreservation(t *testing.T) {
 }
 
 func TestHighlightFileFallsBackForUnknownAndOversizedFiles(t *testing.T) {
+	t.Parallel()
+
 	if got, ok := HighlightFile("example.unknown-language", []byte("<plain>\n")); ok || got != "" {
 		t.Fatalf("unknown language highlight=%q ok=%t", got, ok)
 	}
@@ -72,17 +80,19 @@ func TestHighlightFileFallsBackForUnknownAndOversizedFiles(t *testing.T) {
 }
 
 func TestHighlightHTMLFallsBackWhenLexerPipelineErrorsOrChangesText(t *testing.T) {
+	t.Parallel()
+
 	source := []byte("print('exact')")
 	if got, ok := highlightHTMLWith("example.py", "", source,
 		func(chroma.Lexer, *chroma.TokeniseOptions, string) ([]chroma.Token, error) {
 			return nil, errSyntaxCSSWrite
-		}, syntaxFormatter.Format); ok || got != "" {
+		}, syntaxFormatter().Format); ok || got != "" {
 		t.Fatalf("tokenizer error highlight=%q ok=%t", got, ok)
 	}
 	if got, ok := highlightHTMLWith("example.py", "", source,
 		func(chroma.Lexer, *chroma.TokeniseOptions, string) ([]chroma.Token, error) {
 			return []chroma.Token{{Type: chroma.Text, Value: "modified"}}, nil
-		}, syntaxFormatter.Format); ok || got != "" {
+		}, syntaxFormatter().Format); ok || got != "" {
 		t.Fatalf("modified source highlight=%q ok=%t", got, ok)
 	}
 	if got, ok := highlightHTMLWith("example.py", "", source, chroma.Tokenise,
@@ -92,6 +102,8 @@ func TestHighlightHTMLFallsBackWhenLexerPipelineErrorsOrChangesText(t *testing.T
 }
 
 func TestSyntaxCSSContainsBothGithubModes(t *testing.T) {
+	t.Parallel()
+
 	css, err := SyntaxCSS()
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +116,8 @@ func TestSyntaxCSSContainsBothGithubModes(t *testing.T) {
 }
 
 func TestSyntaxCSSWriteFailureIsReturned(t *testing.T) {
+	t.Parallel()
+
 	_, err := syntaxCSS(func(io.Writer, *chroma.Style) error { return errSyntaxCSSWrite })
 	if !errors.Is(err, errSyntaxCSSWrite) {
 		t.Fatalf("stylesheet write error=%v", err)

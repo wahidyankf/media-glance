@@ -11,6 +11,8 @@ import (
 )
 
 func TestDoublesBehaveAsDocumented(t *testing.T) {
+	t.Parallel()
+
 	files := testkit.NewFS()
 	paths := files.Paths()
 	if _, err := paths.Lstat("/workspace/z.txt"); err != nil {
@@ -32,10 +34,21 @@ func TestDoublesBehaveAsDocumented(t *testing.T) {
 		t.Fatal("unstatable folder opened")
 	}
 	files.Stat = stat
+	checkReadDirDouble(t, workspace)
+	if testkit.Key("/workspace") != "." || testkit.Key("/workspace/docs/a.md") != "docs/a.md" {
+		t.Fatal("key")
+	}
+}
+
+// checkReadDirDouble checks the batched folder double: its reads, its refusal to read bytes, and its close.
+func checkReadDirDouble(t *testing.T, workspace *testkit.Workspace) {
+	t.Helper()
 	reads := 0
 	workspace.OpenDirs = func(string) (fs.ReadDirFile, error) {
-		return &testkit.ReadDir{OnRead: func() { reads++ }, OnClose: func() error { return testkit.ErrBoundary },
-			Entries: make([]fs.DirEntry, 3)}, nil
+		return &testkit.ReadDir{
+			OnRead: func() { reads++ }, OnClose: func() error { return testkit.ErrBoundary },
+			Entries: make([]fs.DirEntry, 3),
+		}, nil
 	}
 	dir, err := workspace.OpenDir("docs")
 	if err != nil {
@@ -53,12 +66,11 @@ func TestDoublesBehaveAsDocumented(t *testing.T) {
 	if err := dir.Close(); !errors.Is(err, testkit.ErrBoundary) {
 		t.Fatalf("close folder: %v", err)
 	}
-	if testkit.Key("/workspace") != "." || testkit.Key("/workspace/docs/a.md") != "docs/a.md" {
-		t.Fatal("key")
-	}
 }
 
 func TestClockDoubles(t *testing.T) {
+	t.Parallel()
+
 	at := time.Unix(9, 0)
 	clock := &testkit.Clock{NowFn: func() time.Time { return at }}
 	if !clock.Now().Equal(at) {
@@ -93,6 +105,8 @@ func TestClockDoubles(t *testing.T) {
 }
 
 func TestReadStreamFailures(t *testing.T) {
+	t.Parallel()
+
 	files := testkit.NewFS()
 	stream, err := files.Open("/workspace/z.txt")
 	if err != nil {

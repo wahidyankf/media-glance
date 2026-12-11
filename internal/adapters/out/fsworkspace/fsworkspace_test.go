@@ -37,7 +37,7 @@ func TestRootedWorkspaceAdapter(t *testing.T) {
 	if _, e := fsworkspace.NewOpener(ops).Open("/workspace"); !errors.Is(e, errBoundary) {
 		t.Fatal(e)
 	}
-	ops.OpenRoot = func(string) (*os.Root, error) { return nil, nil }
+	ops.OpenRoot = func(string) (*os.Root, error) { return new(os.Root), nil }
 	if _, e := fsworkspace.NewOpener(ops).Open("/workspace"); e != nil {
 		t.Fatal(e)
 	}
@@ -48,7 +48,13 @@ func TestRootedWorkspaceAdapter(t *testing.T) {
 	native := &fakeNativeRoot{info: info}
 	ops.ReadDir = func(*os.File, int) ([]fs.DirEntry, error) { return nil, nil }
 	ops.CloseFile = func(io.Closer) error { return nil }
-	root := fsworkspace.NewRooted(native, ops)
+	checkRootedForwarding(t, native, fsworkspace.NewRooted(native, ops))
+	checkRootedReadDir(t, native, ops)
+}
+
+// checkRootedForwarding checks that a rooted workspace forwards each call to its native root.
+func checkRootedForwarding(t *testing.T, native *fakeNativeRoot, root *fsworkspace.Rooted) {
+	t.Helper()
 	if _, e := root.Open("file"); e != nil || native.seen != "file" {
 		t.Fatal(native.seen, e)
 	}
@@ -61,6 +67,12 @@ func TestRootedWorkspaceAdapter(t *testing.T) {
 	if e := root.Close(); e != nil {
 		t.Fatal(e)
 	}
+}
+
+// checkRootedReadDir checks how a rooted workspace lists a folder and reports open, read, and close failures.
+func checkRootedReadDir(t *testing.T, native *fakeNativeRoot, ops fsworkspace.Ops) {
+	t.Helper()
+	root := fsworkspace.NewRooted(native, ops)
 	native.openErr = errBoundary
 	if _, e := root.ReadDir("dir"); e == nil {
 		t.Fatal("open directory")
@@ -115,22 +127,28 @@ func TestPathsForwardEachCall(t *testing.T) {
 		Readlink:     func(p string) (string, error) { calls = append(calls, "readlink "+p); return "t", nil },
 		SameFile:     func(a, b fs.FileInfo) bool { calls = append(calls, "same"); return a == b },
 	})
-	if v, err := paths.EvalSymlinks("/a"); v != "/a" || err != nil {
-		t.Fatal(v, err)
-	}
-	if v, err := paths.Rel("/a", "/a/x"); v != "x" || err != nil {
-		t.Fatal(v, err)
-	}
+	checkPathNames(t, paths)
 	if v, err := paths.Stat("/a"); v != info || err != nil {
 		t.Fatal(v, err)
 	}
 	if v, err := paths.Lstat("/a"); v != info || err != nil {
 		t.Fatal(v, err)
 	}
-	if v, err := paths.Readlink("/l"); v != "t" || err != nil {
-		t.Fatal(v, err)
-	}
 	if !paths.SameFile(info, info) || len(calls) != 6 {
 		t.Fatal(calls)
+	}
+}
+
+// checkPathNames checks the calls that answer with a name.
+func checkPathNames(t *testing.T, paths *fsworkspace.Paths) {
+	t.Helper()
+	if v, err := paths.EvalSymlinks("/a"); v != "/a" || err != nil {
+		t.Fatal(v, err)
+	}
+	if v, err := paths.Rel("/a", "/a/x"); v != "x" || err != nil {
+		t.Fatal(v, err)
+	}
+	if v, err := paths.Readlink("/l"); v != "t" || err != nil {
+		t.Fatal(v, err)
 	}
 }

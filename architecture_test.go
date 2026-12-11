@@ -81,10 +81,12 @@ func TestArchitectureProductionPackagesFollowTheLayers(t *testing.T) {
 	}
 }
 
-// skippedDirectories holds generated, vendored, and tool directories that contain no module source.
-var skippedDirectories = map[string]bool{
-	".git": true, ".deps": true, "node_modules": true, "worktrees": true, "build": true, "dist": true,
-	"local-tmp": true, "coverage": true, ".coverage": true, "test-results": true, "playwright-report": true,
+// skippedDirectory reports whether name is a generated, vendored, or tool directory that holds no module source.
+func skippedDirectory(name string) bool {
+	return map[string]bool{
+		".git": true, ".deps": true, "node_modules": true, "worktrees": true, "build": true, "dist": true,
+		"local-tmp": true, "coverage": true, ".coverage": true, "test-results": true, "playwright-report": true,
+	}[name]
 }
 
 // productionImports maps each package directory to the imports of its production files, read without type checking.
@@ -96,54 +98,77 @@ func productionImports(fsys fs.FS) (map[string][]string, error) {
 			return err
 		}
 		if entry.IsDir() {
-			if name != "." && (skippedDirectories[name] || strings.HasPrefix(entry.Name(), ".") || name == "web/vendor") {
-				return fs.SkipDir
-			}
-			return nil
+			return skipDirectory(name, entry)
 		}
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			return nil
 		}
-		source, err := fs.ReadFile(fsys, name)
+		imports, err := fileImports(fsys, files, name)
 		if err != nil {
 			return err
 		}
-		parsed, err := parser.ParseFile(files, name, source, parser.ImportsOnly)
-		if err != nil {
-			return err
-		}
-		pkg := path.Dir(name)
-		if pkg == "." {
-			pkg = ""
-		}
-		imports := packages[pkg]
-		for _, spec := range parsed.Imports {
-			value, err := strconv.Unquote(spec.Path.Value)
-			if err != nil {
-				return err
-			}
-			imports = append(imports, value)
-		}
-		packages[pkg] = imports
+		pkg := packageDirectory(name)
+		packages[pkg] = append(packages[pkg], imports...)
 		return nil
 	})
 	return packages, err
 }
 
+// skipDirectory skips a directory that holds no module source.
+func skipDirectory(name string, entry fs.DirEntry) error {
+	if name != "." && (skippedDirectory(name) || strings.HasPrefix(entry.Name(), ".") || name == "web/vendor") {
+		return fs.SkipDir
+	}
+	return nil
+}
+
+// fileImports returns the import paths of one Go file, read without type checking.
+func fileImports(fsys fs.FS, files *token.FileSet, name string) ([]string, error) {
+	source, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := parser.ParseFile(files, name, source, parser.ImportsOnly)
+	if err != nil {
+		return nil, err
+	}
+	imports := make([]string, 0, len(parsed.Imports))
+	for _, spec := range parsed.Imports {
+		value, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			return nil, err
+		}
+		imports = append(imports, value)
+	}
+	return imports, nil
+}
+
+// packageDirectory returns the package directory of a file relative to the module root, "" for the root.
+func packageDirectory(name string) string {
+	if pkg := path.Dir(name); pkg != "." {
+		return pkg
+	}
+	return ""
+}
+
 // modulePath is the import path prefix of every package in this module.
 const modulePath = "github.com/wahidyankf/media-glance"
 
-// domainStd lists the standard packages the domain layer may import.
-var domainStd = map[string]bool{
-	"bytes": true, "cmp": true, "encoding/hex": true, "errors": true, "fmt": true, "io": true, "maps": true,
-	"net/url": true, "path": true, "path/filepath": true, "slices": true, "sort": true, "strings": true,
-	"time": true, "unicode": true, "unicode/utf8": true,
+// domainStd reports whether the domain layer may import the standard package imp.
+func domainStd(imp string) bool {
+	return map[string]bool{
+		"bytes": true, "cmp": true, "encoding/hex": true, "errors": true, "fmt": true, "io": true, "maps": true,
+		"net/url": true, "path": true, "path/filepath": true, "slices": true, "sort": true, "strings": true,
+		"time": true, "unicode": true, "unicode/utf8": true,
+	}[imp]
 }
 
-// applicationDeny lists the standard packages the application layer may not import.
-var applicationDeny = map[string]bool{
-	"os": true, "os/exec": true, "net": true, "net/http": true, "syscall": true, "os/signal": true,
-	"crypto/rand": true, "math/rand": true, "database/sql": true,
+// applicationDeny reports whether the application layer may not import the standard package imp.
+func applicationDeny(imp string) bool {
+	return map[string]bool{
+		"os": true, "os/exec": true, "net": true, "net/http": true, "syscall": true, "os/signal": true,
+		"crypto/rand": true, "math/rand": true, "database/sql": true,
+	}[imp]
 }
 
 // violations returns one message per import of a production file in pkg that breaks a dependency rule. pkg is
@@ -197,40 +222,75 @@ func importViolation(pkg, from, imp string) string {
 		return localViolation(pkg, from, strings.TrimPrefix(strings.TrimPrefix(imp, modulePath), "/"))
 	}
 	if !isStd(imp) {
-		if from == "domain" || from == "application" || from == "main" {
-			return "third-party modules are not allowed in " + from
-		}
-		return ""
+		return thirdPartyViolation(from)
 	}
+	return standardViolation(from, imp)
+}
+
+// thirdPartyViolation returns why a layer may not import a third-party module, or "" when it may.
+func thirdPartyViolation(from string) string {
+	if from == "domain" || from == "application" || from == "main" {
+		return "third-party modules are not allowed in " + from
+	}
+	return ""
+}
+
+// standardViolation returns why a layer may not import a standard package, or "" when it may.
+func standardViolation(from, imp string) string {
 	switch {
-	case from == "domain" && !domainStd[imp]:
+	case from == "domain" && !domainStd(imp):
 		return "the domain may import only its standard allow list"
-	case from == "application" && applicationDeny[imp]:
+	case from == "application" && applicationDeny(imp):
 		return "the application may not import this standard package"
 	}
 	return ""
 }
 
 // localViolation explains why an import of a module package breaks a rule, or returns "" when it is allowed.
-func localViolation(pkg, from, target string) string {
-	to := layerOf(target)
+// sharedViolation decides an import that the same rule governs for every layer: an unknown package, the test kit,
+// the web assets, and the package itself.
+func sharedViolation(pkg, from, toLayer, target string) (string, bool) {
 	switch {
-	case to == "":
-		return "package fits no layer"
-	case to == "testkit" && from != "testkit":
-		return "testkit is imported only by tests"
-	case to == "web" && from != "wiring":
-		return "web is imported only by wiring and tests"
+	case toLayer == "":
+		return "package fits no layer", true
+	case toLayer == "testkit" && from != "testkit":
+		return "testkit is imported only by tests", true
+	case toLayer == "web" && from != "wiring":
+		return "web is imported only by wiring and tests", true
 	case target == pkg:
-		return ""
+		return "", true
 	}
+	return "", false
+}
+
+func localViolation(pkg, from, target string) string {
+	toLayer := layerOf(target)
+	if reason, decided := sharedViolation(pkg, from, toLayer, target); decided {
+		return reason
+	}
+	if reason := layerViolation(from, toLayer, target); reason != "" {
+		return reason
+	}
+	if isAdapter(toLayer) && from != "wiring" && from != "main" {
+		return "only wiring assembles adapters"
+	}
+	return ""
+}
+
+// isAdapter reports whether layer is an inbound or outbound adapter layer.
+func isAdapter(layer string) bool {
+	return layer == "in" || layer == "out"
+}
+
+// layerViolation returns why the layer from may not import the local package target in layer toLayer.
+func layerViolation(from, toLayer, target string) string {
 	switch from {
 	case "domain":
-		if to != "domain" {
+		if toLayer != "domain" {
 			return "the domain may import only the domain"
 		}
 	case "application", "in", "out":
-		if to != "domain" && to != "application" {
+		if toLayer != "domain" && toLayer != "application" {
 			return from + " may import only the domain and the application"
 		}
 	case "main":
@@ -239,9 +299,6 @@ func localViolation(pkg, from, target string) string {
 		}
 	case "wiring", "web", "testkit":
 		// Wiring assembles every layer; the others import nothing local here.
-	}
-	if (to == "in" || to == "out") && from != "wiring" && from != "main" {
-		return "only wiring assembles adapters"
 	}
 	return ""
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -63,10 +64,8 @@ func NewWatchRequest(dirs []string, selected string) (WatchRequest, error) {
 		return WatchRequest{}, ErrInvalidDirectories()
 	}
 	if selected != "" {
-		for _, part := range filepath.SplitList(selected) {
-			if filepath.IsAbs(part) {
-				return WatchRequest{}, failure(KindInvalid, textInvalidSelected, nil)
-			}
+		if slices.ContainsFunc(filepath.SplitList(selected), filepath.IsAbs) {
+			return WatchRequest{}, failure(KindInvalid, textInvalidSelected, nil)
 		}
 	}
 	return WatchRequest{Dirs: dirs, Selected: selected}, nil
@@ -105,109 +104,156 @@ func (w *Watcher) Open(request WatchRequest) (*Stream, error) {
 // "" when the target leaves the workspace or cannot be followed. While a target folder is renamed, the nearest
 // surviving ancestor is returned so it stays watched.
 func (w *Watcher) CanonicalFileParent(name string) string {
-	paths, root := w.browser.deps.Paths, w.browser.root
-	target := filepath.Join(root, name)
+	target := filepath.Join(w.browser.root, name)
 	for range maxLinkDepth {
-		parent := filepath.Dir(target)
-		canonical, err := paths.EvalSymlinks(parent)
-		missingParent := err != nil
-		if err != nil {
-			for parent != filepath.Dir(parent) {
-				parent = filepath.Dir(parent)
-				canonical, err = paths.EvalSymlinks(parent)
-				if err == nil {
-					break
-				}
-			}
-			if err != nil {
-				return ""
-			}
-		}
-		rel, err := paths.Rel(root, canonical)
-		if err != nil || workspace.Escapes(rel) {
-			return ""
-		}
-		if missingParent {
+		canonical, next, done := w.followParent(target)
+		if done {
 			return canonical
 		}
-		target = filepath.Join(canonical, filepath.Base(target))
-		info, err := paths.Lstat(target)
-		if errors.Is(err, fs.ErrNotExist) {
-			return canonical
-		}
-		if err != nil {
-			return ""
-		}
-		if info.Mode()&fs.ModeSymlink == 0 {
-			return canonical
-		}
-		link, err := paths.Readlink(target)
-		if err != nil {
-			return ""
-		}
-		if filepath.IsAbs(link) {
-			target = filepath.Clean(link)
-		} else {
-			target = filepath.Clean(filepath.Join(canonical, link))
-		}
+		target = next
 	}
 	return ""
+}
+
+// followParent resolves the folder that holds target. When target is a link, it returns the link's target to
+// follow next; otherwise it is done and returns the folder, or "" when the target escapes or cannot be followed.
+func (w *Watcher) followParent(target string) (string, string, bool) {
+	paths, root := w.browser.deps.Paths, w.browser.root
+	canonical, missingParent, ok := w.survivingParent(filepath.Dir(target))
+	if !ok {
+		return "", "", true
+	}
+	rel, err := paths.Rel(root, canonical)
+	if err != nil || workspace.Escapes(rel) {
+		return "", "", true
+	}
+	if missingParent {
+		return canonical, "", true
+	}
+	return w.followLink(canonical, filepath.Join(canonical, filepath.Base(target)))
+}
+
+// survivingParent resolves parent, or its nearest ancestor that still exists, and reports whether parent itself
+// was missing. It reports false when no ancestor resolves.
+func (w *Watcher) survivingParent(parent string) (string, bool, bool) {
+	paths := w.browser.deps.Paths
+	canonical, err := paths.EvalSymlinks(parent)
+	if err == nil {
+		return canonical, false, true
+	}
+	for parent != filepath.Dir(parent) {
+		parent = filepath.Dir(parent)
+		if canonical, err = paths.EvalSymlinks(parent); err == nil {
+			return canonical, true, true
+		}
+	}
+	return "", true, false
+}
+
+// followLink returns the folder canonical when target is missing or not a link, or the link's target to follow.
+func (w *Watcher) followLink(canonical, target string) (string, string, bool) {
+	paths := w.browser.deps.Paths
+	info, err := paths.Lstat(target)
+	if errors.Is(err, fs.ErrNotExist) {
+		return canonical, "", true
+	}
+	if err != nil {
+		return "", "", true
+	}
+	if info.Mode()&fs.ModeSymlink == 0 {
+		return canonical, "", true
+	}
+	link, err := paths.Readlink(target)
+	if err != nil {
+		return "", "", true
+	}
+	if filepath.IsAbs(link) {
+		return "", filepath.Clean(link), false
+	}
+	return "", filepath.Clean(filepath.Join(canonical, link)), false
 }
 
 // WatchPaths returns the canonical folders a request watches: the root, each shown folder and its ancestors, and
 // the folders holding the selected file and the assets it references, sorted and bounded by MaxWatchPaths.
 func (w *Watcher) WatchPaths(dirs []string, selected string) []string {
-	b := w.browser
-	set := map[string]bool{b.root: true}
-	add := func(name string) {
-		candidate := filepath.Join(b.root, name)
-		for {
-			rel, err := b.deps.Paths.Rel(b.root, candidate)
-			if err != nil {
-				return
-			}
-			canonical, info, err := b.resolve(rel)
-			if err == nil && info.IsDir() {
-				set[canonical] = true
-			}
-			if candidate == b.root {
-				return
-			}
-			parent := filepath.Dir(candidate)
-			if parent == candidate {
-				return
-			}
-			candidate = parent
-		}
-	}
-	addFileParents := func(name string) {
-		add(filepath.Dir(name))
-		if canonical := w.CanonicalFileParent(name); canonical != "" {
-			if rel, err := b.deps.Paths.Rel(b.root, canonical); err == nil {
-				add(rel)
-			}
-		}
-	}
+	set := &watchSet{watcher: w, folders: map[string]bool{w.browser.root: true}}
 	for _, dir := range dirs {
-		if _, info, err := b.resolve(dir); err == nil && info.IsDir() {
-			add(dir)
+		if _, info, err := w.browser.resolve(dir); err == nil && info.IsDir() {
+			set.addFolder(dir)
 		}
 	}
 	if selected != "" {
-		addFileParents(selected)
-		if path, info, err := b.resolve(selected); err == nil && info.Mode().IsRegular() && info.Size() <= preview.PreviewLimit {
-			if source, err := b.readContent(path); err == nil {
-				_, assets, err := b.deps.Render.Markdown(source, selected)
-				if err == nil {
-					for _, asset := range assets {
-						addFileParents(asset)
-					}
-				}
-			}
+		set.addFileParents(selected)
+		for _, asset := range w.assets(selected) {
+			set.addFileParents(asset)
 		}
 	}
-	result := make([]string, 0, len(set))
-	for dir := range set {
+	return set.sorted()
+}
+
+// assets returns the workspace assets the selected Markdown file references, or nothing when it cannot be read.
+func (w *Watcher) assets(selected string) []string {
+	browser := w.browser
+	path, info, err := browser.resolve(selected)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > preview.PreviewLimit {
+		return nil
+	}
+	source, err := browser.readContent(path)
+	if err != nil {
+		return nil
+	}
+	_, assets, err := browser.deps.Render.Markdown(source, selected)
+	if err != nil {
+		return nil
+	}
+	return assets
+}
+
+// watchSet collects the canonical folders one request watches.
+type watchSet struct {
+	watcher *Watcher
+	folders map[string]bool
+}
+
+// addFolder adds a workspace folder and each of its ancestors up to the root.
+func (s *watchSet) addFolder(name string) {
+	browser := s.watcher.browser
+	candidate := filepath.Join(browser.root, name)
+	for {
+		rel, err := browser.deps.Paths.Rel(browser.root, candidate)
+		if err != nil {
+			return
+		}
+		canonical, info, err := browser.resolve(rel)
+		if err == nil && info.IsDir() {
+			s.folders[canonical] = true
+		}
+		if candidate == browser.root {
+			return
+		}
+		parent := filepath.Dir(candidate)
+		if parent == candidate {
+			return
+		}
+		candidate = parent
+	}
+}
+
+// addFileParents adds the folder that names a file and the canonical folder that holds its target.
+func (s *watchSet) addFileParents(name string) {
+	browser := s.watcher.browser
+	s.addFolder(filepath.Dir(name))
+	if canonical := s.watcher.CanonicalFileParent(name); canonical != "" {
+		if rel, err := browser.deps.Paths.Rel(browser.root, canonical); err == nil {
+			s.addFolder(rel)
+		}
+	}
+}
+
+// sorted returns the folders in order, at most MaxWatchPaths of them.
+func (s *watchSet) sorted() []string {
+	result := make([]string, 0, len(s.folders))
+	for dir := range s.folders {
 		result = append(result, dir)
 	}
 	sort.Strings(result)
@@ -240,51 +286,66 @@ func (s *Stream) Close() {
 // and a failure signal when the watcher fails. It returns when ctx ends, the watcher ends or fails, or emit fails.
 func (s *Stream) Run(ctx context.Context, emit func(Signal) error) {
 	clock := s.watcher.deps.Clock
-	timer := clock.NewTimer(time.Hour)
-	timer.Disarm()
-	defer timer.Stop()
-	alive := clock.NewTicker(keepalive)
-	defer alive.Stop()
-	var pending <-chan time.Time
-	version := 0
-	for {
+	loop := &streamLoop{stream: s, emit: emit, timer: clock.NewTimer(time.Hour)}
+	loop.timer.Disarm()
+	defer loop.timer.Stop()
+	loop.alive = clock.NewTicker(keepalive)
+	defer loop.alive.Stop()
+	for loop.next(ctx) {
+	}
+}
+
+// streamLoop is the state of one running stream: its debounce timer, keepalive ticker, and change count.
+type streamLoop struct {
+	stream  *Stream
+	emit    func(Signal) error
+	timer   *Timer
+	alive   *Ticker
+	pending <-chan time.Time
+	version int
+}
+
+// next waits for one event and handles it. It reports whether the stream goes on.
+func (l *streamLoop) next(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case _, ok := <-l.stream.current.Events:
+		return ok && l.debounce()
+	case err, ok := <-l.stream.current.Errors:
+		if ok {
+			l.stream.fail(l.emit, err)
+		}
+		return false
+	case <-l.pending:
+		return l.change()
+	case <-l.alive.C:
+		return l.emit(Signal{Kind: SignalAlive}) == nil
+	}
+}
+
+// debounce restarts the quiet period after an event, draining a timer that already fired.
+func (l *streamLoop) debounce() bool {
+	if !l.timer.Stop() && l.pending != nil {
 		select {
-		case <-ctx.Done():
-			return
-		case _, ok := <-s.current.Events:
-			if !ok {
-				return
-			}
-			if !timer.Stop() && pending != nil {
-				select {
-				case <-timer.C:
-				default:
-				}
-			}
-			timer.Reset(debounceDelay)
-			pending = timer.C
-		case err, ok := <-s.current.Errors:
-			if !ok {
-				return
-			}
-			s.fail(emit, err)
-			return
-		case <-pending:
-			pending = nil
-			if err := s.reconcile(); err != nil {
-				s.fail(emit, err)
-				return
-			}
-			version++
-			if emit(Signal{Kind: SignalChange, Version: version}) != nil {
-				return
-			}
-		case <-alive.C:
-			if emit(Signal{Kind: SignalAlive}) != nil {
-				return
-			}
+		case <-l.timer.C:
+		default:
 		}
 	}
+	l.timer.Reset(debounceDelay)
+	l.pending = l.timer.C
+	return true
+}
+
+// change reconciles the watched folders after a quiet period and sends a change signal.
+func (l *streamLoop) change() bool {
+	l.pending = nil
+	if err := l.stream.reconcile(); err != nil {
+		l.stream.fail(l.emit, err)
+		return false
+	}
+	l.version++
+	return l.emit(Signal{Kind: SignalChange, Version: l.version}) == nil
 }
 
 func (s *Stream) fail(emit func(Signal) error, err error) {
@@ -298,29 +359,11 @@ func (s *Stream) fail(emit func(Signal) error, err error) {
 // can leave implicit child watches on its old inode, so the whole subscription is replaced. The replacement is
 // subscribed before the old one closes to cover changes during the handover.
 func (s *Stream) reconcile() error {
-	paths := s.watcher.browser.deps.Paths
-	wanted := map[string]fs.FileInfo{}
-	for _, dir := range s.watcher.WatchPaths(s.request.Dirs, s.request.Selected) {
-		info, err := paths.Stat(dir)
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			return fmt.Errorf("stat watch directory: %w", err)
-		}
-		wanted[dir] = info
+	wanted, err := s.wanted()
+	if err != nil {
+		return err
 	}
-	changed := s.current == nil || len(s.identities) != len(wanted)
-	for dir, info := range wanted {
-		previous, ok := s.identities[dir]
-		if !ok || !paths.SameFile(previous, info) {
-			changed = true
-		}
-	}
-	if s.current != nil && len(s.current.List()) != len(wanted) {
-		changed = true
-	}
-	if !changed {
+	if !s.changed(wanted) {
 		return nil
 	}
 	replacement, err := s.watcher.deps.Subscribe()
@@ -344,4 +387,37 @@ func (s *Stream) reconcile() error {
 		}
 	}
 	return nil
+}
+
+// wanted returns the identity of each folder the request watches; a folder that no longer exists is left out.
+func (s *Stream) wanted() (map[string]fs.FileInfo, error) {
+	paths := s.watcher.browser.deps.Paths
+	wanted := map[string]fs.FileInfo{}
+	for _, dir := range s.watcher.WatchPaths(s.request.Dirs, s.request.Selected) {
+		info, err := paths.Stat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("stat watch directory: %w", err)
+		}
+		wanted[dir] = info
+	}
+	return wanted, nil
+}
+
+// changed reports whether the wanted folders differ from the subscribed ones in set or identity.
+func (s *Stream) changed(wanted map[string]fs.FileInfo) bool {
+	paths := s.watcher.browser.deps.Paths
+	changed := s.current == nil || len(s.identities) != len(wanted)
+	for dir, info := range wanted {
+		previous, ok := s.identities[dir]
+		if !ok || !paths.SameFile(previous, info) {
+			changed = true
+		}
+	}
+	if s.current != nil && len(s.current.List()) != len(wanted) {
+		changed = true
+	}
+	return changed
 }

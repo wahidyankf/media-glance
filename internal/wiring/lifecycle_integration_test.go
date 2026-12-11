@@ -3,8 +3,9 @@
 package wiring_test
 
 import (
+	"context"
 	"encoding/json"
-	"github.com/wahidyankf/media-glance/internal/domain/registry"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -14,16 +15,18 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 )
 
 func TestServeProcessHelper(t *testing.T) {
-	h := newTestHost(t)
+	host := newTestHost(t)
 	if os.Getenv("MEDIA_VIEWER_TEST_HELPER") != "1" {
 		return
 	}
 	for i, arg := range os.Args {
 		if arg == "--" {
-			if err := h.run(os.Args[i+1:], os.Stdin, os.Stdout); err != nil {
+			if err := host.run(os.Args[i+1:], os.Stdin, os.Stdout); err != nil {
 				t.Fatal(err)
 			}
 			return
@@ -45,9 +48,33 @@ func startProcess(t *testing.T, root, state string, owner int) *processFixture {
 	return startProcessWithInitial(t, root, state, owner, "")
 }
 
+// awaitReadyRecord decodes the readiness record from output, failing after five seconds.
+func awaitReadyRecord(t *testing.T, output io.Reader) readyRecord {
+	t.Helper()
+	readyChannel := make(chan readyRecord, 1)
+	decodeErrors := make(chan error, 1)
+	go func() {
+		var record readyRecord
+		if err := json.NewDecoder(output).Decode(&record); err != nil {
+			decodeErrors <- err
+			return
+		}
+		readyChannel <- record
+	}()
+	select {
+	case record := <-readyChannel:
+		return record
+	case err := <-decodeErrors:
+		t.Fatal(err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("server readiness timed out")
+	}
+	return readyRecord{}
+}
+
 func startProcessWithInitial(t *testing.T, root, state string, owner int, initial string) *processFixture {
 	t.Helper()
-	command := exec.Command(os.Args[0], "-test.run=^TestServeProcessHelper$", "--", "serve", "--root", root, "--state-dir", state, "--owner-pid", strconv.Itoa(owner), "--initial-file", initial)
+	command := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestServeProcessHelper$", "--", "serve", "--root", root, "--state-dir", state, "--owner-pid", strconv.Itoa(owner), "--initial-file", initial) //nolint:gosec // G204: the test re-runs its own binary
 	command.Env = append(os.Environ(), "MEDIA_VIEWER_TEST_HELPER=1")
 	input, err := command.StdinPipe()
 	if err != nil {
@@ -62,32 +89,16 @@ func startProcessWithInitial(t *testing.T, root, state string, owner int, initia
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
-	readyChannel := make(chan readyRecord, 1)
-	errors := make(chan error, 1)
-	go func() {
-		var record readyRecord
-		if err := json.NewDecoder(output).Decode(&record); err != nil {
-			errors <- err
-			return
-		}
-		readyChannel <- record
-	}()
 	process := &processFixture{cmd: command, input: input, done: done, state: state}
 	t.Cleanup(func() {
 		if err := input.Close(); err != nil {
 			t.Logf("fixture input already closed: %v", err)
 		}
-		if err := command.Process.Kill(); err != nil && err != os.ErrProcessDone {
+		if err := command.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 			t.Logf("fixture already stopped: %v", err)
 		}
 	})
-	select {
-	case process.ready = <-readyChannel:
-	case err := <-errors:
-		t.Fatal(err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("server readiness timed out")
-	}
+	process.ready = awaitReadyRecord(t, output)
 	if process.ready.Type != "ready" || process.ready.Version != 1 || !registry.ValidIdentity(process.ready.Instance) {
 		t.Fatalf("invalid ready: %+v", process.ready)
 	}
@@ -111,7 +122,7 @@ func stoppedProcess(t *testing.T, process *processFixture) {
 
 // @scenario specs/behaviours/server-lifecycle.feature: The registry record is removed when the server stops
 func TestProcessEOFStopAndIndependentSessions(t *testing.T) {
-	h := newTestHost(t)
+	host := newTestHost(t)
 	root := t.TempDir()
 	state := t.TempDir()
 	first := startProcess(t, root, state, os.Getpid())
@@ -131,19 +142,19 @@ func TestProcessEOFStopAndIndependentSessions(t *testing.T) {
 	}
 	stoppedProcess(t, second)
 	third := startProcess(t, root, state, os.Getpid())
-	if err := h.run([]string{"stop", "--state-dir", state, "--instance", third.ready.Instance}, io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
+	if err := host.run([]string{"stop", "--state-dir", state, "--instance", third.ready.Instance}, io.NopCloser(strings.NewReader("")), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	stoppedProcess(t, third)
 }
 
 func TestOwnerSuspensionAndDeath(t *testing.T) {
-	owner := exec.Command("sleep", "60")
+	owner := exec.CommandContext(context.Background(), "sleep", "60")
 	if err := owner.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := owner.Process.Kill(); err != nil && err != os.ErrProcessDone {
+		if err := owner.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 			t.Logf("owner already stopped: %v", err)
 		}
 	})

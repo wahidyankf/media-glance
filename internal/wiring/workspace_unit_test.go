@@ -8,13 +8,17 @@ import (
 )
 
 func TestWorkspaceOwnershipFailures(t *testing.T) {
-	h := newTestHost(t)
+	t.Parallel()
+
 	for name, closing := range map[string]bool{"root open failure": false, "root close failure": true} {
 		t.Run(name, func(t *testing.T) {
-			prepareServe(t, h)
-			original := h.OpenRoot
+			t.Parallel()
+
+			host := newTestHost(t)
+			prepareServe(t, host)
+			original := host.OpenRoot
 			if closing {
-				h.OpenRoot = func(name string) (workspaceFiles, error) {
+				host.OpenRoot = func(name string) (workspaceFiles, error) {
 					files, e := original(name)
 					if e != nil {
 						return nil, e
@@ -27,9 +31,9 @@ func TestWorkspaceOwnershipFailures(t *testing.T) {
 					return m, nil
 				}
 			} else {
-				h.OpenRoot = func(string) (workspaceFiles, error) { return nil, errBoundary }
+				host.OpenRoot = func(string) (workspaceFiles, error) { return nil, errBoundary }
 			}
-			e := h.serve(context.Background(), "/workspace", "/state", "", 1, io.NopCloser(strings.NewReader("")), io.Discard)
+			e := host.serve(context.Background(), "/workspace", "/state", 1, io.NopCloser(strings.NewReader("")), io.Discard)
 			if !closing && (e == nil) {
 				t.Fatal("startup root failure")
 			}

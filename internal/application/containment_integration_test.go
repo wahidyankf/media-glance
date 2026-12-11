@@ -14,43 +14,44 @@ import (
 )
 
 func TestCanonicalFileRetargetBeforeOpenStaysWithinRoot(t *testing.T) {
-	v := realBrowser(t)
-	name := filepath.Join(v.Root(), "file.md")
-	if e := os.WriteFile(name, []byte("safe workspace content"), 0600); e != nil {
+	browser := realBrowser(t)
+	name := filepath.Join(browser.Root(), "file.md")
+	if e := os.WriteFile(name, []byte("safe workspace content"), 0o600); e != nil {
 		t.Fatal(e)
 	}
 	outside := filepath.Join(t.TempDir(), "outside.md")
-	if e := os.WriteFile(outside, []byte("outside secret fixture"), 0600); e != nil {
+	if e := os.WriteFile(outside, []byte("outside secret fixture"), 0o600); e != nil {
 		t.Fatal(e)
 	}
-	canonical, _, e := v.Resolve("file.md")
-	if e != nil {
-		t.Fatal(e)
+	canonical, _, err := browser.Resolve("file.md")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if e := os.Rename(name, name+".old"); e != nil {
-		t.Fatal(e)
+	if renameErr := os.Rename(name, name+".old"); renameErr != nil {
+		t.Fatal(renameErr)
 	}
-	if e := os.Symlink(outside, name); e != nil {
-		t.Fatal(e)
+	if symlinkErr := os.Symlink(outside, name); symlinkErr != nil {
+		t.Fatal(symlinkErr)
 	}
-	file, e := v.OpenPath(canonical)
-	if e == nil {
+	file, err := browser.OpenPath(canonical)
+	if err == nil {
 		data, readErr := io.ReadAll(file)
 		closeErr := file.Close()
 		t.Fatalf("escaped rooted open: data=%q read=%v close=%v", data, readErr, closeErr)
 	}
 }
+
 func TestCanonicalDirectoryRetargetBeforeReadStaysWithinRoot(t *testing.T) {
-	v := realBrowser(t)
-	directory := filepath.Join(v.Root(), "docs")
-	if e := os.Mkdir(directory, 0700); e != nil {
+	browser := realBrowser(t)
+	directory := filepath.Join(browser.Root(), "docs")
+	if e := os.Mkdir(directory, 0o700); e != nil {
 		t.Fatal(e)
 	}
 	outside := t.TempDir()
-	if e := os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0600); e != nil {
+	if e := os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o600); e != nil {
 		t.Fatal(e)
 	}
-	canonical, _, e := v.Resolve("docs")
+	canonical, _, e := browser.Resolve("docs")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -60,7 +61,7 @@ func TestCanonicalDirectoryRetargetBeforeReadStaysWithinRoot(t *testing.T) {
 	if e := os.Symlink(outside, directory); e != nil {
 		t.Fatal(e)
 	}
-	if entries, e := v.ReadDirectory(canonical); e == nil {
+	if entries, e := browser.ReadDirectory(canonical); e == nil {
 		t.Fatalf("escaped rooted directory: %v", entries)
 	}
 }

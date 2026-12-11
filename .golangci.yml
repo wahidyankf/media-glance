@@ -1,31 +1,77 @@
+# Strict Go lint: every linter is on unless listed under disable with its reason. It merges a strict shared template
+# with this repository's hermetic unit-test rules. Suppressions name the linter and give a reason (nolintlint); the
+# exclusions below are narrow and each says why.
 version: "2"
+
 run:
   go: "1.26"
   timeout: 5m
-  build-tags:
-    - integration
-linters:
-  default: standard
-  enable:
-    - depguard
-    - forbidigo
+  build-tags: [integration, e2e]
+  tests: true
+  modules-download-mode: readonly
+  relative-path-mode: gomod
+  allow-serial-runners: true
+
+formatters:
+  enable: [gofumpt, goimports]
   settings:
-    depguard:
-      rules:
-        unit-tests:
-          files:
-            - "$test"
-          deny:
-            - pkg: os/exec
-              desc: unit tests must not start processes; inject a double
-            - pkg: database/sql
-              desc: unit tests must not reach a database; inject a double
+    gofumpt:
+      extra:
+        group-params: true
+    goimports:
+      local-prefixes: [github.com/wahidyankf/media-glance]
+  exclusions:
+    generated: disable
+    paths:
+      [
+        "^local-tmp/",
+        "^worktrees/",
+        "^web/vendor/",
+        "^node_modules/",
+        "^\\.deps/",
+      ]
+
+linters:
+  default: all
+  disable:
+    - exhaustruct # deprecated; exhaustruct_v5 replaces it
+    - gomodguard # deprecated; gomodguard_v2 replaces it
+    - wsl # deprecated; wsl_v5 replaces it
+    - wsl_v5 # blank-line cuddling is style churn; gofumpt owns whitespace
+    - funcorder # methods are ordered by flow
+    - lll # gofmt does not wrap lines
+    - nlreturn # no signal
+    - noinlineerr # an inline error check keeps the error in its smallest scope
+    - tagliatelle # JSON names are wire contracts
+  settings:
     errcheck:
       check-blank: true
       check-type-assertions: true
+      disable-default-exclusions: true
+      exclude-functions:
+        - (fmt.State).Write
+        - (*strings.Builder).Write
+        - (*strings.Builder).WriteByte
+        - (*strings.Builder).WriteRune
+        - (*strings.Builder).WriteString
+        - (*bytes.Buffer).Write
+        - (*bytes.Buffer).WriteByte
+        - (*bytes.Buffer).WriteString
+        - fmt.Fprintf(*strings.Builder)
+    exhaustive:
+      check: [switch, mapliteral]
+    exhaustruct_v5:
+      explicit-mode: true
+      enforce-patterns: [] # name closed domain types one by one
     forbidigo:
       analyze-types: true
       forbid:
+        - pattern: ^(print|println)$
+        - pattern: ^fmt\.Print(f|ln)?$
+        - pattern: ^os\.Exit$
+          msg: "only main ends the process"
+        - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|NewTimer|NewTicker|Tick)$
+          msg: "core-clock: the domain and application take time from a port"
         - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|Tick|NewTicker|NewTimer)$
           msg: unit tests must not read or wait on the clock; inject a clock
         - pattern: ^os\.(Getenv|Setenv|LookupEnv|Environ|Args|Stdin|ReadFile|WriteFile|Open|OpenFile|Create|Mkdir|MkdirAll|MkdirTemp|CreateTemp|Remove|RemoveAll|ReadDir|Stat|Lstat|NewFile|OpenRoot)$
@@ -56,13 +102,224 @@ linters:
         - pattern: \.TempDir$
           pkg: ^testing$
           msg: unit tests must not create temporary directories; inject a double
+    godot:
+      exclude:
+        - "^ @scenario " # a scenario reference quotes its feature title exactly
+    funlen: {}
+    cyclop: {}
+    gocognit: {}
+    goconst:
+      ignore-tests: true
+    gomoddirectives:
+      replace-local: true
+    govet:
+      enable-all: true
+      disable: [fieldalignment]
+    ireturn:
+      allow: [anon, error, empty, stdlib, generic]
+    misspell: {}
+    varnamelen:
+      # The handler pair is the standard library's own naming.
+      ignore-decls:
+        - w http.ResponseWriter
+        - r *http.Request
+    wrapcheck:
+      # An error from this module's own packages already carries its context.
+      ignore-package-globs: [github.com/wahidyankf/media-glance/*]
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+    paralleltest:
+      check-cleanup: true
+    revive:
+      enable-default-rules: true
+      severity: error
+      rules:
+        - name: exported
+          severity: error
+    staticcheck:
+      checks: [all]
+    testpackage:
+      skip-regexp: _internal_test\.go$
+    depguard:
+      rules:
+        production:
+          list-mode: strict
+          files:
+            - $all
+            - "!$test"
+            - "!**/internal/testkit/**"
+            - "!**/internal/adapters/out/render/**"
+            - "!**/internal/adapters/out/fswatch/**"
+          allow: [$gostd, github.com/wahidyankf/media-glance]
+        render:
+          list-mode: strict
+          files: ["**/internal/adapters/out/render/**"]
+          allow:
+            [
+              $gostd,
+              github.com/wahidyankf/media-glance,
+              github.com/yuin/goldmark,
+              github.com/alecthomas/chroma/v2,
+            ]
+        fswatch:
+          list-mode: strict
+          files: ["**/internal/adapters/out/fswatch/**"]
+          allow:
+            [
+              $gostd,
+              github.com/wahidyankf/media-glance,
+              github.com/fsnotify/fsnotify,
+            ]
+        tests:
+          list-mode: strict
+          files:
+            - $test
+            - "**/internal/testkit/**"
+            - "!**/internal/adapters/out/render/**"
+            - "!**/internal/adapters/out/fswatch/**"
+          allow: [$gostd, github.com/wahidyankf/media-glance]
+        unit-scope:
+          files: [$test, "!**/*_integration_test.go"]
+          deny:
+            - {
+                pkg: os/exec,
+                desc: "unit scope starts no process; inject a runner double",
+              }
+            - { pkg: net$, desc: "unit scope opens no socket" }
+            - { pkg: database/sql, desc: "unit scope opens no database" }
+            - { pkg: math/rand, desc: "unit scope is deterministic" }
+            - { pkg: math/rand/v2, desc: "unit scope is deterministic" }
+            - { pkg: crypto/rand, desc: "unit scope is deterministic" }
+        domain-layer:
+          files: ["**/internal/domain/**", "!$test"]
+          deny:
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/application,
+                desc: "the domain depends on nothing outside it",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/adapters,
+                desc: "the domain depends on nothing outside it",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/wiring,
+                desc: "the domain depends on nothing outside it",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/web,
+                desc: "the domain depends on nothing outside it",
+              }
+            - { pkg: os, desc: "the domain does no I/O" }
+            - { pkg: io/fs, desc: "the domain does no I/O" }
+            - { pkg: net$, desc: "the domain does no I/O" }
+            - { pkg: syscall, desc: "the domain does no I/O" }
+            - {
+                pkg: crypto/rand,
+                desc: "the domain takes randomness as a reader",
+              }
+            - {
+                pkg: math/rand,
+                desc: "the domain takes randomness as a reader",
+              }
+            - { pkg: database/sql, desc: "the domain does no I/O" }
+        application-layer:
+          files: ["**/internal/application/**", "!$test"]
+          deny:
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/adapters,
+                desc: "the application reaches adapters only through ports",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/wiring,
+                desc: "only main imports wiring",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/web,
+                desc: "only wiring imports web",
+              }
+            - { pkg: os, desc: "the application does I/O only through ports" }
+            - { pkg: net$, desc: "the application does I/O only through ports" }
+            - {
+                pkg: syscall,
+                desc: "the application does I/O only through ports",
+              }
+            - {
+                pkg: crypto/rand,
+                desc: "the application takes randomness from a port",
+              }
+            - {
+                pkg: math/rand,
+                desc: "the application takes randomness from a port",
+              }
+            - {
+                pkg: database/sql,
+                desc: "the application does I/O only through ports",
+              }
+        adapter-layer:
+          files: ["**/internal/adapters/**", "!$test"]
+          deny:
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/adapters,
+                desc: "an adapter does not import another adapter",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/wiring,
+                desc: "only main imports wiring",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/web,
+                desc: "only wiring imports web",
+              }
+        main-package:
+          files: ["**/main.go"]
+          deny:
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/adapters/out,
+                desc: "main reaches out-adapters only through wiring",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/application,
+                desc: "main runs the program through wiring",
+              }
+            - {
+                pkg: github.com/wahidyankf/media-glance/internal/domain,
+                desc: "main runs the program through wiring",
+              }
   exclusions:
+    generated: disable
+    warn-unused: true
     rules:
-      - linters:
-          - depguard
-          - forbidigo
-        path-except: _test\.go$
-      - linters:
-          - depguard
-          - forbidigo
-        path: _integration_test\.go$
+      # Tests state literal errors, numbers, and wrapped calls in their assertions.
+      - path: (_test\.go$|^internal/testkit/)
+        linters: [err113, wrapcheck, mnd]
+      # Only main ends the process; tests run helper processes that end it too.
+      - path: ^main\.go$
+        linters: [forbidigo]
+        text: only main ends the process
+      # The clock adapter is the one production package that reads the wall clock and starts timers.
+      - path: ^internal/adapters/out/clock/
+        linters: [forbidigo]
+        text: core-clock
+      # Tests take their clock rules from the hermetic unit-test patterns below, not from the core-clock rule.
+      - path: _test\.go$
+        linters: [forbidigo]
+        text: core-clock|only main ends the process
+      # The hermetic unit-test patterns apply to unit tests only: production code and integration tests are exempt.
+      - path-except: _test\.go$
+        linters: [forbidigo]
+        text: unit tests must not
+      - path: _integration_test\.go$
+        linters: [forbidigo]
+        text: unit tests must not
+      # Integration tests share one real resource set: the loopback ports 57300-57399, real child
+      # processes, and helper processes that the tests re-run. One test holds every port in the range,
+      # so these tests run one at a time by design.
+      - path: _integration_test\.go$
+        linters: [paralleltest, tparallel]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

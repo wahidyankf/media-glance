@@ -59,7 +59,7 @@ func writeSignal(w http.ResponseWriter, flusher http.Flusher, signal application
 		_, err = fmt.Fprintf(w, "event: watch-error\ndata: %s\n\n", watchFailurePayload)
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("write event: %w", err)
 	}
 	flusher.Flush()
 	return nil

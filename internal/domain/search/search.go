@@ -109,20 +109,20 @@ func Retain(results []Ranked, candidate Ranked, limit int) ([]Ranked, bool) {
 }
 
 // Less orders two ranked entries by rank, gap, first match, path length, and path.
-func Less(a, b Ranked) bool {
-	if a.rank != b.rank {
-		return a.rank < b.rank
+func Less(left, right Ranked) bool {
+	if left.rank != right.rank {
+		return left.rank < right.rank
 	}
-	if a.gap != b.gap {
-		return a.gap < b.gap
+	if left.gap != right.gap {
+		return left.gap < right.gap
 	}
-	if a.first != b.first {
-		return a.first < b.first
+	if left.first != right.first {
+		return left.first < right.first
 	}
-	if len(a.entry.Path) != len(b.entry.Path) {
-		return len(a.entry.Path) < len(b.entry.Path)
+	if len(left.entry.Path) != len(right.entry.Path) {
+		return len(left.entry.Path) < len(right.entry.Path)
 	}
-	return a.entry.Path < b.entry.Path
+	return left.entry.Path < right.entry.Path
 }
 
 // Entries returns the files of ranked results in order.
@@ -140,11 +140,11 @@ func Fold(value string) string {
 }
 
 func runePosition(haystack, needle string) int {
-	index := strings.Index(haystack, needle)
-	if index < 0 {
+	before, _, ok := strings.Cut(haystack, needle)
+	if !ok {
 		return 0
 	}
-	return utf8.RuneCountInString(haystack[:index])
+	return utf8.RuneCountInString(before)
 }
 
 func subsequenceScore(value, query []rune) (int, int, bool) {

@@ -107,39 +107,39 @@ func Run(ctx context.Context, h Host) int {
 }
 
 // Build assembles the program over the calls of h.
-func Build(h Host) *Program {
-	report := diag.New(h.Stderr.Writer())
-	p := &Program{
+func Build(host Host) *Program {
+	report := diag.New(host.Stderr.Writer())
+	program := &Program{
 		Paths: fsworkspace.NewPaths(fsworkspace.PathOps{
-			EvalSymlinks: h.Eval, Rel: h.Rel, Stat: h.Stat, Lstat: h.Lstat, Readlink: h.Readlink, SameFile: h.SameFile,
+			EvalSymlinks: host.Eval, Rel: host.Rel, Stat: host.Stat, Lstat: host.Lstat, Readlink: host.Readlink, SameFile: host.SameFile,
 		}),
-		Clock:  &hostClock{host: h},
+		Clock:  &hostClock{host: host},
 		Diag:   report,
-		Render: &hostRender{host: h},
+		Render: &hostRender{host: host},
 		Store: registryfs.New(registryfs.Ops{
-			MkdirAll: h.Mkdir, Chmod: h.Chmod, CreateTemp: tempFiles(h.Temp), Link: h.Link, Remove: h.Remove,
-			Lstat: h.Lstat, ReadFile: h.ReadFile, ReadDir: h.ReadDir,
+			MkdirAll: host.Mkdir, Chmod: host.Chmod, CreateTemp: tempFiles(host.Temp), Link: host.Link, Remove: host.Remove,
+			Lstat: host.Lstat, ReadFile: host.ReadFile, ReadDir: host.ReadDir,
 		}),
 		OwnerPipe: ownerpipe.New(ownerpipe.Ops{
-			Dup: h.Dup, CloseOnExec: h.CloseExec, SetNonblock: h.Nonblock, CloseFD: h.CloseFD, NewFile: h.NewFile,
-			CloseFile: h.CloseFile,
+			Dup: host.Dup, CloseOnExec: host.CloseExec, SetNonblock: host.Nonblock, CloseFD: host.CloseFD, NewFile: host.NewFile,
+			CloseFile: host.CloseFile,
 		}),
-		Entropy: readerFunc(h.Random),
-		Listen:  httpapi.ListenOps{Listen: h.Listen, Server: h.Server},
+		Entropy: readerFunc(host.Random),
+		Listen:  httpapi.ListenOps{Listen: host.Listen, Server: host.Server},
 	}
-	p.Handler = httpapi.Options{Assets: web.Assets(), MimeType: h.MimeType, Clock: p.Clock, Diag: report}
-	p.Registry = application.NewRegistry(p.Store, viewerclient.New(viewerclient.Ops{Request: h.Request}, report))
-	p.Sessions = application.NewSessions(application.SessionDeps{
-		Paths: p.Paths, Processes: process.New(process.Ops{PID: h.PID, Kill: h.Kill, Notify: h.Notify}),
-		OwnerPipe: p.OwnerPipe.Interruptible,
-		Listen:    func() (*application.Endpoint, error) { return httpapi.Listen(p.Listen, p.Handler) },
-		Entropy:   p.Entropy, Clock: p.Clock, Workspaces: h.OpenRoot, Registry: p.Registry, Render: p.Render,
-		Subscribe: h.Subscription, Diag: report,
+	program.Handler = httpapi.Options{Assets: web.Assets(), MimeType: host.MimeType, Clock: program.Clock, Diag: report}
+	program.Registry = application.NewRegistry(program.Store, viewerclient.New(viewerclient.Ops{Request: host.Request}, report))
+	program.Sessions = application.NewSessions(application.SessionDeps{
+		Paths: program.Paths, Processes: process.New(process.Ops{PID: host.PID, Kill: host.Kill, Notify: host.Notify}),
+		OwnerPipe: program.OwnerPipe.Interruptible,
+		Listen:    func() (*application.Endpoint, error) { return httpapi.Listen(program.Listen, program.Handler) },
+		Entropy:   program.Entropy, Clock: program.Clock, Workspaces: host.OpenRoot, Registry: program.Registry, Render: program.Render,
+		Subscribe: host.Subscription, Diag: report,
 	})
-	p.CLI = &cli.App{
-		Version: Version, Sessions: p.Sessions, Registry: p.Registry, Stdin: h.Stdin, Stdout: h.Stdout, Stderr: h.Stderr,
+	program.CLI = &cli.App{
+		Version: Version, Sessions: program.Sessions, Registry: program.Registry, Stdin: host.Stdin, Stdout: host.Stdout, Stderr: host.Stderr,
 	}
-	return p
+	return program
 }
 
 // tempFiles adapts a temporary file call to the registry store's.

@@ -38,8 +38,7 @@ func failure(kind Kind, public string, err error) *Error {
 
 // KindOf returns the kind of a use case failure, or KindInternal for any other error.
 func KindOf(err error) (Kind, string) {
-	var failed *Error
-	if errors.As(err, &failed) {
+	if failed, ok := errors.AsType[*Error](err); ok {
 		return failed.Kind, failed.Public
 	}
 	return KindInternal, "internal error"

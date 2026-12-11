@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -18,79 +19,15 @@ import (
 
 func TestCopiedProductionBinaryServesOfflineAssets(t *testing.T) {
 	outside := t.TempDir()
-	binary := filepath.Join(outside, "media-glance")
-	buildContext, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	// The release binary is the module's root package.
-	build := exec.CommandContext(buildContext, "go", "build", "-trimpath", "-o", binary, "../..")
-	if output, e := build.CombinedOutput(); e != nil {
-		t.Fatalf("build isolated binary: %v\n%s", e, output)
-	}
+	binary := buildCopiedBinary(t, outside)
 	root := filepath.Join(outside, "workspace")
-	if e := os.Mkdir(root, 0700); e != nil {
-		t.Fatal(e)
-	}
-	if e := os.WriteFile(filepath.Join(root, "README.md"), []byte("# Offline\n![asset](image.svg)\n```mermaid\ngraph TD\nA[\"$$x$$\"] --> B\n```\n"), 0600); e != nil {
-		t.Fatal(e)
-	}
-	if e := os.WriteFile(filepath.Join(root, "image.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0600); e != nil {
-		t.Fatal(e)
-	}
+	writeFolders(t, outside, "workspace")
+	writeFixtureFile(t, filepath.Join(root, "README.md"), "# Offline\n![asset](image.svg)\n```mermaid\ngraph TD\nA[\"$$x$$\"] --> B\n```\n")
+	writeFixtureFile(t, filepath.Join(root, "image.svg"), `<svg xmlns="http://www.w3.org/2000/svg"/>`)
 	state := filepath.Join(outside, "state")
-	command := exec.Command(binary, "serve", "--root", root, "--state-dir", state, "--owner-pid", strconv.Itoa(os.Getpid()))
-	command.Dir = outside
-	// No developer tool can be found by the copied server process.
-	command.Env = append(os.Environ(), "PATH="+filepath.Join(outside, "empty-path"))
-	input, e := command.StdinPipe()
-	if e != nil {
-		t.Fatal(e)
-	}
-	output, e := command.StdoutPipe()
-	if e != nil {
-		t.Fatal(e)
-	}
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	if e := command.Start(); e != nil {
-		t.Fatal(e)
-	}
-	done := make(chan error, 1)
-	go func() { done <- command.Wait(); close(done) }()
-	t.Cleanup(func() {
-		if e := input.Close(); e != nil {
-			t.Logf("input already closed: %v", e)
-		}
-		if e := command.Process.Kill(); e != nil && e != os.ErrProcessDone {
-			t.Error(e)
-		}
-		select {
-		case waitErr := <-done:
-			if waitErr != nil {
-				t.Logf("copied process exit: %v", waitErr)
-			}
-		case <-time.After(5 * time.Second):
-			t.Error("copied process cleanup timeout")
-		}
-	})
-	ready := make(chan readyRecord, 1)
-	decodeError := make(chan error, 1)
-	go func() {
-		var record readyRecord
-		if e := json.NewDecoder(output).Decode(&record); e != nil {
-			decodeError <- e
-			return
-		}
-		ready <- record
-	}()
-	var record readyRecord
-	select {
-	case record = <-ready:
-	case e := <-decodeError:
-		t.Fatal(e)
-	case <-time.After(10 * time.Second):
-		t.Fatal("copied binary readiness timeout")
-	}
-	address := strings.Split(record.URL, "?")[0]
+	copied := startCopiedBinary(t, binary, root, state, outside)
+	record := copied.awaitReady(t)
+	address, _, _ := strings.Cut(record.URL, "?")
 	for _, check := range []struct{ route, want string }{
 		{"api/file?path=README.md", `class=\"mermaid`},
 		{"vendor/mermaid.esm.min.mjs", "import"},
@@ -102,19 +39,112 @@ func TestCopiedProductionBinaryServesOfflineAssets(t *testing.T) {
 			t.Fatalf("offline %s status=%d missing %q", check.route, status, check.want)
 		}
 	}
-	if _, e := io.WriteString(input, "stop\n"); e != nil {
-		t.Fatal(e)
+	copied.stop(t)
+	entries, err := os.ReadDir(state)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("registry cleanup entries=%v err=%v", entries, err)
+	}
+}
+
+// buildCopiedBinary builds the release binary into outside and returns its path.
+func buildCopiedBinary(t *testing.T, outside string) string {
+	t.Helper()
+	binary := filepath.Join(outside, "media-glance")
+	buildContext, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	// The release binary is the module's root package.
+	build := exec.CommandContext(buildContext, "go", "build", "-trimpath", "-o", binary, "../..") //nolint:gosec // G204: the test builds and runs this module's binary
+	if output, e := build.CombinedOutput(); e != nil {
+		t.Fatalf("build isolated binary: %v\n%s", e, output)
+	}
+	return binary
+}
+
+// copiedBinary is a running copied binary: its owner input, its output, its error text, and its exit.
+type copiedBinary struct {
+	input  io.WriteCloser
+	output io.Reader
+	stderr *bytes.Buffer
+	done   chan error
+}
+
+// startCopiedBinary starts binary serving root from outside, with no developer tool on its path, and stops it when
+// the test ends.
+func startCopiedBinary(t *testing.T, binary, root, state, outside string) *copiedBinary {
+	t.Helper()
+	command := exec.CommandContext(context.Background(), binary, "serve", "--root", root, "--state-dir", state, "--owner-pid", strconv.Itoa(os.Getpid())) //nolint:gosec // G204: the test builds and runs this module's binary
+	command.Dir = outside
+	// No developer tool can be found by the copied server process.
+	command.Env = append(os.Environ(), "PATH="+filepath.Join(outside, "empty-path"))
+	input, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := &copiedBinary{input: input, output: output, stderr: &bytes.Buffer{}, done: make(chan error, 1)}
+	command.Stderr = copied.stderr
+	if startErr := command.Start(); startErr != nil {
+		t.Fatal(startErr)
+	}
+	go func() { copied.done <- command.Wait(); close(copied.done) }()
+	t.Cleanup(func() {
+		if closeErr := input.Close(); closeErr != nil {
+			t.Logf("input already closed: %v", closeErr)
+		}
+		if killErr := command.Process.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
+			t.Error(killErr)
+		}
+		select {
+		case waitErr := <-copied.done:
+			if waitErr != nil {
+				t.Logf("copied process exit: %v", waitErr)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("copied process cleanup timeout")
+		}
+	})
+	return copied
+}
+
+// awaitReady reads the binary's readiness record.
+func (c *copiedBinary) awaitReady(t *testing.T) readyRecord {
+	t.Helper()
+	ready := make(chan readyRecord, 1)
+	decodeError := make(chan error, 1)
+	go func() {
+		var record readyRecord
+		if decodeErr := json.NewDecoder(c.output).Decode(&record); decodeErr != nil {
+			decodeError <- decodeErr
+			return
+		}
+		ready <- record
+	}()
+	select {
+	case record := <-ready:
+		return record
+	case receivedErr := <-decodeError:
+		t.Fatal(receivedErr)
+	case <-time.After(10 * time.Second):
+		t.Fatal("copied binary readiness timeout")
+	}
+	return readyRecord{}
+}
+
+// stop asks the binary to stop and checks that it exits cleanly.
+func (c *copiedBinary) stop(t *testing.T) {
+	t.Helper()
+	if _, writeErr := io.WriteString(c.input, "stop\n"); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 	select {
-	case e := <-done:
-		if e != nil {
-			t.Fatalf("copied binary stop: %v %s", e, stderr.String())
+	case receivedErr := <-c.done:
+		if receivedErr != nil {
+			t.Fatalf("copied binary stop: %v %s", receivedErr, c.stderr.String())
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("copied binary shutdown timeout")
-	}
-	entries, e := os.ReadDir(state)
-	if e != nil || len(entries) != 0 {
-		t.Fatalf("registry cleanup entries=%v err=%v", entries, e)
 	}
 }

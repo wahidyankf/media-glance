@@ -9,7 +9,7 @@ import (
 )
 
 func TestContainment(t *testing.T) {
-	h := newTestHost(t)
+	host := newTestHost(t)
 	root := t.TempDir()
 	canonical, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -17,10 +17,10 @@ func TestContainment(t *testing.T) {
 	}
 	root = canonical
 	outside := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "plan.md"), []byte("plan"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "plan.md"), []byte("plan"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("secret"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("secret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
@@ -30,12 +30,12 @@ func TestContainment(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"plan.md", "inside", ""} {
-		if _, _, err := h.resolvePath(root, name); err != nil {
+		if _, _, err := host.resolvePath(root, name); err != nil {
 			t.Errorf("allowed %q: %v", name, err)
 		}
 	}
 	for _, name := range []string{"../secret", "escape/secret", outside, "a\x00b", "nested/../../plan.md"} {
-		if _, _, err := h.resolvePath(root, name); err == nil {
+		if _, _, err := host.resolvePath(root, name); err == nil {
 			t.Errorf("allowed forbidden %q", name)
 		}
 	}

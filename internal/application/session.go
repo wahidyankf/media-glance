@@ -87,33 +87,49 @@ func (s *Sessions) Serve(ctx context.Context, command ServeCommand) error {
 	if !info.IsDir() {
 		return ErrRootNotDirectory
 	}
-	selected := ""
-	if command.Initial != "" {
-		if !filepath.IsAbs(command.Initial) {
-			return ErrInitialRelative
-		}
-		// The workspace root is canonical, so the initial file is resolved the same way before the containment
-		// check. An unresolved path through a symbolic link, such as a macOS /var temp path, would otherwise look
-		// like it escapes the root and the file would be dropped.
-		if resolved, err := s.deps.Paths.EvalSymlinks(command.Initial); err == nil {
-			rel, err := s.deps.Paths.Rel(canonical, resolved)
-			if err != nil {
-				return err
-			}
-			if _, fi, err := ResolvePath(s.deps.Paths, canonical, rel); err == nil && fi.Mode().IsRegular() {
-				selected = filepath.ToSlash(rel)
-			}
-		}
-	}
-	if selected == "" {
-		if _, fi, err := ResolvePath(s.deps.Paths, canonical, readmeName); err == nil && fi.Mode().IsRegular() {
-			selected = readmeName
-		}
+	selected, err := s.initialFile(canonical, command.Initial)
+	if err != nil {
+		return err
 	}
 	return s.Run(ctx, RunCommand{
 		State: command.State, Root: canonical, Owner: command.Owner, Selected: selected, Input: command.Input,
 		Ready: command.Ready,
 	})
+}
+
+// initialFile returns the workspace-relative file to open first: the initial file when it is a regular file in
+// the workspace, else README.md when there is one, else "".
+func (s *Sessions) initialFile(canonical, initial string) (string, error) {
+	if initial != "" {
+		if !filepath.IsAbs(initial) {
+			return "", ErrInitialRelative
+		}
+		// The workspace root is canonical, so the initial file is resolved the same way before the containment
+		// check. An unresolved path through a symbolic link, such as a macOS /var temp path, would otherwise look
+		// like it escapes the root and the file would be dropped.
+		if resolved, err := s.deps.Paths.EvalSymlinks(initial); err == nil {
+			selected, err := s.containedFile(canonical, resolved)
+			if err != nil || selected != "" {
+				return selected, err
+			}
+		}
+	}
+	if _, info, err := ResolvePath(s.deps.Paths, canonical, readmeName); err == nil && info.Mode().IsRegular() {
+		return readmeName, nil
+	}
+	return "", nil
+}
+
+// containedFile returns the workspace-relative name of a resolved file when it is a regular file in the workspace.
+func (s *Sessions) containedFile(canonical, resolved string) (string, error) {
+	rel, err := s.deps.Paths.Rel(canonical, resolved)
+	if err != nil {
+		return "", err
+	}
+	if _, info, err := ResolvePath(s.deps.Paths, canonical, rel); err == nil && info.Mode().IsRegular() {
+		return filepath.ToSlash(rel), nil
+	}
+	return "", nil
 }
 
 // Run serves the workspace until the owner writes "stop", closes its pipe, or exits, or a signal arrives. The
@@ -124,23 +140,15 @@ func (s *Sessions) Run(ctx context.Context, command RunCommand) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := input.Close(); err != nil && !errors.Is(err, fs.ErrClosed) {
-			s.deps.Diag.Report("owner input cleanup", err)
-		}
-	}()
-	if err := s.deps.Processes.Alive(command.Owner); err != nil {
-		return fmt.Errorf("owner process is unavailable: %w", err)
+	defer s.cleanupInput(input)
+	if aliveErr := s.deps.Processes.Alive(command.Owner); aliveErr != nil {
+		return fmt.Errorf("owner process is unavailable: %w", aliveErr)
 	}
 	endpoint, err := s.deps.Listen()
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := endpoint.Close(); err != nil {
-			s.deps.Diag.Report("listener close", err)
-		}
-	}()
+	defer s.report("listener close", endpoint.Close)
 	record, err := registry.New(s.deps.Entropy, registry.Params{
 		Root: command.Root, Port: endpoint.Port, Owner: command.Owner, Initial: command.Selected,
 		PID: s.deps.Processes.Self(), Started: s.deps.Clock.Now(),
@@ -154,16 +162,20 @@ func (s *Sessions) Run(ctx context.Context, command RunCommand) error {
 	if err != nil {
 		return fmt.Errorf("open workspace: %w", err)
 	}
-	defer func() {
-		if err := files.Close(); err != nil {
-			s.deps.Diag.Report("workspace close", err)
-		}
-	}()
+	defer s.report("workspace close", files.Close)
 	browser := NewBrowser(command.Root, files, BrowseDeps{
 		Paths: s.deps.Paths, Render: s.deps.Render, Clock: s.deps.Clock, Diag: s.deps.Diag,
 	})
 	watcher := NewWatcher(browser, WatchDeps{Subscribe: s.deps.Subscribe, Clock: s.deps.Clock, Diag: s.deps.Diag})
 	server := endpoint.Bind(Session{Record: record, Browser: browser, Watcher: watcher, Stop: cancel})
+	return s.serve(ctx, cancel, server, input, command, record)
+}
+
+// serve runs the server and the owner watchers, publishes the verified viewer, and waits for the session to end.
+func (s *Sessions) serve(
+	ctx context.Context, cancel context.CancelFunc, server *Server, input io.ReadCloser, command RunCommand,
+	record registry.Record,
+) error {
 	var workers sync.WaitGroup
 	workers.Add(workerCount)
 	serverError := make(chan error, 1)
@@ -182,29 +194,17 @@ func (s *Sessions) Run(ctx context.Context, command RunCommand) error {
 		defer workers.Done()
 		s.pollOwner(ctx, command.Owner, cancel)
 	}()
-	startupErr := s.deps.Registry.Probe(ctx, record)
-	if startupErr == nil {
-		startupErr = s.deps.Registry.Publish(command.State, record)
-		if startupErr == nil {
-			defer func() {
-				if err := s.deps.Registry.Remove(command.State, record.Instance); err != nil {
-					s.deps.Diag.Report("registry cleanup", err)
-				}
-			}()
-			startupErr = command.Ready(record.Ready)
-		}
+	published, startupErr := s.publish(ctx, command, record)
+	if published {
+		defer s.report("registry cleanup", func() error { return s.deps.Registry.Remove(command.State, record.Instance) })
 	}
 	if startupErr != nil {
 		cancel()
 	}
 	<-ctx.Done()
-	if err := input.Close(); err != nil {
-		s.deps.Diag.Report("owner input close", err)
-	}
+	s.report("owner input close", input.Close)
 	// Closing active connections cancels live streams and releases their watches.
-	if err := server.Close(); err != nil {
-		s.deps.Diag.Report("server close", err)
-	}
+	s.report("server close", server.Close)
 	workers.Wait()
 	if startupErr != nil {
 		return startupErr
@@ -214,6 +214,32 @@ func (s *Sessions) Run(ctx context.Context, command RunCommand) error {
 		return err
 	default:
 		return nil
+	}
+}
+
+// publish verifies the viewer over its own socket, publishes its record, and hands the ready record to the
+// command. It reports whether the record was published, so the caller removes it when the session ends.
+func (s *Sessions) publish(ctx context.Context, command RunCommand, record registry.Record) (bool, error) {
+	if err := s.deps.Registry.Probe(ctx, record); err != nil {
+		return false, err
+	}
+	if err := s.deps.Registry.Publish(command.State, record); err != nil {
+		return false, err
+	}
+	return true, command.Ready(record.Ready)
+}
+
+// cleanupInput closes the owner input once more as the session ends; an input already closed is expected.
+func (s *Sessions) cleanupInput(input io.Closer) {
+	if err := input.Close(); err != nil && !errors.Is(err, fs.ErrClosed) {
+		s.deps.Diag.Report("owner input cleanup", err)
+	}
+}
+
+// report runs a cleanup step and reports its failure under label.
+func (s *Sessions) report(label string, step func() error) {
+	if err := step(); err != nil {
+		s.deps.Diag.Report(label, err)
 	}
 }
 

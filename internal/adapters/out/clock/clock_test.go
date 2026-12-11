@@ -11,23 +11,23 @@ func TestClockForwardsEachCall(t *testing.T) {
 	t.Parallel()
 	ticks := make(chan time.Time)
 	var after time.Duration
-	c := clock.New(clock.Ops{
+	clocks := clock.New(clock.Ops{
 		Now:       func() time.Time { return time.Unix(7, 0) },
 		NewTimer:  func(time.Duration) *time.Timer { return &time.Timer{C: ticks} },
 		NewTicker: func(time.Duration) *time.Ticker { return &time.Ticker{C: ticks} },
 		AfterFunc: func(d time.Duration, f func()) *time.Timer { after = d; f(); return nil },
 	})
-	if !c.Now().Equal(time.Unix(7, 0)) {
+	if !clocks.Now().Equal(time.Unix(7, 0)) {
 		t.Fatal("now not forwarded")
 	}
-	if timer := c.NewTimer(time.Second); timer.C != (<-chan time.Time)(ticks) || timer.Stop == nil || timer.Reset == nil {
+	if timer := clocks.NewTimer(time.Second); timer.C != (<-chan time.Time)(ticks) || timer.Stop == nil || timer.Reset == nil {
 		t.Fatal("timer not forwarded")
 	}
-	if ticker := c.NewTicker(time.Second); ticker.C != (<-chan time.Time)(ticks) || ticker.Stop == nil {
+	if ticker := clocks.NewTicker(time.Second); ticker.C != (<-chan time.Time)(ticks) || ticker.Stop == nil {
 		t.Fatal("ticker not forwarded")
 	}
 	called := false
-	c.AfterFunc(time.Minute, func() { called = true })
+	clocks.AfterFunc(time.Minute, func() { called = true })
 	if !called || after != time.Minute {
 		t.Fatal("after not forwarded")
 	}

@@ -72,27 +72,27 @@ func DefaultFiles() fstest.MapFS {
 
 // NewFS returns a file system over DefaultFiles whose links resolve to themselves.
 func NewFS() *FS {
-	f := &FS{Files: DefaultFiles(), Rel: filepath.Rel}
-	f.Eval = func(name string) (string, error) {
-		if _, err := fs.Stat(f.Files, Key(name)); err != nil {
+	files := &FS{Files: DefaultFiles(), Rel: filepath.Rel}
+	files.Eval = func(name string) (string, error) {
+		if _, err := fs.Stat(files.Files, Key(name)); err != nil {
 			return "", err
 		}
 		return filepath.Clean(name), nil
 	}
-	f.Stat = func(name string) (fs.FileInfo, error) { return fs.Stat(f.Files, Key(name)) }
-	f.Lstat = func(name string) (fs.FileInfo, error) { return f.Stat(name) }
-	f.ReadFile = func(name string) ([]byte, error) { return fs.ReadFile(f.Files, Key(name)) }
-	f.ReadDir = func(name string) ([]fs.DirEntry, error) { return fs.ReadDir(f.Files, Key(name)) }
-	f.Readlink = func(string) (string, error) { return "", fs.ErrInvalid }
-	f.Open = func(name string) (io.ReadSeekCloser, error) {
-		data, err := f.ReadFile(name)
+	files.Stat = func(name string) (fs.FileInfo, error) { return fs.Stat(files.Files, Key(name)) }
+	files.Lstat = func(name string) (fs.FileInfo, error) { return files.Stat(name) }
+	files.ReadFile = func(name string) ([]byte, error) { return fs.ReadFile(files.Files, Key(name)) }
+	files.ReadDir = func(name string) ([]fs.DirEntry, error) { return fs.ReadDir(files.Files, Key(name)) }
+	files.Readlink = func(string) (string, error) { return "", fs.ErrInvalid }
+	files.Open = func(name string) (io.ReadSeekCloser, error) {
+		data, err := files.ReadFile(name)
 		if err != nil {
 			return nil, err
 		}
 		return &ReadStream{Reader: bytes.NewReader(data)}, nil
 	}
-	f.SameFile = func(a, b fs.FileInfo) bool { return a.Name() == b.Name() }
-	return f
+	files.SameFile = func(a, b fs.FileInfo) bool { return a.Name() == b.Name() }
+	return files
 }
 
 // Paths returns the file system as the application's Paths port.
@@ -171,13 +171,13 @@ type ReadDir struct {
 }
 
 // ReadDir returns the next batch of at most n entries, or all of them when n is not positive.
-func (m *ReadDir) ReadDir(n int) ([]fs.DirEntry, error) {
+func (m *ReadDir) ReadDir(count int) ([]fs.DirEntry, error) {
 	if m.index >= len(m.Entries) {
 		return nil, io.EOF
 	}
 	end := len(m.Entries)
-	if n > 0 && end-m.index > n {
-		end = m.index + n
+	if count > 0 && end-m.index > count {
+		end = m.index + count
 	}
 	entries := m.Entries[m.index:end]
 	m.index = end

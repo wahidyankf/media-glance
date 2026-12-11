@@ -1,25 +1,30 @@
 package render_test
 
 import (
-	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
 	"html"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/media-glance/internal/adapters/out/render"
+
 	"github.com/wahidyankf/media-glance/internal/domain/preview"
 )
 
 // @scenario specs/behaviours/markdown-and-code.feature: A Markdown file is shown as a rendered document
 func TestBehaviourRenderMarkdownFileIsRenderedNotRaw(t *testing.T) {
+	t.Parallel()
+
 	source := []byte("# Notes heading\n\nBody with **bold** text.\n")
 	for _, name := range []string{"notes.md", "guide.markdown"} {
 		t.Run(name, func(t *testing.T) {
-			if kind := preview.PreviewKind(name, source, int64(len(source))); kind != "markdown" {
+			t.Parallel()
+
+			if kind := preview.Kind(name, source, int64(len(source))); kind != "markdown" {
 				t.Fatalf("kind=%q, want markdown", kind)
 			}
-			result, _, err := render.RenderMarkdown(source, name)
+			result, _, err := render.Markdown(source, name)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -35,7 +40,9 @@ func TestBehaviourRenderMarkdownFileIsRenderedNotRaw(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Markdown renders tables task lists strikethrough and heading anchors
 func TestBehaviourRenderMarkdownElements(t *testing.T) {
-	for _, tt := range []struct {
+	t.Parallel()
+
+	for _, row := range []struct {
 		name, source string
 		wants        []string
 	}{
@@ -44,12 +51,14 @@ func TestBehaviourRenderMarkdownElements(t *testing.T) {
 		{"strikethrough", "~~struck text~~\n", []string{"<del>struck text</del>"}},
 		{"heading", "## Plan Anchor\n", []string{`<h2 id="plan-anchor">Plan Anchor</h2>`}},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			result, _, err := render.RenderMarkdown([]byte(tt.source), "notes.md")
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			result, _, err := render.Markdown([]byte(row.source), "notes.md")
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range tt.wants {
+			for _, want := range row.wants {
 				if !strings.Contains(result, want) {
 					t.Fatalf("missing %q in %s", want, result)
 				}
@@ -60,23 +69,27 @@ func TestBehaviourRenderMarkdownElements(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: A local link resolves from its document or from the workspace root
 func TestBehaviourRenderLocalLinkResolvesFromDocumentOrRoot(t *testing.T) {
-	for _, tt := range []struct{ link, target string }{{"../plan.md", "plan.md"}, {"/notes/todo.md", "notes/todo.md"}} {
-		result, _, err := render.RenderMarkdown([]byte("[Target]("+tt.link+")\n"), "docs/guide.md")
+	t.Parallel()
+
+	for _, row := range []struct{ link, target string }{{"../plan.md", "plan.md"}, {"/notes/todo.md", "notes/todo.md"}} {
+		result, _, err := render.Markdown([]byte("[Target]("+row.link+")\n"), "docs/guide.md")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := `data-file="` + tt.target + `"`; !strings.Contains(result, want) {
-			t.Fatalf("link %s: missing %s in %s", tt.link, want, result)
+		if want := `data-file="` + row.target + `"`; !strings.Contains(result, want) {
+			t.Fatalf("link %s: missing %s in %s", row.link, want, result)
 		}
-		if want := `href="?file=` + url.QueryEscape(tt.target) + `"`; !strings.Contains(result, want) {
-			t.Fatalf("link %s: missing %s in %s", tt.link, want, result)
+		if want := `href="?file=` + url.QueryEscape(row.target) + `"`; !strings.Contains(result, want) {
+			t.Fatalf("link %s: missing %s in %s", row.link, want, result)
 		}
 	}
 }
 
 // @scenario specs/behaviours/markdown-and-code.feature: A link with a javascript scheme has an empty href
 func TestBehaviourRenderJavaScriptLinkHasEmptyHref(t *testing.T) {
-	result, _, err := render.RenderMarkdown([]byte("[Click](javascript:alert(1))\n"), "docs/guide.md")
+	t.Parallel()
+
+	result, _, err := render.Markdown([]byte("[Click](javascript:alert(1))\n"), "docs/guide.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +100,9 @@ func TestBehaviourRenderJavaScriptLinkHasEmptyHref(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: A local image loads from the workspace relative to its document
 func TestBehaviourRenderLocalImageUsesRawRouteFromDocument(t *testing.T) {
-	result, assets, err := render.RenderMarkdown([]byte("![Logo](../img/logo.png)\n"), "docs/guide.md")
+	t.Parallel()
+
+	result, assets, err := render.Markdown([]byte("![Logo](../img/logo.png)\n"), "docs/guide.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +116,9 @@ func TestBehaviourRenderLocalImageUsesRawRouteFromDocument(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: A remote image loads from its own host
 func TestBehaviourRenderRemoteImageKeepsItsHost(t *testing.T) {
-	result, assets, err := render.RenderMarkdown([]byte("![Chart](https://images.example.org/chart.png)\n"), "docs/guide.md")
+	t.Parallel()
+
+	result, assets, err := render.Markdown([]byte("![Chart](https://images.example.org/chart.png)\n"), "docs/guide.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +132,10 @@ func TestBehaviourRenderRemoteImageKeepsItsHost(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Images in a Markdown document load lazily
 func TestBehaviourRenderImagesCarryLazyLoading(t *testing.T) {
+	t.Parallel()
+
 	for _, source := range []string{"![Local](../img/logo.png)\n", "![Remote](https://images.example.org/chart.png)\n"} {
-		result, _, err := render.RenderMarkdown([]byte(source), "docs/guide.md")
+		result, _, err := render.Markdown([]byte(source), "docs/guide.md")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,6 +147,8 @@ func TestBehaviourRenderImagesCarryLazyLoading(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: A recognised source file is shown with syntax highlighting
 func TestBehaviourRenderGoSourceIsHighlightedAsGo(t *testing.T) {
+	t.Parallel()
+
 	source := []byte("package main\n\nfunc main() {\n\tprintln(\"hello\")\n}\n")
 	got, ok := render.HighlightFile("main.go", source)
 	if !ok || !strings.Contains(got, `class="language-Go"`) || !strings.Contains(got, `<span class="`) {
@@ -137,6 +158,8 @@ func TestBehaviourRenderGoSourceIsHighlightedAsGo(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Highlighting keeps every character including CRLF line endings
 func TestBehaviourRenderHighlightKeepsCRLFCharacters(t *testing.T) {
+	t.Parallel()
+
 	source := "package main\r\n\r\nfunc main() {\r\n\tprintln(\"hello\")\r\n}\r\n"
 	got, ok := render.HighlightFile("main.go", []byte(source))
 	if !ok {
@@ -154,6 +177,8 @@ func TestBehaviourRenderHighlightKeepsCRLFCharacters(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Source files over the 128 KiB highlighting limit stay plain text
 func TestBehaviourRenderHighlightLimitIsExactly128KiB(t *testing.T) {
+	t.Parallel()
+
 	head := "package main\n//"
 	exact := []byte(head + strings.Repeat("x", render.SyntaxHighlightLimit-len(head)-1) + "\n")
 	if len(exact) != render.SyntaxHighlightLimit {
@@ -170,8 +195,10 @@ func TestBehaviourRenderHighlightLimitIsExactly128KiB(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: A source file that is not valid UTF-8 is offered only as a download
 func TestBehaviourRenderInvalidUTF8SourceIsDownloadOnly(t *testing.T) {
+	t.Parallel()
+
 	content := []byte("package main\n\xff\xfe\n")
-	if kind := preview.PreviewKind("broken.go", content, int64(len(content))); kind != "download" {
+	if kind := preview.Kind("broken.go", content, int64(len(content))); kind != "download" {
 		t.Fatalf("kind=%q, want download", kind)
 	}
 	if got, ok := render.HighlightFile("broken.go", content); ok || got != "" {
@@ -181,10 +208,12 @@ func TestBehaviourRenderInvalidUTF8SourceIsDownloadOnly(t *testing.T) {
 
 // @scenario specs/behaviours/markdown-and-code.feature: Later fenced code stays plain once the document budget is used up
 func TestBehaviourRenderLaterFenceStaysPlainAfterBudget(t *testing.T) {
+	t.Parallel()
+
 	first := strings.Repeat("a", 120*1024)
 	second := strings.Repeat("b", 16*1024)
 	source := "```go\n" + first + "\n```\n\n```go\n" + second + "\n```\n"
-	result, _, err := render.RenderMarkdown([]byte(source), "example.md")
+	result, _, err := render.Markdown([]byte(source), "example.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +227,9 @@ func TestBehaviourRenderLaterFenceStaysPlainAfterBudget(t *testing.T) {
 
 // @scenario specs/behaviours/mermaid.feature: Dollar sign math in ordinary Markdown is shown as written
 func TestBehaviourRenderDollarMathIsPlainText(t *testing.T) {
-	result, _, err := render.RenderMarkdown([]byte("Formula $x^2$ here.\n"), "math.md")
+	t.Parallel()
+
+	result, _, err := render.Markdown([]byte("Formula $x^2$ here.\n"), "math.md")
 	if err != nil {
 		t.Fatal(err)
 	}

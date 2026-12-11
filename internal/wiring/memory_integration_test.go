@@ -3,14 +3,11 @@
 package wiring_test
 
 import (
-	"bufio"
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -23,102 +20,21 @@ import (
 // This exercises retained resources rather than RSS: Go may retain free heap
 // pages after a request, but closed streams must release their watches and FDs.
 func TestRepeatedRequestsAndStreamChurnReleaseResources(t *testing.T) {
-	h := newTestHost(t)
+	host := newTestHost(t)
 	// An unregistered ephemeral listener isolates this fixture from editor/browser sessions.
 	// The requests and SSE streams under test still own their sockets normally.
-	v, address := fixtureWithKeepAlives(t, h, false)
-	for _, dir := range []string{"docs", "assets"} {
-		if err := os.Mkdir(filepath.Join(v.root, dir), 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	const small = "# Synthetic plan\n\n![asset](../assets/image.svg)\n\n```mermaid\ngraph TD\nA --> B\n```\n"
-	wide := small
-	for index := 0; index < 12; index++ {
-		dir := fmt.Sprintf("extra-%02d", index)
-		if err := os.Mkdir(filepath.Join(v.root, dir), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(v.root, dir, "image.svg"), []byte("<svg/>"), 0600); err != nil {
-			t.Fatal(err)
-		}
-		wide += fmt.Sprintf("\n![extra](../%s/image.svg)\n", dir)
-	}
-	document := filepath.Join(v.root, "docs/plan.md")
-	if err := os.WriteFile(document, []byte(small), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(v.root, "assets/image.svg"), []byte("<svg/>"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	// A large plain-text preview makes retaining one response per cycle exceed
-	// the heap budget; tiny diagram fixtures alone would hide that regression.
-	if err := os.WriteFile(filepath.Join(v.root, "large.txt"), []byte(strings.Repeat("synthetic text\n", 20*1024)), 0600); err != nil {
-		t.Fatal(err)
-	}
+	view, address := fixtureWithKeepAlives(t, host, false)
+	churn := churnWorkspace(t, view.root)
 	transport := &http.Transport{DisableKeepAlives: true}
-	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+	churn.client = &http.Client{Transport: transport, Timeout: 5 * time.Second}
+	churn.address = address
 	t.Cleanup(transport.CloseIdleConnections)
-	read := func(route string) {
-		t.Helper()
-		response, err := client.Get(address + route)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, readErr := io.Copy(io.Discard, response.Body)
-		closeErr := response.Body.Close()
-		if readErr != nil || closeErr != nil || response.StatusCode != http.StatusOK {
-			t.Fatalf("request %s: status=%d read=%v close=%v", route, response.StatusCode, readErr, closeErr)
-		}
-	}
-	cycle := func() {
-		t.Helper()
-		for _, route := range []string{"api/tree?path=docs", "api/file?path=docs%2Fplan.md", "api/file?path=large.txt", "api/raw?path=assets%2Fimage.svg", "media.js"} {
-			read(route)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		query := url.Values{"dirs": {`["","docs"]`}, "path": {"docs/plan.md"}}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address+"api/events?"+query.Encode(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response, err := client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			if err := response.Body.Close(); err != nil {
-				t.Error(err)
-			}
-		}()
-		if response.StatusCode != http.StatusOK {
-			t.Fatalf("stream status=%d", response.StatusCode)
-		}
-		scanner := bufio.NewScanner(response.Body)
-		for _, content := range []string{wide, small} {
-			if err := os.WriteFile(document, []byte(content), 0600); err != nil {
-				t.Fatal(err)
-			}
-			received := false
-			for scanner.Scan() {
-				if scanner.Text() == "event: change" {
-					received = true
-					break
-				}
-			}
-			if !received {
-				t.Fatalf("watch expansion/shrink did not invalidate: %v", scanner.Err())
-			}
-			read("api/file?path=docs%2Fplan.md")
-		}
-	}
 	// Warm the renderer, MIME registry, HTTP pools, and runtime before measuring.
-	cycle()
+	churn.cycle(t)
 	baseline := awaitMemoryResources(t, memoryResources{}, false)
 	for batch := 1; batch <= 3; batch++ {
-		for index := 0; index < 8; index++ {
-			cycle()
+		for range 8 {
+			churn.cycle(t)
 		}
 		settled := awaitMemoryResources(t, baseline, true)
 		t.Logf("batch=%d heap=%d objects=%d goroutines=%d fsnotify=%d fds=%d; baseline heap=%d objects=%d goroutines=%d fsnotify=%d fds=%d",
@@ -129,6 +45,68 @@ func TestRepeatedRequestsAndStreamChurnReleaseResources(t *testing.T) {
 		if settled.heap > baseline.heap+2*1024*1024 {
 			t.Fatalf("retained heap grew more than 2 MiB after batch %d", batch)
 		}
+	}
+}
+
+// churn is the request and stream churn the memory test repeats: its client, its viewer address, the watched
+// document, and the document's small and wide texts.
+type churn struct {
+	client      *http.Client
+	address     string
+	document    string
+	small, wide string
+}
+
+// churnWorkspace writes the churn fixture under root: a plan document, its asset, twelve extra asset folders that
+// the wide text links to, and a large text file.
+func churnWorkspace(t *testing.T, root string) *churn {
+	t.Helper()
+	writeFolders(t, root, "docs", "assets")
+	const small = "# Synthetic plan\n\n![asset](../assets/image.svg)\n\n```mermaid\ngraph TD\nA --> B\n```\n"
+	var wideLinks strings.Builder
+	for index := range 12 {
+		dir := fmt.Sprintf("extra-%02d", index)
+		writeFolders(t, root, dir)
+		writeFixtureFile(t, filepath.Join(root, dir, "image.svg"), "<svg/>")
+		fmt.Fprintf(&wideLinks, "\n![extra](../%s/image.svg)\n", dir)
+	}
+	document := filepath.Join(root, "docs/plan.md")
+	writeFixtureFile(t, document, small)
+	writeFixtureFile(t, filepath.Join(root, "assets/image.svg"), "<svg/>")
+	// A large plain-text preview makes retaining one response per cycle exceed
+	// the heap budget; tiny diagram fixtures alone would hide that regression.
+	writeFixtureFile(t, filepath.Join(root, "large.txt"), strings.Repeat("synthetic text\n", 20*1024))
+	return &churn{document: document, small: small, wide: small + wideLinks.String()}
+}
+
+// read fetches route, drains it, and checks that it succeeded.
+func (c *churn) read(t *testing.T, route string) {
+	t.Helper()
+	response, err := get(t, c.client, c.address+route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, readErr := io.Copy(io.Discard, response.Body)
+	closeErr := response.Body.Close()
+	if readErr != nil || closeErr != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("request %s: status=%d read=%v close=%v", route, response.StatusCode, readErr, closeErr)
+	}
+}
+
+// cycle reads each route once, then widens and shrinks the document's watch set over one event stream.
+func (c *churn) cycle(t *testing.T) {
+	t.Helper()
+	for _, route := range []string{"api/tree?path=docs", "api/file?path=docs%2Fplan.md", "api/file?path=large.txt", "api/raw?path=assets%2Fimage.svg", "media.js"} {
+		c.read(t, route)
+	}
+	scanner, closeEvents := openEvents(t, c.client, c.address, "docs/plan.md", 5*time.Second)
+	defer closeEvents()
+	for _, content := range []string{c.wide, c.small} {
+		writeFixtureFile(t, c.document, content)
+		if !awaitChange(scanner) {
+			t.Fatalf("watch expansion/shrink did not invalidate: %v", scanner.Err())
+		}
+		c.read(t, "api/file?path=docs%2Fplan.md")
 	}
 }
 
@@ -150,7 +128,7 @@ func memorySnapshot(t *testing.T) memoryResources {
 		t.Fatal(err)
 	}
 	watchers := 0
-	for _, stack := range strings.Split(stacks.String(), "\n\n") {
+	for stack := range strings.SplitSeq(stacks.String(), "\n\n") {
 		if strings.Contains(stack, "github.com/fsnotify/fsnotify.") {
 			watchers++
 		}
