@@ -1,17 +1,20 @@
 package main
 
 import (
+	"io/fs"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/wahidyankf/media-glance/web"
 )
 
 // behaviourAssetsCSS returns the stylesheet the binary embeds; the embed.FS is read in memory.
 func behaviourAssetsCSS(t *testing.T) string {
 	t.Helper()
-	data, err := frontend.ReadFile("web/style.css")
+	data, err := fs.ReadFile(web.Assets(), "style.css")
 	if err != nil {
 		t.Fatal(err)
 	}

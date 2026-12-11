@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
-	"syscall"
 
 	"github.com/wahidyankf/media-glance/internal/application"
 
@@ -80,5 +78,3 @@ func listServers(ctx context.Context, state string) ([]readyRecord, error) {
 func stopServer(ctx context.Context, state, instance string) error {
 	return registryAdmin().Stop(ctx, state, instance)
 }
-
-func isPortOccupied(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }

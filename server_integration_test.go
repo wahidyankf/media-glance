@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -545,3 +547,6 @@ func TestInitialFileSelectedThroughSymlinkedRoot(t *testing.T) {
 		})
 	}
 }
+
+// isPortOccupied reports whether a bind failed because the port is taken.
+func isPortOccupied(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }

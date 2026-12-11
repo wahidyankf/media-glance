@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/wahidyankf/media-glance/internal/domain/registry"
 	"io"
 	"io/fs"
 	"log"
@@ -17,6 +16,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/wahidyankf/media-glance/internal/domain/registry"
 )
 
 var errBoundary = errors.New("injected boundary failure")
@@ -371,9 +372,9 @@ func TestHTTPBoundaryFailures(t *testing.T) {
 		return &readStream{Reader: bytes.NewReader(nil), errorRead: errBoundary, closeErr: errBoundary}, nil
 	}
 	unitResponse(t, v, "GET", "api/file?path=z.txt", 500)
-	writeJSON(&failingResponse{}, map[string]int{"x": 1})
-	serveEmbedded(&failingResponse{}, unitRequest(v, "GET", ""), "web/index.html")
-	serveEmbedded(httptest.NewRecorder(), unitRequest(v, "GET", ""), "missing")
+	v.ServeHTTP(&failingResponse{}, unitRequest(v, "GET", "api/info"))
+	v.ServeHTTP(&failingResponse{}, unitRequest(v, "GET", ""))
+	unitResponse(t, v, "GET", "vendor/chunks/mermaid.esm.min/missing.mjs", 404)
 }
 
 type failingResponse struct{}

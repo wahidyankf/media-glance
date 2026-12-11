@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/wahidyankf/media-glance/internal/adapters/in/httpapi"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/clock"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/fswatch"
 	"github.com/wahidyankf/media-glance/internal/adapters/out/ownerpipe"
@@ -67,9 +68,7 @@ var host = struct {
 	stdin        io.ReadCloser
 	stdout       io.Writer
 }{
-	openRoot: openWorkspace, markdown: render.RenderMarkdown, server: func(handler http.Handler) serverLifecycle {
-		return &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
-	},
+	openRoot: openWorkspace, markdown: render.RenderMarkdown, server: httpapi.NewServer,
 	sameFile: os.SameFile, subscription: fswatch.New(fswatch.System()).Subscribe,
 	eval: filepath.EvalSymlinks, rel: filepath.Rel, stat: os.Stat, lstat: os.Lstat,
 	readFile: os.ReadFile, readDir: os.ReadDir, readlink: os.Readlink,
@@ -111,10 +110,7 @@ func newSubscription() (*watchSubscription, error) { return host.subscription() 
 var rawOpen = os.Open
 var rawTemp = os.CreateTemp
 
-type serverLifecycle interface {
-	Serve(net.Listener) error
-	Close() error
-}
+type serverLifecycle = httpapi.Lifecycle
 
 // hostPaths is the Paths port over the host's path operations.
 type hostPaths struct{}

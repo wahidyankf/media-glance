@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -188,7 +189,10 @@ func TestWatchStreamCancellationFailuresAndKeepalive(t *testing.T) {
 			}
 		})
 	}
-	v.watchError(&streamResponse{errAt: 1}, &streamResponse{}, errBoundary)
+	_, errs, sub := fakeSubscription(t)
+	errs <- errBoundary
+	host.subscription = func() (*watchSubscription, error) { return sub, nil }
+	v.events(&streamResponse{errAt: 2}, httptest.NewRequest("GET", "/?dirs=%5B%5D", nil))
 }
 
 type modeInfo struct {
