@@ -1,47 +1,47 @@
 # media-glance.nvim Contributor Instructions
 
-This repository owns the Neovim plugin, the Go viewer server, the browser interface, and their build and test tooling.
+This repository owns the Neovim plugin, Go viewer server, browser interface, and their build and test tooling.
 Keep platform configuration and personal workspace documents out of tracked files; the ignored `repo-config.local.yml`
-and `agent-context.local.yml` are the only per-machine files the repository reads.
+and `agent-context.local.yml` are the only per-machine files it reads.
 
 ## Development and Delivery
 
 - Read the affected source and check Git status before changing files. Preserve unrelated changes.
-- Before starting plan execution or creating a worktree, sync the execution checkout from the latest `origin/main`.
+- Before plan execution or creating a worktree, sync the checkout from the latest `origin/main`.
 - Use a task branch in a worktree at `{repository}/worktrees/<task>`; keep `/worktrees/` ignored. Deliver through a pull
   request, pass required CI, and merge to `main`. Whoever merges immediately removes what that delivery created — clean
   task-owned worktree and branches, build output and cache, and `local-tmp/` scratch — in the same session, then proves
-  they are gone. Waiting violates this rule; no check gates it, because only the delivering actor can prove authorship.
-- Keep changes focused and document public API, configuration, installation, and behavior changes in the same change.
-- Use the repository's native checks. Do not require an external governance catalog or resource scheduler to contribute.
+  they are gone. Waiting violates this; no check gates it, because only the delivering actor can prove authorship. When the owner says propagate, propagasi, adopt, or adopsi to {{some projects}}, land it on `origin/main` where one exists, else local `main` (uncommitted is fine), and clean up the delivery's artifacts, build cache, and worktrees.
+- Keep changes focused; document public API, configuration, installation, and behavior changes in the same change.
+- Use native checks; do not require an external governance catalog or resource scheduler to contribute.
 - Run `npm run setup` to configure the tracked Husky hooks in `.husky/`. The pre-commit hook formats staged
-  files, then refuses a secret or machine-local path in the index; every commit message must follow Conventional
+  files, then refuses a secret or machine-local path in the index; commit messages must follow Conventional
   Commits (the commit-msg hook enforces it). Never bypass a failing hook.
 - Follow [Git delivery](docs/reference/git-delivery.md) for ongoing task authority, owned branch sync, and recovery.
-- Remove the test containers, volumes, and networks a run leaked only by exact name, found through their compose label
-  `com.docker.compose.project.working_dir` under this checkout, and never with a blanket prune.
+- Remove leaked test containers, volumes, and networks only by exact name, found through their compose label
+  `com.docker.compose.project.working_dir` under this checkout, never with a blanket prune.
 
 ## Checks and Coverage
 
-Run `npm run test:quick` before pushing, and it with `npm run test:integration` before declaring a change complete.
-Keep each runtime at 99% coverage, and start every behaviour change and bug fix from a failing test.
+Run `npm run test:quick` before pushing and `npm run test:integration` before declaring a change complete.
+Keep each runtime at 99% coverage and start behaviour changes and bug fixes from failing tests.
 At plan phase end, ready-for-review, and session end, run the whole suite except full e2e, plus the affected e2e flow.
 [Checks and Coverage](repo-governance/repository/checks-and-coverage.md) holds the full rules; read it before changing
-code or tests, or when a gate fails.
+code/tests or when a gate fails.
 
 ## Runtime Contract
 
-[Runtime Contract](repo-governance/repository/runtime-contract.md) holds what the plugin, the server, and the release
-binaries must keep true; read it before changing any of them or what is claimed about supported platforms.
+[Runtime Contract](repo-governance/repository/runtime-contract.md) holds what the plugin, server, and release
+binaries must keep true; read it before changing any of them or claims about supported platforms.
 
 ## Security and Documentation
 
 - Bind only to loopback. Preserve authenticated routes, host/origin validation, and canonical workspace containment,
   including symlink boundaries. Render untrusted Markdown and media without executing document scripts or raw HTML.
 - Never connect to, query, inspect, or change a production database or other production data store directly, whether
-  by direct connection, client CLI, ORM, script, or MCP/database tool, and not even for a read-only query. For
+  by direct connection, CLI, ORM, script, or MCP/database tool, not even read-only. For
   production, give the human only the query or command text, one line on what it does, and what result to paste back;
-  the human reviews and runs it. This rule limits only an agent's direct access to a production database or data store.
+  the human reviews and runs it. This limits only an agent's direct production data access.
   It does not cover release or deploy tooling the user has authorized (including its migration and convergence steps),
   health, readiness, and revision probes, or local data such as a vault, local files, and local, test, and
   agent-created ephemeral databases.
