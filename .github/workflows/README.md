@@ -47,8 +47,8 @@ finish inside that window. Publishing a GitHub release is a separate maintainer 
 automatically. See [contributor release guidance](../../CONTRIBUTING.md#releases).
 
 Contributor downloads use the checksum-verified tool bootstrap and pinned Neovim assets. `npm run tools` also builds the
-golangci-lint version pinned in `scripts/tools.mjs`, so each job that runs it sets up Go first. JavaScript dependencies
-come from `npm ci`; the browser uses the project-local Playwright cache.
+golangci-lint, NilAway, and govulncheck versions pinned in `scripts/tools.mjs`, so each job that runs it sets up Go
+first. JavaScript dependencies come from `npm ci`; the browser uses the project-local Playwright cache.
 
 The product landing page is the repository's [root README](../../README.md). Automation documentation lives here so it
 does not replace that page through GitHub's `.github/README.md` precedence.
