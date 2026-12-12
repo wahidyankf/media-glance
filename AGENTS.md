@@ -9,7 +9,9 @@ and `agent-context.local.yml` are the only per-machine files the repository read
 - Read the affected source and check Git status before changing files. Preserve unrelated changes.
 - Before starting plan execution or creating a worktree, sync the execution checkout from the latest `origin/main`.
 - Use a task branch in a worktree at `{repository}/worktrees/<task>`; keep `/worktrees/` ignored. Deliver through a pull
-  request, pass required CI, and merge to `main`. After merge, remove only clean task-owned worktrees and branches.
+  request, pass required CI, and merge to `main`. Whoever merges immediately removes what that delivery created — clean
+  task-owned worktree and branches, build output and cache, and `local-tmp/` scratch — in the same session, then proves
+  they are gone. Waiting violates this rule; no check gates it, because only the delivering actor can prove authorship.
 - Keep changes focused and document public API, configuration, installation, and behavior changes in the same change.
 - Use the repository's native checks. Do not require an external governance catalog or resource scheduler to contribute.
 - Run `npm run setup` to configure the tracked Husky hooks in `.husky/`. The pre-commit hook formats staged
