@@ -12,5 +12,7 @@ document listener and ignore results from replaced previews. Bundled fonts in `f
 `favicon.svg` is a self-contained eye icon served through the authenticated asset route.
 `style.css` keeps the document column at 123ch and supplies responsive media controls.
 
-The build stages the pinned renderer graph under ignored `vendor/`; Go embeds it with these interface files.
+The build stages the pinned renderer graph under ignored `vendor/`. `web` is also a Go package: `embed.go` embeds the
+staged graph with these interface files, and wiring hands `Assets()` to the HTTP adapter. The package imports no other
+package of the module.
 Unit tests inject browser boundaries through the controller host. Browser journeys use the actual Go server.

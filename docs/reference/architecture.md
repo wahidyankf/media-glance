@@ -11,8 +11,8 @@ flowchart TD
   accTitle: Go server package dependencies
   accDescr {
     main.go depends on wiring. Wiring depends on the command line and HTTP inbound adapters, the outbound adapters,
-    the web assets, and the application. Both kinds of adapter depend on the application, the outbound adapters
-    also depend on the domain, and the application depends on the domain.
+    the web assets, and the application. Both kinds of adapter, inbound and outbound, depend on the application and
+    the domain, and the application depends on the domain.
   }
   classDef default fill:#DE8F05,stroke:#000000,color:#000000,stroke-width:2px
   main["main.go"] --> wiring["internal/wiring"]
@@ -25,6 +25,8 @@ flowchart TD
   http --> app
   out --> app
   app --> domain["internal/domain/*"]
+  cli --> domain
+  http --> domain
   out --> domain
 ```
 
@@ -48,8 +50,9 @@ The root `main.go` only calls `wiring.Run` with `wiring.System()` and exits with
 
 The domain holds decisions without effects. `workspace` names and contains paths beneath a root, `preview` picks a
 presentation for a file, `search` ranks names against a finder query, and `registry` defines the ready record and the
-private registry record with their validation. Domain packages import only a short allow list of standard packages
-(text, bytes, paths, `net/url`, `time`) and no other layer.
+private registry record with their validation. Domain packages import only an allow list of standard packages,
+such as `strings`, `bytes`, `path/filepath`, `net/url`, and `time` (the full list is `domainStd` in
+`architecture_test.go`), and no other layer.
 
 ## Application
 
