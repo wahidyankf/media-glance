@@ -1,12 +1,8 @@
 // Browser journeys for the media viewer scenarios. Each journey starts its own viewer over a synthetic workspace.
 import assert from "node:assert/strict";
-import {
-  binaryBytes,
-  openBehaviourFile,
-  pdfBytes,
-  pngBytes,
-  withBehaviourViewer,
-} from "./behaviour-viewer.mjs";
+import { binaryBytes, openBehaviourFile, pdfBytes, pngBytes, withBehaviourViewer } from "./behaviour-viewer.mjs";
+
+/** @import { Page } from "@playwright/test" */
 
 const mediaFiles = {
   "photo.png": pngBytes(64, 48, [35, 112, 187]),
@@ -18,15 +14,23 @@ const mediaFiles = {
   "image.png": pngBytes(400, 300, [35, 112, 187]),
   "first.png": pngBytes(400, 300, [200, 90, 30]),
   "second.png": pngBytes(400, 300, [30, 160, 90]),
-  "gallery.md":
-    "# Gallery\n\n![first.png](first.png)\n\n![second.png](second.png)\n",
+  "gallery.md": "# Gallery\n\n![first.png](first.png)\n\n![second.png](second.png)\n",
   "data.bin": binaryBytes,
   "archive.zip": binaryBytes,
 };
 
-const zoomReadout = (page, index = 0) =>
-  page.locator(".media-viewer").nth(index).locator("output").textContent();
+/**
+ * @param {Page} page
+ * @param {number} index
+ * @returns {Promise<string | null>} The current zoom label.
+ */
+const zoomReadout = (page, index = 0) => page.locator(".media-viewer").nth(index).locator("output").textContent();
 
+/**
+ * @param {Page} page
+ * @param {string} label
+ * @param {number} times
+ */
 async function clickUntilLimit(page, label, times) {
   // A disabled button ignores the click, as it does for a person, so the loop may pass the limit safely.
   await page.evaluate(
@@ -34,10 +38,15 @@ async function clickUntilLimit(page, label, times) {
       const button = document.querySelector(`[aria-label="${name}"]`);
       for (let press = 0; press < count; press += 1) button.click();
     },
-    [label, times],
+    [label, times]
   );
 }
 
+/**
+ * @param {Page} page
+ * @param {string} name
+ * @returns {Promise<{width: string, height: string}>} The rendered image dimensions.
+ */
 async function imageSize(page, name) {
   return page.locator(`img[alt="${name}"]`).evaluate((image) => ({
     width: image.style.width,
@@ -46,12 +55,10 @@ async function imageSize(page, name) {
 }
 
 async function withMedia(journey) {
-  return withBehaviourViewer(
-    { files: mediaFiles, initial: "image.png" },
-    journey,
-  );
+  return withBehaviourViewer({ files: mediaFiles, initial: "image.png" }, journey);
 }
 
+/** @satisfies {Record<string, (page: Page) => Promise<void>>} */
 export const media = {
   // MG-MEDIA-01: image files, SVG included, are shown as decoded images named after the file.
   async images(page) {
@@ -60,10 +67,7 @@ export const media = {
         await openBehaviourFile(page, viewer, name);
         const image = page.locator(`img[alt="${name}"]`);
         await image.waitFor();
-        assert.ok(
-          (await image.evaluate((element) => element.naturalWidth)) > 0,
-          name,
-        );
+        assert.ok((await image.evaluate((element) => element.naturalWidth)) > 0, name);
       }
     });
   },
@@ -141,33 +145,13 @@ export const media = {
       await openBehaviourFile(page, viewer, "image.png");
       await page.locator('img[alt="image.png"]').waitFor();
       await clickUntilLimit(page, "Zoom out image.png", 10);
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Zoom out image.png" })
-          .isDisabled(),
-        true,
-      );
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Zoom in image.png" })
-          .isDisabled(),
-        false,
-      );
+      assert.equal(await page.getByRole("button", { name: "Zoom out image.png" }).isDisabled(), true);
+      assert.equal(await page.getByRole("button", { name: "Zoom in image.png" }).isDisabled(), false);
       await openBehaviourFile(page, viewer, "image.png");
       await page.locator('img[alt="image.png"]').waitFor();
       await clickUntilLimit(page, "Zoom in image.png", 20);
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Zoom in image.png" })
-          .isDisabled(),
-        true,
-      );
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Zoom out image.png" })
-          .isDisabled(),
-        false,
-      );
+      assert.equal(await page.getByRole("button", { name: "Zoom in image.png" }).isDisabled(), true);
+      assert.equal(await page.getByRole("button", { name: "Zoom out image.png" }).isDisabled(), false);
     });
   },
 
@@ -191,7 +175,7 @@ export const media = {
           top: element.scrollTop,
           left: element.scrollLeft,
         })),
-        { top: 0, left: 0 },
+        { top: 0, left: 0 }
       );
     });
   },
@@ -218,12 +202,7 @@ export const media = {
       await page.locator('img[alt="image.png"]').waitFor();
       await page.getByRole("button", { name: "Expand image.png" }).click();
       await page.locator(".media-dialog[open]").waitFor();
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Close expanded view" })
-          .textContent(),
-        "Close",
-      );
+      assert.equal(await page.getByRole("button", { name: "Close expanded view" }).textContent(), "Close");
     });
   },
 
@@ -236,22 +215,13 @@ export const media = {
         await page.getByRole("button", { name: "Expand image.png" }).click();
         await page.locator(".media-dialog[open]").waitFor();
         if (action === "Escape") await page.keyboard.press("Escape");
-        else
-          await page
-            .getByRole("button", { name: "Close expanded view" })
-            .click();
+        else await page.getByRole("button", { name: "Close expanded view" }).click();
         await page.locator(".media-dialog").waitFor({ state: "detached" });
+        assert.equal(await page.locator("#panel .media-viewer").count(), 1, action);
         assert.equal(
-          await page.locator("#panel .media-viewer").count(),
-          1,
-          action,
-        );
-        assert.equal(
-          await page.evaluate(() =>
-            document.activeElement.getAttribute("aria-label"),
-          ),
+          await page.evaluate(() => document.activeElement.getAttribute("aria-label")),
           "Expand image.png",
-          action,
+          action
         );
       }
     });
@@ -265,22 +235,14 @@ export const media = {
       await page.getByRole("button", { name: "Zoom in image.png" }).click();
       await page.getByRole("button", { name: "Expand image.png" }).click();
       await page.locator(".media-dialog[open]").waitFor();
-      const before = await page
-        .locator('img[alt="image.png"]')
-        .getAttribute("src");
+      const before = await page.locator('img[alt="image.png"]').getAttribute("src");
       await viewer.write("image.png", pngBytes(400, 300, [200, 40, 40]));
       await page.waitForFunction(
-        (previous) =>
-          document
-            .querySelector('img[alt="image.png"]')
-            ?.getAttribute("src") !== previous,
-        before,
+        (previous) => document.querySelector('img[alt="image.png"]')?.getAttribute("src") !== previous,
+        before
       );
       await page.locator(".media-dialog[open]").waitFor();
-      assert.equal(
-        await page.locator(".media-dialog output").textContent(),
-        "125%",
-      );
+      assert.equal(await page.locator(".media-dialog output").textContent(), "125%");
     });
   },
 
@@ -290,11 +252,7 @@ export const media = {
       for (const name of ["data.bin", "archive.zip"]) {
         await openBehaviourFile(page, viewer, name);
         await page.getByText("This file is available to download.").waitFor();
-        assert.equal(
-          await page.locator("img, iframe, audio, video").count(),
-          0,
-          name,
-        );
+        assert.equal(await page.locator("img, iframe, audio, video").count(), 0, name);
       }
     });
   },
@@ -306,16 +264,8 @@ export const media = {
       await page.locator("video").waitFor();
       const beside = await page.evaluate(() => {
         const player = document.querySelector("video");
-        const link = [...document.querySelectorAll("a")].find(
-          (anchor) => anchor.textContent === "Download file",
-        );
-        return (
-          Boolean(link) &&
-          Boolean(
-            player.compareDocumentPosition(link) &
-              Node.DOCUMENT_POSITION_FOLLOWING,
-          )
-        );
+        const link = [...document.querySelectorAll("a")].find((anchor) => anchor.textContent === "Download file");
+        return Boolean(link) && Boolean(player.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING);
       });
       assert.equal(beside, true);
     });
