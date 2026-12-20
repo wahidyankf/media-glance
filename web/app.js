@@ -4,12 +4,30 @@ import { mediaViewers } from "./media.js";
 import { clampWidth, nextWidth, parseSavedWidth, SIDEBAR_WIDTH_KEY, widthLimits } from "./sidebar-width.js";
 
 /**
+ * @param {unknown} error
+ * @returns {string}
+ */
+function errorMessage(error) {
+  if (typeof error === "string") {
+    return error;
+  }
+  if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") {
+    return error.message;
+  }
+  return "Unexpected error";
+}
+
+/**
  * @typedef {Pick<Window, "document" | "location" | "history" | "fetch" | "setTimeout" | "clearTimeout" |
  *   "localStorage" | "navigator" | "getComputedStyle" | "innerWidth" | "innerHeight"> & {
  *   AbortController: typeof AbortController,
+ *   Element: typeof Element,
  *   HTMLElement: typeof HTMLElement,
+ *   SVGElement: typeof SVGElement,
  *   HTMLImageElement: typeof HTMLImageElement,
  *   HTMLDialogElement: typeof HTMLDialogElement,
+ *   HTMLAnchorElement: typeof HTMLAnchorElement,
+ *   HTMLButtonElement: typeof HTMLButtonElement,
  *   window: Pick<Window, "addEventListener">,
  *   matchMedia: (query: string) => {matches: boolean},
  *   CSS: Pick<typeof CSS, "escape">,
@@ -63,10 +81,15 @@ export async function boot(host) {
   const sidebarToggle = requiredElement("#sidebar-toggle");
   const layout = requiredElement(".layout");
   const sidebarResizer = requiredElement("#sidebar-resizer");
-  const finderDialog = requiredElement("#file-finder");
-  if (!(finderDialog instanceof host.HTMLDialogElement)) {
-    throw new TypeError("Viewer finder must be a dialog");
+  /** @returns {HTMLDialogElement} */
+  function requiredFinderDialog() {
+    const element = requiredElement("#file-finder");
+    if (!(element instanceof host.HTMLDialogElement)) {
+      throw new TypeError("Viewer finder must be a dialog");
+    }
+    return element;
   }
+  const finderDialog = requiredFinderDialog();
   const apple = /Mac|iPhone|iPad|iPod/.test(host.navigator.platform);
   const editableTarget = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
   let sidebar = "shown";
@@ -202,7 +225,7 @@ export async function boot(host) {
           try {
             await directory(entry.path, children);
           } catch (error) {
-            children.append(message(error.message, true));
+            children.append(message(errorMessage(error), true));
           }
           wrapper.append(children);
         }
@@ -244,7 +267,7 @@ export async function boot(host) {
     try {
       await directory("", content);
     } catch (error) {
-      content.replaceChildren(message(error.message, true));
+      content.replaceChildren(message(errorMessage(error), true));
     }
     if (revision !== treeRevision) return;
     const parent = tree.parentElement;
@@ -317,24 +340,39 @@ export async function boot(host) {
         suppressErrorRendering: true,
       });
       for (const [index, node] of nodes.entries()) {
-        if (revision !== generation) return;
+        if (revision !== generation) {
+          return;
+        }
+        if (!(node instanceof host.HTMLElement) && !(node instanceof host.SVGElement)) {
+          continue;
+        }
+        const { diagram } = node.dataset;
         try {
-          const { svg } = await mermaid.render(`diagram-${revision}-${index}`, node.dataset.diagram);
+          if (diagram === undefined) {
+            throw new Error("Diagram source is missing");
+          }
+          const { svg } = await mermaid.render(`diagram-${revision}-${index}`, diagram);
           if (revision === generation) {
             node.innerHTML = svg;
-            viewers.diagram(node.querySelector("svg"), index);
+            const rendered = node.querySelector("svg");
+            if (!rendered || !viewers) {
+              throw new Error("Diagram renderer did not produce an SVG");
+            }
+            viewers.diagram(rendered, index);
           }
         } catch (error) {
-          if (disposed || revision !== generation) return;
+          if (disposed || revision !== generation) {
+            return;
+          }
           node.replaceChildren(
-            message(`Diagram could not be rendered: ${error.message}`, true),
-            message(node.dataset.diagram)
+            message(`Diagram could not be rendered: ${errorMessage(error)}`, true),
+            message(diagram ?? "")
           );
         }
       }
     } catch (error) {
       if (disposed || revision !== generation) return;
-      for (const node of nodes) node.replaceChildren(message(error.message, true));
+      for (const node of nodes) node.replaceChildren(message(errorMessage(error), true));
     }
   }
 
@@ -357,30 +395,40 @@ export async function boot(host) {
     try {
       const file = await api(`file?path=${encodeURIComponent(selected)}`);
       if (revision !== generation) return;
+      /** @type {unknown} */
+      const kind = file.kind;
       const title = document.createElement("div");
       title.className = "file-title";
       title.textContent = file.path;
       container.append(title);
-      if (file.kind === "markdown") {
+      if (kind === "markdown") {
         const content = document.createElement("article");
         content.innerHTML = file.html;
         addCopyActions(content);
         for (const link of content.querySelectorAll("a[href]")) {
-          if (!link.hasAttribute("data-file") && /^https?:/i.test(link.getAttribute("href"))) {
+          const href = link.getAttribute("href");
+          if (
+            link instanceof host.HTMLAnchorElement &&
+            href !== null &&
+            !link.hasAttribute("data-file") &&
+            /^https?:/i.test(href)
+          ) {
             link.target = "_blank";
             link.rel = "noopener noreferrer";
           }
         }
         const rawPath = new URL("api/raw", location.href).pathname;
         for (const image of content.querySelectorAll("img")) {
-          const asset = new URL(image.getAttribute("src"), location.href);
+          const imageSource = image.getAttribute("src");
+          if (imageSource === null) continue;
+          const asset = new URL(imageSource, location.href);
           if (asset.origin === location.origin && asset.pathname === rawPath) {
             asset.searchParams.set("revision", String(revision));
             image.src = asset.href;
           }
         }
         container.append(content);
-      } else if (file.kind === "text") {
+      } else if (kind === "text") {
         let highlighted;
         if (typeof file.html === "string" && file.html) {
           const template = document.createElement("template");
@@ -406,14 +454,12 @@ export async function boot(host) {
           addCopyAction(pre);
           container.append(pre);
         }
-      } else if (["image", "pdf", "audio", "video"].includes(file.kind)) {
-        const element = document.createElement(
-          { image: "img", pdf: "iframe", audio: "audio", video: "video" }[file.kind]
-        );
-        element.src = `${file.url}&revision=${revision}`;
-        if (file.kind === "image") element.alt = file.name;
-        if (file.kind === "pdf") element.title = file.name;
-        if (file.kind === "audio" || file.kind === "video") element.controls = true;
+      } else if (kind === "image" || kind === "pdf" || kind === "audio" || kind === "video") {
+        const element = document.createElement({ image: "img", pdf: "iframe", audio: "audio", video: "video" }[kind]);
+        element.setAttribute("src", `${file.url}&revision=${revision}`);
+        if (kind === "image") element.setAttribute("alt", file.name);
+        if (kind === "pdf") element.setAttribute("title", file.name);
+        if (kind === "audio" || kind === "video") element.setAttribute("controls", "");
         container.append(element);
       } else {
         container.append(message("This file is available to download."));
@@ -443,7 +489,7 @@ export async function boot(host) {
       if (revision !== generation) return;
       viewers?.dispose();
       viewers = undefined;
-      container.append(message(error.message, true));
+      container.append(message(errorMessage(error), true));
       panel.replaceChildren(container);
       panel.scrollTop = scroll;
     }
@@ -605,7 +651,7 @@ export async function boot(host) {
       event.shiftKey ||
       event.key.toLowerCase() !== "b" ||
       finderDialog.open ||
-      event.target.closest?.(editableTarget)
+      (event.target instanceof host.Element && event.target.closest(editableTarget))
     )
       return;
     event.preventDefault();
@@ -627,7 +673,7 @@ export async function boot(host) {
       event.shiftKey ||
       (key !== "o" && key !== "i") ||
       finderDialog.open ||
-      event.target.closest?.(editableTarget)
+      (event.target instanceof host.Element && event.target.closest(editableTarget))
     )
       return;
     event.preventDefault();
@@ -713,15 +759,17 @@ export async function boot(host) {
   document.addEventListener(
     "click",
     async (event) => {
-      const button = event.target.closest?.("[data-copy-code]");
-      if (!button) return;
-      const code = button.parentElement.querySelector(":scope > code");
-      const feedback = button.parentElement.querySelector("[role=status]");
+      if (!(event.target instanceof host.Element)) return;
+      const button = event.target.closest("[data-copy-code]");
+      if (!(button instanceof host.HTMLButtonElement)) return;
+      const code = button.parentElement?.querySelector(":scope > code");
+      const feedback = button.parentElement?.querySelector("[role=status]");
+      if (!code || !feedback) return;
       const revision = generation;
       button.disabled = true;
       let result;
       try {
-        await host.navigator.clipboard.writeText(code.textContent);
+        await host.navigator.clipboard.writeText(code.textContent ?? "");
         result = "Copied";
       } catch {
         result = "Copy failed";
@@ -736,10 +784,14 @@ export async function boot(host) {
   panel.addEventListener(
     "click",
     (event) => {
+      if (!(event.target instanceof host.Element)) return;
       const link = event.target.closest("a[data-file]");
-      if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (!(link instanceof host.HTMLAnchorElement) || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+        return;
+      const file = link.dataset.file;
+      if (file === undefined) return;
       event.preventDefault();
-      navigate(link.dataset.file, decodeURIComponent(new URL(link.href).hash.slice(1)));
+      navigate(file, decodeURIComponent(new URL(link.href).hash.slice(1)));
     },
     { signal: lifetime.signal }
   );
@@ -770,14 +822,16 @@ export async function boot(host) {
   try {
     const info = await api("info");
     if (disposed) return controller;
-    document.querySelector("#workspace").textContent = info.root.split("/").filter(Boolean).at(-1);
+    const workspace = document.querySelector("#workspace");
+    if (!workspace) throw new Error("Viewer workspace label is missing");
+    workspace.textContent = info.root.split("/").filter(Boolean).at(-1) ?? "";
     document.title = `${info.root.split("/").filter(Boolean).at(-1)} · Workspace media`;
     await Promise.all([refreshTree(true), display(false, decodeURIComponent(location.hash.slice(1)))]);
     subscribe();
   } catch (error) {
     if (disposed) return controller;
     status.textContent = "Unavailable";
-    panel.replaceChildren(message(error.message, true));
+    panel.replaceChildren(message(errorMessage(error), true));
   }
 
   return controller;

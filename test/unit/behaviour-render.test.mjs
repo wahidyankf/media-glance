@@ -359,3 +359,108 @@ test("behaviour render: a file that is not valid UTF-8 says it is available to d
   app.dispose();
   f.dom.window.close();
 });
+
+await test("a renderer response without an SVG shows a diagram error", async () => {
+  const mermaid = behaviourRenderMermaid();
+  mermaid.load = async () => ({
+    default: {
+      /** @param {unknown} config */
+      initialize(config) {
+        assert.ok(config);
+      },
+      render: async () => ({ svg: "<p>not an SVG</p>" }),
+    },
+  });
+  const f = behaviourRenderFixture({
+    files: { "doc.md": behaviourRenderMarkdown('<div class="mermaid" data-diagram="graph TD; A"></div>') },
+    mermaid,
+  });
+  try {
+    const app = await boot(f.w);
+    const diagram = f.w.document.querySelector(".mermaid");
+    assert.ok(diagram);
+    assert.ok(diagram.textContent);
+    assert.match(diagram.textContent, /Diagram could not be rendered/u);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});
+
+await test("a diagram without source reports a useful error", async () => {
+  const f = behaviourRenderFixture({
+    files: { "doc.md": behaviourRenderMarkdown('<div class="mermaid"></div>') },
+  });
+  try {
+    const app = await boot(f.w);
+    const diagram = f.w.document.querySelector(".mermaid");
+    assert.ok(diagram);
+    assert.ok(diagram.textContent);
+    assert.match(diagram.textContent, /Diagram source is missing/u);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});
+
+await test("disposing during a diagram render stops later diagrams", async () => {
+  /** @type {PromiseWithResolvers<void>} */
+  const renderStarted = Promise.withResolvers();
+  /** @type {PromiseWithResolvers<{svg: string}>} */
+  const rendering = Promise.withResolvers();
+  /** @type {string[]} */
+  const sources = [];
+  const mermaid = behaviourRenderMermaid();
+  mermaid.load = async () => ({
+    default: {
+      /** @param {unknown} config */
+      initialize(config) {
+        assert.ok(config);
+      },
+      /**
+       * @param {string} _id
+       * @param {string} source
+       * @returns {Promise<{svg: string}>}
+       */
+      render(_id, source) {
+        sources.push(source);
+        renderStarted.resolve();
+        return rendering.promise;
+      },
+    },
+  });
+  const f = behaviourRenderFixture({
+    files: {
+      "doc.md": behaviourRenderMarkdown(
+        '<div class="mermaid" data-diagram="A"></div><div class="mermaid" data-diagram="B"></div>'
+      ),
+    },
+    mermaid,
+  });
+  try {
+    const loading = boot(f.w);
+    await renderStarted.promise;
+    f.w.dispatchEvent(new f.w.Event("pagehide"));
+    rendering.resolve({ svg: "<svg></svg>" });
+    const app = await loading;
+    assert.deepEqual(sources, ["A"]);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});
+
+await test("a diagram placeholder in an SVG element is rendered", async () => {
+  const mermaid = behaviourRenderMermaid();
+  const f = behaviourRenderFixture({
+    files: { "doc.md": behaviourRenderMarkdown('<svg class="mermaid" data-diagram="A"></svg>') },
+    mermaid,
+  });
+  try {
+    const app = await boot(f.w);
+    assert.deepEqual(mermaid.calls.sources, ["A"]);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});

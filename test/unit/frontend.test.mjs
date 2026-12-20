@@ -2133,3 +2133,60 @@ await test("viewer rejects a finder control that is not a dialog", async () => {
     f.dom.window.close();
   }
 });
+
+await test("viewer reports non-Error file failures", async () => {
+  const failures = [
+    { expected: "offline", value: "offline" },
+    { expected: "remote unavailable", value: { message: "remote unavailable" } },
+    { expected: "Unexpected error", value: null },
+  ];
+  await Promise.all(
+    failures.map(async (failure) => {
+      const pending = Promise.withResolvers();
+      /** @type {PromiseWithResolvers<void>} */
+      const started = Promise.withResolvers();
+      const f = fixture({
+        "doc.md": () => {
+          started.resolve();
+          return pending.promise;
+        },
+      });
+      try {
+        const loading = boot(f.w);
+        await started.promise;
+        pending.reject(failure.value);
+        const app = await loading;
+        const panel = f.w.document.querySelector("#panel");
+        assert.ok(panel);
+        assert.equal(panel.textContent, failure.expected);
+        app.dispose();
+      } finally {
+        f.dom.window.close();
+      }
+    })
+  );
+});
+
+await test("copy controls with missing code or status are ignored safely", async () => {
+  const f = fixture();
+  /** @type {unknown[]} */
+  const errors = [];
+  f.w.addEventListener("error", (event) => {
+    event.preventDefault();
+    errors.push(event.error);
+  });
+  try {
+    const app = await boot(f.w);
+    const panel = f.w.document.querySelector("#panel");
+    assert.ok(panel);
+    const button = f.w.document.createElement("button");
+    button.dataset.copyCode = "";
+    panel.append(button);
+    button.click();
+    await settle();
+    assert.deepEqual(errors, []);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});
