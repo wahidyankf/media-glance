@@ -9,6 +9,7 @@ const host = { platform: "linux", arch: "x64", env: {}, execPath: "/node" };
 const ok = () => ({ status: 0, stdout: "" });
 const clock = () => 0;
 const noSubprocess = () => assert.fail("this command runs no subprocess");
+const SHA_LENGTH = 40;
 const dispatchIo = (fs, extra = {}) => ({ ...fs, host, ...extra });
 /**
  * @param {NonNullable<Parameters<typeof checked>[3]>} run
@@ -618,3 +619,51 @@ await test("tools dispatch uses the current host when no host override is suppli
   });
   assert.deepEqual(roots, ["/fixture"]);
 });
+
+await test("pre-push rejects a merge-base result that is not text", () =>
+  scratch((root, fs) => {
+    const local = "a".repeat(SHA_LENGTH);
+    const zero = "0".repeat(SHA_LENGTH);
+    const io = { ...fs, readStdin: () => `refs/heads/new ${local} refs/heads/new ${zero}\n` };
+    for (const stdout of [undefined, null, Buffer.from("not text")]) {
+      assert.throws(
+        () =>
+          dispatch("gate", root, () => ({ status: 0, stdout }), io, Date.now, undefined, [
+            "pre-push",
+            "--push-updates-stdin",
+          ]),
+        /git merge-base returned no text output/u
+      );
+    }
+  }));
+
+await test("pre-push scans a new branch from the trimmed merge-base", () =>
+  scratch((root, fs) => {
+    const local = "a".repeat(SHA_LENGTH);
+    const base = "b".repeat(SHA_LENGTH);
+    const zero = "0".repeat(SHA_LENGTH);
+    const io = { ...fs, readStdin: () => `refs/heads/new ${local} refs/heads/new ${zero}\n` };
+    /** @type {Array<{command: string, args: string[], options: import("node:child_process").SpawnSyncOptions}>} */
+    const calls = [];
+    dispatch(
+      "gate",
+      root,
+      (command, args, processOptions) => {
+        calls.push({ args, command, options: processOptions });
+        return { status: 0, stdout: command === "git" ? ` ${base}\n` : "" };
+      },
+      io,
+      Date.now,
+      undefined,
+      ["pre-push", "--push-updates-stdin"]
+    );
+    const git = calls.find((call) => call.command === "git");
+    assert.ok(git);
+    assert.deepEqual(git.args, ["merge-base", local, "origin/main"]);
+    assert.equal(git.options.cwd, root);
+    assert.equal(git.options.encoding, "utf8");
+    const scan = calls.find((call) => call.command.endsWith("public-safety/check.sh"));
+    assert.ok(scan?.options.env);
+    assert.equal(scan.options.env.PUBLIC_SAFETY_BASE, base);
+    assert.equal(scan.options.env.PUBLIC_SAFETY_HEAD, local);
+  }));
