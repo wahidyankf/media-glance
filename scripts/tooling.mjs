@@ -17,6 +17,16 @@ export { checkCoverage, inventory } from "./coverage.mjs";
 export const version = "v0.6.0";
 export const targets = ["darwin_arm64", "darwin_amd64", "linux_arm64", "linux_amd64"];
 
+/**
+ * @param {string} root
+ * @param {{readFileSync: (path: string, encoding: "utf8") => string,
+ *   writeFileSync: (path: string, data: string) => void,
+ *   mkdirSync: (path: string, options: {recursive: boolean}) => unknown,
+ *   rmSync: (path: string, options: {recursive: boolean, force: boolean}) => void,
+ *   cpSync: (source: string, destination: string) => void,
+ *   readdirSync: (path: string) => string[]}} [io]
+ * @returns {void}
+ */
 export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync }) {
   const pkg = JSON.parse(io.readFileSync(join(root, "package.json"), "utf8"));
   for (const name of ["mermaid", "katex"]) {
@@ -36,6 +46,7 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
   io.rmSync(output, { recursive: true, force: true });
   io.mkdirSync(output, { recursive: true });
   io.cpSync(join(source, "mermaid.esm.min.mjs"), join(output, "mermaid.esm.min.mjs"));
+  io.writeFileSync(join(output, "mermaid.esm.min.d.mts"), `export { default } from "mermaid";\n`);
   io.mkdirSync(join(output, "chunks/mermaid.esm.min"), { recursive: true });
   for (const name of io.readdirSync(join(source, "chunks/mermaid.esm.min"))) {
     if (name.endsWith(".mjs"))

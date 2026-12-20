@@ -194,24 +194,38 @@ test("inventory is recursive and ignores generated vendor; subprocesses fail clo
     assert.throws(() => checked("x", [], {}, () => ({ status: null })), /without a status/);
   }));
 test("vendor stages only the selected Mermaid graph with patched exact KaTeX", () =>
-  scratch((root, fs) => {
-    vendorFixture(fs, root);
-    fs.writeFileSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/debug.mjs.map"), "large source map");
-    vendor(root, fs);
-    assert.throws(() => fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/debug.mjs.map")), /ENOENT/);
-    assert.equal(
-      fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"), "utf8"),
-      'var version = "0.18.3";'
-    );
-    fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.0.0"}');
-    assert.throws(() => vendor(root, fs), /exact pin/);
-    fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.18.3"}');
-    fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "wrong");
-    assert.throws(() => vendor(root, fs), /marker/);
-    fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
-    fs.rmSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"));
-    assert.throws(() => vendor(root, fs), /chunk changed/);
-  }));
+  scratch(
+    (
+      /** @type {string} */
+      root,
+      /** @type {ReturnType<typeof memoryFs>} */
+      fs
+    ) => {
+      vendorFixture(fs, root);
+      fs.writeFileSync(
+        join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/debug.mjs.map"),
+        "large source map"
+      );
+      vendor(root, fs);
+      assert.equal(
+        fs.readFileSync(join(root, "web/vendor/mermaid.esm.min.d.mts"), "utf8"),
+        `export { default } from "mermaid";\n`
+      );
+      assert.throws(() => fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/debug.mjs.map")), /ENOENT/);
+      assert.equal(
+        fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"), "utf8"),
+        'var version = "0.18.3";'
+      );
+      fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.0.0"}');
+      assert.throws(() => vendor(root, fs), /exact pin/);
+      fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.18.3"}');
+      fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "wrong");
+      assert.throws(() => vendor(root, fs), /marker/);
+      fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
+      fs.rmSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"));
+      assert.throws(() => vendor(root, fs), /chunk changed/);
+    }
+  ));
 test("ER compatibility staging preserves explicit fill and refuses missing or drifted renderer input", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
