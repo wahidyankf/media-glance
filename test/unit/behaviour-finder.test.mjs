@@ -34,6 +34,21 @@ async function behaviourFinderSearchFor(f, query) {
   await settle();
 }
 
+await test("fixture resize observer supplies its entries and itself", () => {
+  const f = behaviourViewer();
+  /** @type {Array<{entries: ResizeObserverEntry[], source: ResizeObserver}>} */
+  const calls = [];
+  const observer = new f.w.ResizeObserver((entries, source) => calls.push({ entries, source }));
+  observer.observe(f.w.document.body);
+  assert.equal(calls.length, 1);
+  const [call] = calls;
+  assert.ok(call);
+  assert.deepEqual(call.entries, []);
+  assert.equal(call.source, observer);
+  observer.disconnect();
+  f.close();
+});
+
 // @scenario specs/behaviours/file-finder.feature: A keyboard shortcut opens the Search files dialog
 test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it", async () => {
   for (const platform of ["MacIntel", "Win32", "Linux x86_64"]) {
@@ -219,7 +234,7 @@ test("Clicking a result opens that file in the document panel", async () => {
 test("A failed search shows its message with the error style and no results", async () => {
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
-    { search: () => ({ ok: false, text: async () => "search denied" }) }
+    { search: () => new Response("search denied", { status: 500 }) }
   );
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "notes");

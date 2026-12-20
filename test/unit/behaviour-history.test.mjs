@@ -4,7 +4,7 @@ import { behaviourViewer, boot, markdownFile, openedFile, pressKey, standaloneFi
 
 /**
  * @param {string} initial
- * @param {Record<string, unknown>} [files]
+ * @param {Record<string, Record<string, unknown> | Error | (() => Promise<Response>)>} [files]
  * @returns {ReturnType<typeof behaviourViewer>}
  */
 function behaviourHistoryViewer(initial, files = {}) {
