@@ -13,23 +13,23 @@ import {
   settle,
 } from "./behaviour-viewer-dom.mjs";
 
-const behaviourFinderInput = (f) =>
-  f.w.document.querySelector("#file-finder-query");
-const behaviourFinderStatus = (f) =>
-  f.w.document.querySelector("#file-finder-status").textContent;
-const behaviourFinderOptions = (f) => [
-  ...f.w.document.querySelectorAll('[role="option"]'),
-];
-const behaviourFinderSearches = (f) =>
-  f.requests.filter((route) => route.startsWith("api/search?"));
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @returns {HTMLInputElement} The finder search field.
+ */
+const behaviourFinderInput = (f) => {
+  const input = f.w.document.querySelector("#file-finder-query");
+  assert.ok(input instanceof f.w.HTMLInputElement, "Expected finder input");
+  return input;
+};
+const behaviourFinderStatus = (f) => f.w.document.querySelector("#file-finder-status").textContent;
+const behaviourFinderOptions = (f) => [...f.w.document.querySelectorAll('[role="option"]')];
+const behaviourFinderSearches = (f) => f.requests.filter((route) => route.startsWith("api/search?"));
 
 async function behaviourFinderSearchFor(f, query) {
-  if (!f.w.document.querySelector("#file-finder").open)
-    f.w.document.querySelector("#search-files").click();
+  if (!f.w.document.querySelector("#file-finder").open) f.w.document.querySelector("#search-files").click();
   behaviourFinderInput(f).value = query;
-  behaviourFinderInput(f).dispatchEvent(
-    new f.w.Event("input", { bubbles: true }),
-  );
+  behaviourFinderInput(f).dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
   await settle();
 }
@@ -37,21 +37,18 @@ async function behaviourFinderSearchFor(f, query) {
 // @scenario specs/behaviours/file-finder.feature: A keyboard shortcut opens the Search files dialog
 test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it", async () => {
   for (const platform of ["MacIntel", "Win32", "Linux x86_64"]) {
-    for (const [init, open] of [
+    /** @type {Array<[KeyboardEventInit, boolean]>} */
+    const shortcuts = [
       [{ key: "k", ctrlKey: true }, true],
       [{ key: "k", metaKey: true }, false],
-    ]) {
+    ];
+    for (const [init, open] of shortcuts) {
       const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
       setPlatform(f.w, platform);
       const app = await boot(f.w);
       await pressKey(f, init);
-      assert.equal(
-        f.w.document.querySelector("#file-finder").open,
-        open,
-        `${platform} ${JSON.stringify(init)}`,
-      );
-      if (open)
-        assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
+      assert.equal(f.w.document.querySelector("#file-finder").open, open, `${platform} ${JSON.stringify(init)}`);
+      if (open) assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
       app.dispose();
       f.close();
     }
@@ -64,6 +61,7 @@ test("Ctrl+K inside an open finder moves focus from its Close button to the quer
   const app = await boot(f.w);
   f.w.document.querySelector("#search-files").click();
   const close = f.w.document.querySelector("#file-finder-close");
+  assert.ok(close instanceof f.w.HTMLElement, "Expected finder close button");
   close.focus();
   assert.equal(f.w.document.activeElement, close);
   await pressKey(f, { key: "k", ctrlKey: true }, close);
@@ -81,9 +79,7 @@ test("An empty query asks for a query, lists nothing and sends no request", asyn
   assert.equal(behaviourFinderStatus(f), "Type to search files.");
   assert.equal(behaviourFinderOptions(f).length, 0);
   behaviourFinderInput(f).value = "   ";
-  behaviourFinderInput(f).dispatchEvent(
-    new f.w.Event("input", { bubbles: true }),
-  );
+  behaviourFinderInput(f).dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
   assert.equal(behaviourFinderStatus(f), "Type to search files.");
   assert.equal(behaviourFinderOptions(f).length, 0);
@@ -95,16 +91,11 @@ test("An empty query asks for a query, lists nothing and sends no request", asyn
 // @scenario specs/behaviours/file-finder.feature: Typing shows Waiting to search and then Searching after 150 milliseconds
 test("Typing shows Waiting to search, then Searching once the 150 ms debounce ends", async () => {
   const pending = deferred();
-  const f = behaviourViewer(
-    { "doc.md": markdownFile("doc.md") },
-    { search: () => pending.response },
-  );
+  const f = behaviourViewer({ "doc.md": markdownFile("doc.md") }, { search: () => pending.response });
   const app = await boot(f.w);
   f.w.document.querySelector("#search-files").click();
   behaviourFinderInput(f).value = "notes";
-  behaviourFinderInput(f).dispatchEvent(
-    new f.w.Event("input", { bubbles: true }),
-  );
+  behaviourFinderInput(f).dispatchEvent(new f.w.Event("input", { bubbles: true }));
   assert.equal(behaviourFinderStatus(f), "Waiting to search…");
   assert.equal(f.delays.at(-1), 150);
   assert.equal(behaviourFinderSearches(f).length, 0);
@@ -120,18 +111,17 @@ test("Typing shows Waiting to search, then Searching once the 150 ms debounce en
 
 // @scenario specs/behaviours/file-finder.feature: The status reports how many files match
 test("The status reports no matches, one file, or several files", async () => {
-  for (const [count, text] of [
+  /** @type {Array<[number, string]>} */
+  const rows = [
     [0, "No matching files."],
     [1, "1 file found."],
     [3, "3 files found."],
-  ]) {
-    const names = Array.from(
-      { length: count },
-      (_, index) => `report-${index}.md`,
-    );
+  ];
+  for (const [count, text] of rows) {
+    const names = Array.from({ length: count }, (_, index) => `report-${index}.md`);
     const f = behaviourViewer(
       { "doc.md": markdownFile("doc.md") },
-      { search: () => searchResponse(fileEntries(names)) },
+      { search: () => searchResponse(fileEntries(names)) }
     );
     const app = await boot(f.w);
     await behaviourFinderSearchFor(f, "report");
@@ -144,13 +134,10 @@ test("The status reports no matches, one file, or several files", async () => {
 
 // @scenario specs/behaviours/file-finder.feature: Search lists at most 50 results and says results may be incomplete
 test("Search lists at most 50 results and says that results may be incomplete", async () => {
-  const names = Array.from(
-    { length: 60 },
-    (_, index) => `report-${String(index).padStart(2, "0")}.md`,
-  );
+  const names = Array.from({ length: 60 }, (_, index) => `report-${String(index).padStart(2, "0")}.md`);
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
-    { search: () => searchResponse(fileEntries(names), true) },
+    { search: () => searchResponse(fileEntries(names), true) }
   );
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "report");
@@ -158,10 +145,7 @@ test("Search lists at most 50 results and says that results may be incomplete", 
   assert.equal(options.length, 50);
   assert.equal(options[0].dataset.path, "report-00.md");
   assert.equal(options[49].dataset.path, "report-49.md");
-  assert.equal(
-    behaviourFinderStatus(f),
-    "50 files found; results may be incomplete.",
-  );
+  assert.equal(behaviourFinderStatus(f), "50 files found; results may be incomplete.");
   app.dispose();
   f.close();
 });
@@ -170,16 +154,12 @@ test("Search lists at most 50 results and says that results may be incomplete", 
 test("Down and Up move the highlight through the results and wrap around", async () => {
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
-    { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) },
+    { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) }
   );
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "md");
-  const selected = () =>
-    behaviourFinderOptions(f).map(
-      (option) => option.getAttribute("aria-selected") === "true",
-    );
-  for (let press = 0; press < 4; press += 1)
-    await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
+  const selected = () => behaviourFinderOptions(f).map((option) => option.getAttribute("aria-selected") === "true");
+  for (let press = 0; press < 4; press += 1) await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
   assert.deepEqual(selected(), [true, false, false]);
   await pressKey(f, { key: "ArrowUp" }, behaviourFinderInput(f));
   assert.deepEqual(selected(), [false, false, true]);
@@ -189,10 +169,12 @@ test("Down and Up move the highlight through the results and wrap around", async
 
 // @scenario specs/behaviours/file-finder.feature: Enter opens the highlighted result or the first match when none is highlighted
 test("Enter opens the highlighted result, or the first match when none is highlighted", async () => {
-  for (const [downPresses, opened] of [
+  /** @type {Array<[number, string]>} */
+  const rows = [
     [0, "a.md"],
     [2, "b.md"],
-  ]) {
+  ];
+  for (const [downPresses, opened] of rows) {
     const f = behaviourViewer(
       {
         "doc.md": markdownFile("doc.md"),
@@ -200,7 +182,7 @@ test("Enter opens the highlighted result, or the first match when none is highli
         "b.md": markdownFile("b.md"),
         "c.md": markdownFile("c.md"),
       },
-      { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) },
+      { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) }
     );
     const app = await boot(f.w);
     await behaviourFinderSearchFor(f, "md");
@@ -220,7 +202,7 @@ test("Enter opens the highlighted result, or the first match when none is highli
 test("Clicking a result opens that file in the document panel", async () => {
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md"), "plan.md": markdownFile("plan.md") },
-    { search: () => searchResponse(fileEntries(["plan.md"])) },
+    { search: () => searchResponse(fileEntries(["plan.md"])) }
   );
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "plan");
@@ -237,7 +219,7 @@ test("Clicking a result opens that file in the document panel", async () => {
 test("A failed search shows its message with the error style and no results", async () => {
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
-    { search: () => ({ ok: false, text: async () => "search denied" }) },
+    { search: () => ({ ok: false, text: async () => "search denied" }) }
   );
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "notes");

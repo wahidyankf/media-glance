@@ -2,6 +2,8 @@
 import { JSDOM } from "jsdom";
 import { boot } from "../../web/app.js";
 
+/** @import { DOMWindow } from "jsdom" */
+
 const markup =
   '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>';
 
@@ -110,14 +112,28 @@ export function behaviourViewer(files = {}, options = {}) {
   };
 }
 
+/**
+ * @param {Array<{name: string, path: string}>} entries
+ * @param {boolean} incomplete
+ * @returns {{ok: true, json: () => Promise<{entries: Array<{name: string, path: string}>, incomplete: boolean}>}} The synthetic search response.
+ */
 export function searchResponse(entries, incomplete = false) {
   return { ok: true, json: async () => ({ entries, incomplete }) };
 }
 
+/**
+ * @param {string[]} paths
+ * @returns {Array<{name: string, path: string}>} Entries for the given paths.
+ */
 export function fileEntries(paths) {
-  return paths.map((path) => ({ name: path.split("/").pop(), path }));
+  return paths.map((path) => ({ name: path.slice(path.lastIndexOf("/") + 1), path }));
 }
 
+/**
+ * @param {DOMWindow} w
+ * @param {KeyboardEventInit} init
+ * @returns {KeyboardEvent} The synthetic keyboard event.
+ */
 export function keyboard(w, init) {
   return new w.KeyboardEvent("keydown", {
     key: "b",
@@ -127,6 +143,12 @@ export function keyboard(w, init) {
   });
 }
 
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @param {KeyboardEventInit} init
+ * @param {EventTarget} target
+ * @returns {Promise<KeyboardEvent>} The dispatched event.
+ */
 export async function pressKey(f, init, target = f.w.document) {
   const event = keyboard(f.w, init);
   target.dispatchEvent(event);
@@ -134,12 +156,21 @@ export async function pressKey(f, init, target = f.w.document) {
   return event;
 }
 
+/**
+ * @param {DOMWindow} w
+ * @param {string} platform
+ */
 export function setPlatform(w, platform) {
   Object.defineProperty(w.navigator, "platform", { value: platform });
 }
 
+/**
+ * @param {DOMWindow} w
+ * @param {number} width
+ * @param {number} height
+ */
 export function setViewport(w, width, height) {
-  w.innerHeight = height;
+  Object.defineProperty(w, "innerHeight", { configurable: true, value: height, writable: true });
   Object.defineProperty(w.HTMLElement.prototype, "clientWidth", {
     configurable: true,
     get: () => width,
@@ -150,24 +181,40 @@ export function setViewport(w, width, height) {
   });
 }
 
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @returns {string | null} The open file title.
+ */
 export function openedFile(f) {
-  return f.w.document.querySelector(".file-title").textContent;
+  const title = f.w.document.querySelector(".file-title");
+  if (!title) {
+    throw new Error("Expected an open file title");
+  }
+  return title.textContent;
 }
 
+/**
+ * @param {string} path
+ * @param {string} html
+ * @returns {{path: string, kind: string, html: string, url: string}} The markdown file.
+ */
 export function markdownFile(path, html = `<p>Body of ${path}</p>`) {
   return { path, kind: "markdown", html, url: `api/raw?path=${path}` };
 }
 
+/**
+ * @param {string} path
+ * @param {string} kind
+ * @returns {{path: string, kind: string, name: string, url: string}} The standalone file.
+ */
 export function standaloneFile(path, kind) {
   return { path, kind, name: path, url: `api/raw?path=${path}` };
 }
 
 export function deferred() {
-  let release;
-  const response = new Promise((resolve) => {
-    release = resolve;
-  });
-  return { response, release };
+  /** @type {PromiseWithResolvers<ReturnType<typeof searchResponse>>} */
+  const gate = Promise.withResolvers();
+  return { response: gate.promise, release: gate.resolve };
 }
 
 export function mediaFixture({ alt = "Example", width = 400, height = 300 } = {}) {
@@ -180,8 +227,11 @@ export function mediaFixture({ alt = "Example", width = 400, height = 300 } = {}
     naturalHeight: { value: height },
     complete: { value: true },
   });
-  f.w.document.querySelector("#panel").append(image);
+  const panel = f.w.document.querySelector("#panel");
+  if (!panel) {
+    throw new Error("Expected the viewer panel");
+  }
+  panel.append(image);
   setViewport(f.w, 1000, 1000);
-  f.image = image;
-  return f;
+  return { ...f, image };
 }
