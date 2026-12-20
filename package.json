@@ -76,5 +76,8 @@
       "shfmt -w"
     ]
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.29.0",
+  "imports": {
+    "#test/*": "./test/*"
+  }
 }

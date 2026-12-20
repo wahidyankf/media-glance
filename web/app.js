@@ -1,31 +1,12 @@
 import { createFileHistory } from "./file-history.js";
 import { createFileFinder } from "./finder.js";
 import { mediaViewers } from "./media.js";
-import {
-  clampWidth,
-  nextWidth,
-  parseSavedWidth,
-  SIDEBAR_WIDTH_KEY,
-  widthLimits,
-} from "./sidebar-width.js";
+import { clampWidth, nextWidth, parseSavedWidth, SIDEBAR_WIDTH_KEY, widthLimits } from "./sidebar-width.js";
 
 export async function boot(host) {
-  const {
-    document,
-    location,
-    history,
-    fetch,
-    EventSource,
-    window,
-    CSS,
-    matchMedia,
-    setTimeout,
-    clearTimeout,
-  } = host;
-  const makeViewers = (state) =>
-    host.mediaViewers ? host.mediaViewers(state) : mediaViewers(state, host);
-  const loadMermaid =
-    host.loadMermaid ?? (() => import("./vendor/mermaid.esm.min.mjs"));
+  const { document, location, history, fetch, EventSource, window, CSS, matchMedia, setTimeout, clearTimeout } = host;
+  const makeViewers = (state) => (host.mediaViewers ? host.mediaViewers(state) : mediaViewers(state, host));
+  const loadMermaid = host.loadMermaid ?? (() => import("./vendor/mermaid.esm.min.mjs"));
   const lifetime = new host.AbortController();
   const fontsReady = Promise.all([
     document.fonts?.load('16px "Source Sans 3"'),
@@ -37,9 +18,7 @@ export async function boot(host) {
   const panel = document.querySelector("#panel");
   const status = document.querySelector("#status");
   const themeToggle = document.querySelector("#theme-toggle");
-  let theme = matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+  let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   try {
     const saved = host.localStorage.getItem("media-glance.theme");
     if (saved === "dark" || saved === "light") theme = saved;
@@ -58,8 +37,7 @@ export async function boot(host) {
   const sidebarResizer = document.querySelector("#sidebar-resizer");
   const finderDialog = document.querySelector("#file-finder");
   const apple = /Mac|iPhone|iPad|iPod/.test(host.navigator.platform);
-  const editableTarget =
-    'input, textarea, [contenteditable]:not([contenteditable="false"])';
+  const editableTarget = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
   let sidebar = "shown";
   try {
     const saved = host.localStorage.getItem("media-glance.sidebar");
@@ -76,26 +54,19 @@ export async function boot(host) {
     sidebarResizer.tabIndex = shown ? 0 : -1;
   }
   function sidebarLimits() {
-    const rootPx = parseFloat(
-      host.getComputedStyle(document.documentElement).fontSize,
-    );
+    const rootPx = parseFloat(host.getComputedStyle(document.documentElement).fontSize);
     return widthLimits(host.innerWidth, rootPx || 16);
   }
   // null keeps the stylesheet default; a number is a dragged or saved width in px.
   let sidebarWidth = null;
   try {
-    sidebarWidth = parseSavedWidth(
-      host.localStorage.getItem(SIDEBAR_WIDTH_KEY),
-      sidebarLimits(),
-    );
+    sidebarWidth = parseSavedWidth(host.localStorage.getItem(SIDEBAR_WIDTH_KEY), sidebarLimits());
   } catch {
     // Storage can be denied; the stylesheet default still works for this tab.
   }
   function currentSidebarWidth(limits = sidebarLimits()) {
     if (sidebarWidth !== null) return sidebarWidth;
-    return host.matchMedia("(max-width: 700px)").matches
-      ? limits.min
-      : limits.fallback;
+    return host.matchMedia("(max-width: 700px)").matches ? limits.min : limits.fallback;
   }
   function applySidebarWidth() {
     const limits = sidebarLimits();
@@ -103,15 +74,11 @@ export async function boot(host) {
     else layout.style.setProperty("--sidebar-width", `${sidebarWidth}px`);
     sidebarResizer.setAttribute("aria-valuemin", String(limits.min));
     sidebarResizer.setAttribute("aria-valuemax", String(limits.max));
-    sidebarResizer.setAttribute(
-      "aria-valuenow",
-      String(currentSidebarWidth(limits)),
-    );
+    sidebarResizer.setAttribute("aria-valuenow", String(currentSidebarWidth(limits)));
   }
   function saveSidebarWidth() {
     try {
-      if (sidebarWidth === null)
-        host.localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+      if (sidebarWidth === null) host.localStorage.removeItem(SIDEBAR_WIDTH_KEY);
       else host.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
     } catch {
       // Keep the width for this tab when persistence is denied.
@@ -169,8 +136,7 @@ export async function boot(host) {
   }
 
   function addCopyActions(container) {
-    for (const code of container.querySelectorAll("pre > code"))
-      addCopyAction(code.parentElement);
+    for (const code of container.querySelectorAll("pre > code")) addCopyAction(code.parentElement);
   }
 
   async function directory(path, container) {
@@ -202,8 +168,7 @@ export async function boot(host) {
           async () => {
             if (expanded.has(entry.path)) {
               for (const value of expanded)
-                if (value === entry.path || value.startsWith(`${entry.path}/`))
-                  expanded.delete(value);
+                if (value === entry.path || value.startsWith(`${entry.path}/`)) expanded.delete(value);
             } else expanded.add(entry.path);
             await refreshTree();
             if (disposed) return;
@@ -212,11 +177,10 @@ export async function boot(host) {
               if (folder.textContent === entry.name) folder.focus();
             });
           },
-          { signal: lifetime.signal },
+          { signal: lifetime.signal }
         );
       } else {
-        if (entry.path === selected)
-          button.setAttribute("aria-current", "page");
+        if (entry.path === selected) button.setAttribute("aria-current", "page");
         button.addEventListener("click", () => navigate(entry.path), {
           signal: lifetime.signal,
         });
@@ -231,9 +195,7 @@ export async function boot(host) {
     const revision = ++treeRevision;
     if (reveal) {
       const ancestors = selected.split("/").slice(0, -1);
-      ancestors.forEach((_, index) =>
-        expanded.add(ancestors.slice(0, index + 1).join("/")),
-      );
+      ancestors.forEach((_, index) => expanded.add(ancestors.slice(0, index + 1).join("/")));
     }
     const content = document.createElement("div");
     try {
@@ -245,10 +207,7 @@ export async function boot(host) {
     const scroll = tree.parentElement.scrollTop;
     tree.replaceChildren(...content.childNodes);
     tree.parentElement.scrollTop = scroll;
-    if (reveal)
-      tree
-        .querySelector('[aria-current="page"]')
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (reveal) tree.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   async function diagrams(container, revision) {
@@ -273,10 +232,7 @@ export async function boot(host) {
         themeCSS:
           ".nodeLabel,.edgeLabel,.cluster-label,.titleText,.labelText,.messageText,.actor,text{font-family:'Source Sans 3',sans-serif;font-weight:600}",
         sequence: Object.fromEntries(
-          ["actor", "note", "message"].map((name) => [
-            `${name}FontFamily`,
-            "Source Sans 3",
-          ]),
+          ["actor", "note", "message"].map((name) => [`${name}FontFamily`, "Source Sans 3"])
         ),
         journey: {
           taskFontFamily: "Source Sans 3",
@@ -307,7 +263,7 @@ export async function boot(host) {
             "external_component_db",
             "component_queue",
             "external_component_queue",
-          ].map((name) => [`${name}FontFamily`, "Source Sans 3"]),
+          ].map((name) => [`${name}FontFamily`, "Source Sans 3"])
         ),
         theme: theme === "dark" ? "dark" : "default",
         suppressErrorRendering: true,
@@ -315,10 +271,7 @@ export async function boot(host) {
       for (const [index, node] of nodes.entries()) {
         if (revision !== generation) return;
         try {
-          const { svg } = await mermaid.render(
-            `diagram-${revision}-${index}`,
-            node.dataset.diagram,
-          );
+          const { svg } = await mermaid.render(`diagram-${revision}-${index}`, node.dataset.diagram);
           if (revision === generation) {
             node.innerHTML = svg;
             viewers.diagram(node.querySelector("svg"), index);
@@ -327,14 +280,13 @@ export async function boot(host) {
           if (disposed || revision !== generation) return;
           node.replaceChildren(
             message(`Diagram could not be rendered: ${error.message}`, true),
-            message(node.dataset.diagram),
+            message(node.dataset.diagram)
           );
         }
       }
     } catch (error) {
       if (disposed || revision !== generation) return;
-      for (const node of nodes)
-        node.replaceChildren(message(error.message, true));
+      for (const node of nodes) node.replaceChildren(message(error.message, true));
     }
   }
 
@@ -366,10 +318,7 @@ export async function boot(host) {
         content.innerHTML = file.html;
         addCopyActions(content);
         for (const link of content.querySelectorAll("a[href]")) {
-          if (
-            !link.hasAttribute("data-file") &&
-            /^https?:/i.test(link.getAttribute("href"))
-          ) {
+          if (!link.hasAttribute("data-file") && /^https?:/i.test(link.getAttribute("href"))) {
             link.target = "_blank";
             link.rel = "noopener noreferrer";
           }
@@ -389,9 +338,7 @@ export async function boot(host) {
           const template = document.createElement("template");
           template.innerHTML = file.html;
           const pre = template.content.firstElementChild;
-          const code = pre?.matches("pre")
-            ? pre.querySelector(":scope > code")
-            : null;
+          const code = pre?.matches("pre") ? pre.querySelector(":scope > code") : null;
           if (
             template.content.children.length === 1 &&
             pre?.matches("pre") &&
@@ -413,15 +360,12 @@ export async function boot(host) {
         }
       } else if (["image", "pdf", "audio", "video"].includes(file.kind)) {
         const element = document.createElement(
-          { image: "img", pdf: "iframe", audio: "audio", video: "video" }[
-            file.kind
-          ],
+          { image: "img", pdf: "iframe", audio: "audio", video: "video" }[file.kind]
         );
         element.src = `${file.url}&revision=${revision}`;
         if (file.kind === "image") element.alt = file.name;
         if (file.kind === "pdf") element.title = file.name;
-        if (file.kind === "audio" || file.kind === "video")
-          element.controls = true;
+        if (file.kind === "audio" || file.kind === "video") element.controls = true;
         container.append(element);
       } else {
         container.append(message("This file is available to download."));
@@ -439,17 +383,13 @@ export async function boot(host) {
       await document.fonts?.ready;
       if (disposed || revision !== generation) return;
       viewers = makeViewers(mediaState);
-      for (const image of container.querySelectorAll("img"))
-        viewers.image(image);
+      for (const image of container.querySelectorAll("img")) viewers.image(image);
       panel.scrollTop = scroll;
       await diagrams(container, revision);
       if (revision === generation) {
         viewers.complete();
         panel.scrollTop = scroll;
-        if (anchor)
-          container
-            .querySelector(`[id="${CSS.escape(anchor)}"]`)
-            ?.scrollIntoView();
+        if (anchor) container.querySelector(`[id="${CSS.escape(anchor)}"]`)?.scrollIntoView();
       }
     } catch (error) {
       if (revision !== generation) return;
@@ -480,7 +420,9 @@ export async function boot(host) {
   async function stepHistory(step) {
     for (;;) {
       const target = fileHistory.peek(step);
-      if (target === null) return;
+      if (target === null || target === undefined) {
+        return;
+      }
       let opened = true;
       try {
         await api(`file?path=${encodeURIComponent(target)}`);
@@ -590,7 +532,7 @@ export async function boot(host) {
       applyTheme();
       await display(true);
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   function toggleSidebar() {
     sidebar = sidebar === "shown" ? "hidden" : "shown";
@@ -655,19 +597,16 @@ export async function boot(host) {
       layout.dataset.resizing = "";
       event.preventDefault();
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   sidebarResizer.addEventListener(
     "pointermove",
     (event) => {
       if (drag?.pointerId !== event.pointerId) return;
-      sidebarWidth = clampWidth(
-        drag.startWidth + event.clientX - drag.startX,
-        sidebarLimits(),
-      );
+      sidebarWidth = clampWidth(drag.startWidth + event.clientX - drag.startX, sidebarLimits());
       applySidebarWidth();
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   function endDrag(event) {
     if (drag?.pointerId !== event.pointerId) return;
@@ -693,34 +632,28 @@ export async function boot(host) {
       applySidebarWidth();
       saveSidebarWidth();
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   sidebarResizer.addEventListener(
     "keydown",
     (event) => {
       const limits = sidebarLimits();
-      const next = nextWidth(
-        currentSidebarWidth(limits),
-        event.key,
-        event.shiftKey,
-        limits,
-      );
+      const next = nextWidth(currentSidebarWidth(limits), event.key, event.shiftKey, limits);
       if (next === null) return;
       event.preventDefault();
       sidebarWidth = next;
       applySidebarWidth();
       saveSidebarWidth();
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   window.addEventListener(
     "resize",
     () => {
-      if (sidebarWidth !== null)
-        sidebarWidth = clampWidth(sidebarWidth, sidebarLimits());
+      if (sidebarWidth !== null) sidebarWidth = clampWidth(sidebarWidth, sidebarLimits());
       applySidebarWidth();
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   document.addEventListener(
     "click",
@@ -743,41 +676,26 @@ export async function boot(host) {
         button.disabled = false;
       }
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   panel.addEventListener(
     "click",
     (event) => {
       const link = event.target.closest("a[data-file]");
-      if (
-        !link ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return;
+      if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      navigate(
-        link.dataset.file,
-        decodeURIComponent(new URL(link.href).hash.slice(1)),
-      );
+      navigate(link.dataset.file, decodeURIComponent(new URL(link.href).hash.slice(1)));
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   window.addEventListener(
     "popstate",
     () => {
       const path = new URL(location.href).searchParams.get("file") ?? "";
       syncHistoryPosition(path);
-      return navigate(
-        path,
-        decodeURIComponent(location.hash.slice(1)),
-        false,
-        false,
-      );
+      return navigate(path, decodeURIComponent(location.hash.slice(1)), false, false);
     },
-    { signal: lifetime.signal },
+    { signal: lifetime.signal }
   );
   function dispose() {
     if (disposed) return;
@@ -797,15 +715,9 @@ export async function boot(host) {
   try {
     const info = await api("info");
     if (disposed) return controller;
-    document.querySelector("#workspace").textContent = info.root
-      .split("/")
-      .filter(Boolean)
-      .at(-1);
+    document.querySelector("#workspace").textContent = info.root.split("/").filter(Boolean).at(-1);
     document.title = `${info.root.split("/").filter(Boolean).at(-1)} · Workspace media`;
-    await Promise.all([
-      refreshTree(true),
-      display(false, decodeURIComponent(location.hash.slice(1))),
-    ]);
+    await Promise.all([refreshTree(true), display(false, decodeURIComponent(location.hash.slice(1)))]);
     subscribe();
   } catch (error) {
     if (disposed) return controller;
