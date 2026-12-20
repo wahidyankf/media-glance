@@ -1,46 +1,49 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import test from "node:test";
-import { createFixture } from "../browser/process.mjs";
+import { createFixture } from "#test/browser/process.mjs";
 
-test("fixture exit before readiness rejects startup and cleanup finishes without waiting for another exit", async () => {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-startup-"));
-  const script = join(root, "exit.mjs");
+const expectedExitCode = 3;
+const startupDeadlineMs = 1000;
+
+await test("fixture exit before readiness rejects startup and cleanup finishes without waiting for another exit", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "media-glance-startup-"));
+  const script = path.join(root, "exit.mjs");
   writeFileSync(script, "process.exitCode=3;\n");
   const started = Date.now();
   const fixture = createFixture("unused", {
-    script,
-    timeout: 1000,
-    termWait: 20,
-    killWait: 40,
     deadline: 200,
+    killWait: 40,
+    script,
+    termWait: 20,
+    timeout: startupDeadlineMs,
   });
   try {
-    await assert.rejects(fixture.ready, /before readiness/);
+    await assert.rejects(fixture.ready, /before readiness/u);
     const stopped = await fixture.stop();
-    assert.equal(stopped.code, 3);
-    assert.ok(Date.now() - started < 1000);
+    assert.equal(stopped.code, expectedExitCode);
+    assert.ok(Date.now() - started < startupDeadlineMs);
     await fixture.stop();
   } finally {
     await fixture.stop();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { force: true, recursive: true });
   }
 });
-test("an unresponsive owned fixture receives bounded escalation and leaves no running process", async () => {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-hung-"));
-  const script = join(root, "hung.mjs");
+await test("an unresponsive owned fixture receives bounded escalation and leaves no running process", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "media-glance-hung-"));
+  const script = path.join(root, "hung.mjs");
   writeFileSync(
     script,
-    'process.on("SIGTERM",()=>{});console.log(JSON.stringify({fixtureUrl:"http://127.0.0.1:1/"}));setInterval(()=>{},1000);\n',
+    'process.on("SIGTERM",()=>{});console.log(JSON.stringify({fixtureUrl:"http://127.0.0.1:1/"}));setInterval(()=>{},1000);\n'
   );
   const fixture = createFixture("unused", {
-    script,
-    timeout: 1000,
-    termWait: 20,
-    killWait: 40,
     deadline: 200,
+    killWait: 40,
+    script,
+    termWait: 20,
+    timeout: startupDeadlineMs,
   });
   try {
     await fixture.ready;
@@ -49,6 +52,6 @@ test("an unresponsive owned fixture receives bounded escalation and leaves no ru
     assert.equal(fixture.child.signalCode, "SIGKILL");
   } finally {
     await fixture.stop();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { force: true, recursive: true });
   }
 });
