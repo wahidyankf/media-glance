@@ -3,11 +3,21 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "../../web/app.js";
 
+/** @import { DOMWindow } from "jsdom" */
+
 const behaviourShellMarkup =
   '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><strong id="workspace"></strong><span id="status" role="status">Connecting…</span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>';
 
 // A jsdom window with the viewer markup and injected doubles for every browser
 // boundary the viewer reads: network, live stream, timers, Mermaid and media.
+/**
+ * @typedef {{name: string, path: string, kind: string}} TreeEntry
+ * @typedef {{path: string, kind: string, html: string, url: string}} MarkdownFile
+ * @param {{url?: string, root?: string, files?: Record<string, MarkdownFile | Error>,
+ *   tree?: TreeEntry[] | ((path: string | null) => TreeEntry[]), info?: {error: string},
+ *   width?: number, platform?: string, dark?: boolean, storage?: Record<string, string>}} [options]
+ * @returns The synthetic window and its observation state.
+ */
 function behaviourShellWindow({
   url = "http://127.0.0.1:57300/v/token/",
   root = "/synthetic/workspace",
@@ -41,10 +51,12 @@ function behaviourShellWindow({
   });
   for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
 
+  /** @type {string[]} */
   const requests = [];
   w.fetch = async (route) => {
-    requests.push(route);
-    const address = new URL(route, w.location.href);
+    const requested = typeof route === "string" ? route : route instanceof URL ? route.href : route.url;
+    requests.push(requested);
+    const address = new URL(requested, w.location.href);
     if (address.pathname.endsWith("/info")) {
       if (info?.error) return { ok: false, text: async () => info.error };
       return { ok: true, json: async () => ({ root }) };
@@ -54,27 +66,38 @@ function behaviourShellWindow({
       const entries = typeof tree === "function" ? tree(path) : tree;
       return { ok: true, json: async () => ({ entries }) };
     }
-    const result = files[address.searchParams.get("path")];
+    const path = address.searchParams.get("path");
+    const result = path === null ? undefined : files[path];
     if (result instanceof Error) return { ok: false, text: async () => result.message };
     return { ok: true, json: async () => result };
   };
 
   const streams = [];
   const EventSource = class {
+    /** @param {string} address */
     constructor(address) {
       this.url = address;
-      this.listeners = {};
+      /** @type {Map<string, (event: MessageEvent) => void>} */
+      this.listeners = new Map();
       this.closed = false;
       streams.push(this);
     }
+    /**
+     * @param {string} name
+     * @param {(event: MessageEvent) => void} listener
+     */
     addEventListener(name, listener) {
-      this.listeners[name] = listener;
+      this.listeners.set(name, listener);
     }
     close() {
       this.closed = true;
     }
+    /**
+     * @param {string} name
+     * @param {string} [data]
+     */
     async emit(name, data) {
-      this.listeners[name]?.({ data });
+      this.listeners.get(name)?.(new w.MessageEvent(name, { data }));
       await behaviourShellSettle();
     }
   };
@@ -129,6 +152,11 @@ async function behaviourShellSettle() {
   for (let turn = 0; turn < 300; turn += 1) await null;
 }
 
+/**
+ * @param {DOMWindow} w
+ * @param {KeyboardEventInit} init
+ * @returns The synthetic keyboard event.
+ */
 function behaviourShellKey(w, init) {
   return new w.KeyboardEvent("keydown", {
     key: "b",
@@ -138,6 +166,12 @@ function behaviourShellKey(w, init) {
   });
 }
 
+/**
+ * @param {DOMWindow} w
+ * @param {string} type
+ * @param {number} clientX
+ * @returns The synthetic pointer event.
+ */
 function behaviourShellPointer(w, type, clientX) {
   return new w.PointerEvent(type, {
     bubbles: true,
@@ -149,16 +183,33 @@ function behaviourShellPointer(w, type, clientX) {
   });
 }
 
+/**
+ * @param {DOMWindow} w
+ * @param {Element | null} handle
+ * @param {number} from
+ * @param {number} to
+ */
 function behaviourShellDrag(w, handle, from, to) {
+  assert.ok(handle, "Expected sidebar resize handle");
   handle.dispatchEvent(behaviourShellPointer(w, "pointerdown", from));
   handle.dispatchEvent(behaviourShellPointer(w, "pointermove", to));
   handle.dispatchEvent(behaviourShellPointer(w, "pointerup", to));
 }
 
+/**
+ * @param {DOMWindow} w
+ * @returns The saved sidebar width.
+ */
 function behaviourShellWidth(w) {
-  return w.document.querySelector(".layout").style.getPropertyValue("--sidebar-width");
+  const layout = w.document.querySelector(".layout");
+  assert.ok(layout instanceof w.HTMLElement, "Expected sidebar layout");
+  return layout.style.getPropertyValue("--sidebar-width");
 }
 
+/**
+ * @param {string} html
+ * @returns The markdown document fixture.
+ */
 const behaviourShellMarkdown = (html) => ({
   path: "doc.md",
   kind: "markdown",
