@@ -427,6 +427,7 @@ test("test targets run their entries in order with fresh reports and refuse a mi
     let installed = false;
     dispatch("tools", root, run, io, clock, () => {
       installed = true;
+      return join(root, ".deps");
     });
     assert.ok(installed);
     const checks = [];

@@ -158,6 +158,37 @@ export function release(root, run = spawnSync, io = { readFileSync, writeFileSyn
   io.writeFileSync(join(destination, "checksums.txt"), manifest);
 }
 
+/**
+ * @param {string} command
+ * @returns {command is keyof typeof gateTargets} Whether the command is a registered target.
+ */
+function isGateTarget(command) {
+  return Object.hasOwn(gateTargets, command);
+}
+
+/**
+ * @typedef {{mkdirSync?: (path: string, options: {recursive: boolean}) => unknown,
+ *   rmSync?: (path: string, options: {recursive: boolean, force: boolean}) => void,
+ *   readFileSync?: {(path: string, encoding: "utf8"): string, (path: string): Buffer},
+ *   readdirSync?: {(path: string): string[], (path: string, options: {withFileTypes: true}): Array<{name: string, isDirectory: () => boolean}>},
+ *   statSync?: (path: string) => {mtimeMs: number},
+ *   writeFileSync?: (path: string, data: string) => void,
+ *   cpSync?: (source: string, destination: string) => void,
+ *   host?: {platform: NodeJS.Platform, arch: string, env: NodeJS.ProcessEnv, execPath: string},
+ *   out?: (line: string) => void, wiring?: () => ReturnType<typeof runWiring>}} DispatchIo
+ */
+
+/**
+ * @param {string} command
+ * @param {string} root
+ * @param {NonNullable<Parameters<typeof checked>[3]>} [run]
+ * @param {DispatchIo} [io]
+ * @param {() => number} [now]
+ * @param {typeof installTools} [tools]
+ * @param {string[]} [args]
+ * @returns {ReturnType<typeof checked> | ReturnType<typeof installTools> | ReturnType<typeof runWiring> |
+ *   ReturnType<typeof runSurface> | number} The selected command result.
+ */
 export function dispatch(
   command,
   root,
@@ -173,14 +204,9 @@ export function dispatch(
     env: process.env,
     execPath: process.execPath,
   };
+  const fsDefaults = { mkdirSync, rmSync, readFileSync, statSync, readdirSync, writeFileSync, cpSync };
   const fsIo = {
-    mkdirSync,
-    rmSync,
-    readFileSync,
-    statSync,
-    readdirSync,
-    writeFileSync,
-    cpSync,
+    ...fsDefaults,
     ...io,
   };
   const exec = (cmd, argv, opts = {}) => checked(cmd, argv, { cwd: root, ...opts }, run);
@@ -209,6 +235,9 @@ export function dispatch(
   if (command === "vulncheck") return vulncheck(root, { run, env: host.env });
   if (command === "build") {
     vendor(root, fsIo);
+    if (!io.mkdirSync) {
+      throw new TypeError("io.mkdirSync is not a function");
+    }
     io.mkdirSync(join(root, "build"), { recursive: true });
     return build(root, run, host.platform, host.arch, host.env);
   }
@@ -234,7 +263,7 @@ export function dispatch(
     return code;
   }
   if (command === "gate") return runSurface(parseGateArgs(args), gateDeps());
-  if (Object.hasOwn(gateTargets, command)) return runTarget(command, gateDeps());
+  if (isGateTarget(command)) return runTarget(command, gateDeps());
   if (command === "browser-install")
     return exec("pnpm", ["exec", "playwright", "install", "--with-deps", "chromium"], {
       env: {

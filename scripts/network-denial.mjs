@@ -7,7 +7,7 @@ export const notFeasible = "network denial not feasible on this host";
 export const macosLimit = "network denial unavailable on macOS; the lint layer bans network calls in unit tests";
 
 /**
- * @param {{run: (command: string, args: string[], options: {stdio: "ignore"}) => {status: number | null} | undefined,
+ * @param {{run: (command: string, args: string[], options: {stdio: "ignore"}) => {status?: number | null} | undefined,
  *   platform: string, env?: NodeJS.ProcessEnv, log: (line: string) => void}} options
  * @returns {string[]}
  */
