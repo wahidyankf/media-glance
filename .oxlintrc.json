@@ -94,6 +94,14 @@
   },
   "overrides": [
     {
+      // (a) Synchronous event handlers must catch rejected promises while no-misused-promises forbids async callbacks.
+      "files": ["web/finder.js"],
+      "rules": {
+        // Synchronous event handlers must catch rejected promises while no-misused-promises forbids async callbacks.
+        "promise/prefer-await-to-then": "off"
+      }
+    },
+    {
       "files": ["test/unit/**"],
       "rules": {
         "no-restricted-imports": [
