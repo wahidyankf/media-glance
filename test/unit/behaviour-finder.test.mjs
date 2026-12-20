@@ -22,12 +22,53 @@ const behaviourFinderInput = (f) => {
   assert.ok(input instanceof f.w.HTMLInputElement, "Expected finder input");
   return input;
 };
-const behaviourFinderStatus = (f) => f.w.document.querySelector("#file-finder-status").textContent;
-const behaviourFinderOptions = (f) => [...f.w.document.querySelectorAll('[role="option"]')];
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @param {string} selector
+ * @returns {HTMLElement} The expected fixture element.
+ */
+function requiredHtml(f, selector) {
+  const element = f.w.document.querySelector(selector);
+  assert.ok(element instanceof f.w.HTMLElement, `Expected HTML element ${selector}`);
+  return element;
+}
+
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @returns {HTMLDialogElement} The finder dialog.
+ */
+function finderDialog(f) {
+  const element = f.w.document.querySelector("#file-finder");
+  assert.ok(element instanceof f.w.HTMLDialogElement, "Expected finder dialog");
+  return element;
+}
+
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @returns {string | null} The status text.
+ */
+const behaviourFinderStatus = (f) => requiredHtml(f, "#file-finder-status").textContent;
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @returns {HTMLElement[]} The options.
+ */
+const behaviourFinderOptions = (f) =>
+  [...f.w.document.querySelectorAll('[role="option"]')].map((element) => {
+    assert.ok(element instanceof f.w.HTMLElement, "Expected a finder option");
+    return element;
+  });
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @returns {string[]} The search requests.
+ */
 const behaviourFinderSearches = (f) => f.requests.filter((route) => route.startsWith("api/search?"));
 
+/**
+ * @param {ReturnType<typeof behaviourViewer>} f
+ * @param {string} query
+ */
 async function behaviourFinderSearchFor(f, query) {
-  if (!f.w.document.querySelector("#file-finder").open) f.w.document.querySelector("#search-files").click();
+  if (!finderDialog(f).open) requiredHtml(f, "#search-files").click();
   behaviourFinderInput(f).value = query;
   behaviourFinderInput(f).dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
@@ -62,7 +103,7 @@ test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it",
       setPlatform(f.w, platform);
       const app = await boot(f.w);
       await pressKey(f, init);
-      assert.equal(f.w.document.querySelector("#file-finder").open, open, `${platform} ${JSON.stringify(init)}`);
+      assert.equal(finderDialog(f).open, open, `${platform} ${JSON.stringify(init)}`);
       if (open) assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
       app.dispose();
       f.close();
@@ -74,13 +115,13 @@ test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it",
 test("Ctrl+K inside an open finder moves focus from its Close button to the query field", async () => {
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
   const app = await boot(f.w);
-  f.w.document.querySelector("#search-files").click();
+  requiredHtml(f, "#search-files").click();
   const close = f.w.document.querySelector("#file-finder-close");
   assert.ok(close instanceof f.w.HTMLElement, "Expected finder close button");
   close.focus();
   assert.equal(f.w.document.activeElement, close);
   await pressKey(f, { key: "k", ctrlKey: true }, close);
-  assert.equal(f.w.document.querySelector("#file-finder").open, true);
+  assert.equal(finderDialog(f).open, true);
   assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
   app.dispose();
   f.close();
@@ -90,7 +131,7 @@ test("Ctrl+K inside an open finder moves focus from its Close button to the quer
 test("An empty query asks for a query, lists nothing and sends no request", async () => {
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
   const app = await boot(f.w);
-  f.w.document.querySelector("#search-files").click();
+  requiredHtml(f, "#search-files").click();
   assert.equal(behaviourFinderStatus(f), "Type to search files.");
   assert.equal(behaviourFinderOptions(f).length, 0);
   behaviourFinderInput(f).value = "   ";
@@ -108,7 +149,7 @@ test("Typing shows Waiting to search, then Searching once the 150 ms debounce en
   const pending = deferred();
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") }, { search: () => pending.response });
   const app = await boot(f.w);
-  f.w.document.querySelector("#search-files").click();
+  requiredHtml(f, "#search-files").click();
   behaviourFinderInput(f).value = "notes";
   behaviourFinderInput(f).dispatchEvent(new f.w.Event("input", { bubbles: true }));
   assert.equal(behaviourFinderStatus(f), "Waiting to search…");
@@ -158,8 +199,12 @@ test("Search lists at most 50 results and says that results may be incomplete", 
   await behaviourFinderSearchFor(f, "report");
   const options = behaviourFinderOptions(f);
   assert.equal(options.length, 50);
-  assert.equal(options[0].dataset.path, "report-00.md");
-  assert.equal(options[49].dataset.path, "report-49.md");
+  const first = options.at(0);
+  const last = options.at(-1);
+  assert.ok(first);
+  assert.ok(last);
+  assert.equal(first.dataset.path, "report-00.md");
+  assert.equal(last.dataset.path, "report-49.md");
   assert.equal(behaviourFinderStatus(f), "50 files found; results may be incomplete.");
   app.dispose();
   f.close();
@@ -207,7 +252,7 @@ test("Enter opens the highlighted result, or the first match when none is highli
     await settle();
     assert.equal(f.w.location.search, `?file=${opened}`);
     assert.equal(openedFile(f), opened);
-    assert.equal(f.w.document.querySelector("#file-finder").open, false);
+    assert.equal(finderDialog(f).open, false);
     app.dispose();
     f.close();
   }
@@ -221,11 +266,13 @@ test("Clicking a result opens that file in the document panel", async () => {
   );
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "plan");
-  behaviourFinderOptions(f)[0].click();
+  const [option] = behaviourFinderOptions(f);
+  assert.ok(option);
+  option.click();
   await settle();
   assert.equal(f.w.location.search, "?file=plan.md");
   assert.equal(openedFile(f), "plan.md");
-  assert.equal(f.w.document.querySelector("#file-finder").open, false);
+  assert.equal(finderDialog(f).open, false);
   app.dispose();
   f.close();
 });
@@ -238,7 +285,7 @@ test("A failed search shows its message with the error style and no results", as
   );
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "notes");
-  const status = f.w.document.querySelector("#file-finder-status");
+  const status = requiredHtml(f, "#file-finder-status");
   assert.equal(status.textContent, "search denied");
   assert.equal(status.classList.contains("error"), true);
   assert.equal(behaviourFinderOptions(f).length, 0);
@@ -250,15 +297,15 @@ test("A failed search shows its message with the error style and no results", as
 test("The dialog's own cancel and close events also close it and return focus to the opener", async () => {
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
   const app = await boot(f.w);
-  const opener = f.w.document.querySelector("#search-files");
+  const opener = requiredHtml(f, "#search-files");
   opener.focus();
   opener.click();
-  const dialog = f.w.document.querySelector("#file-finder");
+  const dialog = finderDialog(f);
   dialog.dispatchEvent(new f.w.Event("cancel", { cancelable: true }));
   assert.equal(dialog.open, false);
   assert.equal(f.w.document.activeElement, opener);
   opener.click();
-  f.w.document.querySelector("#file-finder-close").focus();
+  requiredHtml(f, "#file-finder-close").focus();
   dialog.dispatchEvent(new f.w.Event("close"));
   assert.equal(f.w.document.activeElement, opener);
   app.dispose();
