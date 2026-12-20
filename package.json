@@ -19,7 +19,8 @@
     "test:behaviour:coverage": "node scripts/cli.mjs test-behaviour-coverage",
     "release:build": "node scripts/cli.mjs release",
     "tools": "node scripts/cli.mjs tools",
-    "browser:install": "node scripts/cli.mjs browser-install"
+    "browser:install": "node scripts/cli.mjs browser-install",
+    "lint": "oxlint -c .oxlintrc.json --deny-warnings --type-aware ."
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.3",

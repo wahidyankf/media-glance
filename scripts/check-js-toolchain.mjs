@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { load } from "js-yaml";
+import { registry } from "./gates.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const PNPM_PIN = /^pnpm@\d+\.\d+\.\d+$/u;
@@ -178,9 +179,14 @@ function checkTypeCheck(files) {
       fail("15", `tsconfig.json must set compilerOptions.${key} to true`);
     }
   }
-  const repoConfig = read("repo-config.yml");
-  if (!repoConfig.includes("id: js-typecheck")) {
-    fail("15", "repo-config.yml has no js-typecheck gate entry");
+  const gate = registry.find((entry) => entry.id === "lint-format" && entry.surfaces.includes("pull-request"));
+  const steps = gate?.run.argv({ root, execPath: process.execPath, inventory: () => [] }) ?? [];
+  const expected = ["pnpm", "exec", "tsc", "--noEmit"];
+  const hasTypecheck = steps.some(
+    (step) => Array.isArray(step?.argv) && JSON.stringify(step.argv) === JSON.stringify(expected)
+  );
+  if (!files.includes("scripts/gates.mjs") || !hasTypecheck) {
+    fail("15", "the pull-request lint-format entry has no js-typecheck command");
   }
 }
 

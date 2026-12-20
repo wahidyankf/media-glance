@@ -62,6 +62,7 @@ await test("the toolchain checker accepts supported headings and rejects class f
       maxBuffer: ARCHIVE_BUFFER_BYTES,
     });
     execFileSync("tar", ["-xf", "-", "-C", fixture], { input: archive });
+    copyFileSync(path.join(root, "package.json"), path.join(fixture, "package.json"));
     mkdirSync(path.join(fixture, "node_modules"));
     symlinkSync(realpathSync(path.join(root, "node_modules/js-yaml")), path.join(fixture, "node_modules/js-yaml"));
     copyFileSync(
@@ -115,6 +116,26 @@ await test("the toolchain checker accepts supported headings and rejects class f
     }
     assertFixture(fixture, env);
     guardedGit(["add", "-A"]);
+    const gates = path.join(fixture, "scripts/gates.mjs");
+    const gatesOriginal = readFileSync(gates, "utf8");
+    const realCommand = 'cmd(["pnpm", "exec", "tsc", "--noEmit"])';
+    const alteredGates = [
+      gatesOriginal.replace(realCommand, `// ${realCommand}`),
+      gatesOriginal.replace(realCommand, `'${realCommand}'`),
+      gatesOriginal.replace('entry("lint-format", ["pull-request"]', 'entry("lint-format", ["scheduled"]'),
+    ];
+    for (const altered of alteredGates) {
+      assert.notEqual(altered, gatesOriginal);
+      writeFileSync(gates, altered);
+      const missingTypeGate = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], {
+        cwd: fixture,
+        encoding: "utf8",
+        env,
+      });
+      assert.equal(missingTypeGate.status, 1, missingTypeGate.stderr);
+      assert.match(missingTypeGate.stderr, /js-typecheck/);
+    }
+    writeFileSync(gates, gatesOriginal);
     const config = path.join(fixture, ".oxlintrc.json");
     const original = readFileSync(config, "utf8");
     for (const [letter, expected] of [
