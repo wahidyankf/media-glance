@@ -74,7 +74,7 @@ const goUnitEnv = { ...goEnv, GOFLAGS: "-mod=readonly", GOPROXY: "off" };
 /** @typedef {Record<string, string | undefined>} GateEnv */
 /** @typedef {{env?: GateEnv | ((context: GateContext) => GateEnv), captureAs?: string, mustBeSilent?: boolean}} CommandOptions */
 /** @typedef {CommandOptions & {argv: string[], ensure?: never, remove?: never, coverage?: never}} GateCommandStep */
-/** @typedef {{argv?: never, ensure: string, remove?: never, coverage?: never} | {argv?: never, ensure?: never, remove: string, coverage?: never} | {argv?: never, ensure?: never, remove?: never, coverage: string} | GateCommandStep} GateStep */
+/** @typedef {{argv?: never, ensure: string, remove?: never, coverage?: never} | {argv?: never, ensure?: never, remove: string, coverage?: never} | {argv?: never, ensure?: never, remove?: never, coverage: "go" | "lua" | "js"} | GateCommandStep} GateStep */
 /**
  * @param {string[]} argv
  * @param {CommandOptions} [extra]

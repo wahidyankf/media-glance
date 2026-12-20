@@ -265,3 +265,8 @@ test("a test target runs its entries in the order it lists them", () => {
     ["./rhino"]
   );
 });
+
+await test("a command requiring captured text fails closed when no text is returned", () => {
+  const deps = fakeDeps({ run: () => ({ status: 0 }) });
+  assert.throws(() => runSurface({ entry: "lint-format", surface: "pull-request" }, deps), /returned no text output/u);
+});
