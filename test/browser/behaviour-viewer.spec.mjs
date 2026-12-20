@@ -1,10 +1,18 @@
 import { resolve } from "node:path";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { expect, test } from "@playwright/test";
 import { mediaFitReady } from "./journey.mjs";
 import { createFixture } from "./process.mjs";
 
+/** @import { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test" */
+
 const behaviourCurrent = "zz-selected/nested/current.md";
 
+/**
+ * @param {APIRequestContext} request
+ * @returns {Promise<{viewer: URL, close: () => Promise<void>}>} The owned browser session.
+ */
 async function behaviourSession(request) {
   const fixture = createFixture(resolve("build/media-glance"));
   let ready;
@@ -14,9 +22,7 @@ async function behaviourSession(request) {
     await fixture.stop();
     throw error;
   }
-  const info = await (
-    await request.get(new URL("info", ready.fixtureUrl).href)
-  ).json();
+  const info = await (await request.get(new URL("info", ready.fixtureUrl).href)).json();
   return {
     viewer: new URL(info.viewerUrl),
     async close() {
@@ -27,6 +33,12 @@ async function behaviourSession(request) {
   };
 }
 
+/**
+ * @param {Pick<Awaited<ReturnType<typeof behaviourSession>>, "viewer">} session
+ * @param {string | null} file
+ * @param {string} hash
+ * @returns {string} The selected file address.
+ */
 function behaviourAt(session, file, hash = "") {
   const url = new URL(session.viewer.href);
   if (file === null) url.searchParams.delete("file");
@@ -35,26 +47,49 @@ function behaviourAt(session, file, hash = "") {
   return url.href;
 }
 
+/**
+ * @param {APIRequestContext} request
+ * @param {Pick<Awaited<ReturnType<typeof behaviourSession>>, "viewer">} session
+ * @returns {Promise<string>} The workspace root path.
+ */
 async function behaviourRoot(request, session) {
-  const info = await (
-    await request.get(new URL("api/info", session.viewer).href)
-  ).json();
+  /** @type {unknown} */
+  const info = await (await request.get(new URL("api/info", session.viewer).href)).json();
+  if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string") {
+    throw new Error("Expected workspace root in viewer information");
+  }
   return info.root;
 }
 
+/**
+ * @param {string} color
+ * @returns {{red: number, green: number, blue: number}} The RGB colour components.
+ */
 function behaviourRgb(color) {
-  const [red, green, blue] = color.match(/\d+/g).map(Number);
+  const values = color.match(/\d+/g);
+  if (!values) throw new Error("Expected RGB components");
+  const [red, green, blue] = values.map(Number);
+  if (red === undefined || green === undefined || blue === undefined) {
+    throw new Error("Expected three RGB components");
+  }
   return { red, green, blue };
 }
 
+/**
+ * @param {Page} page
+ * @returns {Promise<number>} The sidebar width.
+ */
 function behaviourNavWidth(page) {
-  return page
-    .locator("#sidebar")
-    .evaluate((element) => element.getBoundingClientRect().width);
+  return page.locator("#sidebar").evaluate((element) => element.getBoundingClientRect().width);
 }
 
+/**
+ * @param {Page} page
+ * @param {number} distance
+ */
 async function behaviourDrag(page, distance) {
   const box = await page.locator("#sidebar-resizer").boundingBox();
+  if (!box) throw new Error("Expected a visible sidebar resizer");
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
@@ -63,6 +98,12 @@ async function behaviourDrag(page, distance) {
   await page.mouse.up();
 }
 
+/**
+ * @param {Browser} browser
+ * @param {"light" | "dark" | "no-preference"} colorScheme
+ * @param {{storage?: [string, string]}} options
+ * @returns {Promise<{context: BrowserContext, page: Page}>} The configured browser context and page.
+ */
 async function behaviourScheme(browser, colorScheme, options = {}) {
   const context = await browser.newContext({ colorScheme });
   const page = await context.newPage();
@@ -76,6 +117,29 @@ async function behaviourScheme(browser, colorScheme, options = {}) {
   return { context, page };
 }
 
+test("viewer information requires a string workspace root", async ({ request }) => {
+  let body = '{"root":"/synthetic/workspace"}';
+  const server = createServer((_request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(body);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Expected a TCP listener");
+  }
+  const session = { viewer: new URL(`http://127.0.0.1:${address.port}/`) };
+  try {
+    expect(await behaviourRoot(request, session)).toBe("/synthetic/workspace");
+    body = '{"root":42}';
+    await expect(behaviourRoot(request, session)).rejects.toThrow("Expected workspace root");
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
+});
+
 // @scenario specs/behaviours/viewer-shell.feature: The page title names the workspace folder after the first load
 test("behaviour viewer shell: the page title names the workspace folder after the first load", async ({
   page,
@@ -84,34 +148,23 @@ test("behaviour viewer shell: the page title names the workspace folder after th
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     const root = await behaviourRoot(request, session);
-    await expect(page).toHaveTitle(
-      `${root.split("/").at(-1)} · Workspace media`,
-    );
+    await expect(page).toHaveTitle(`${root.split("/").at(-1)} · Workspace media`);
   } finally {
     await session.close();
   }
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: The header shows the folder name and not the full path
-test("behaviour viewer shell: the header shows the folder name and not the full path", async ({
-  page,
-  request,
-}) => {
+test("behaviour viewer shell: the header shows the folder name and not the full path", async ({ page, request }) => {
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     const root = await behaviourRoot(request, session);
-    await expect(page.locator("#workspace")).toHaveText(root.split("/").at(-1));
-    const header = await page
-      .locator("header")
-      .evaluate((element) => element.textContent);
+    await expect(page.locator("#workspace")).toHaveText(root.slice(root.lastIndexOf("/") + 1));
+    const header = await page.locator("header").evaluate((element) => element.textContent);
     expect(header).not.toContain(root);
   } finally {
     await session.close();
@@ -138,9 +191,7 @@ test("behaviour viewer shell: the status reads Connecting before the stream open
       };
     });
     await heldPage.goto(behaviourAt(session, behaviourCurrent));
-    await expect(heldPage.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(heldPage.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await expect(heldPage.locator("#status")).toHaveText("Connecting…");
     await held.close();
 
@@ -163,15 +214,13 @@ test("behaviour viewer shell: the status reads Unavailable and the panel shows t
         status: 500,
         contentType: "text/plain",
         body: "workspace info failed",
-      }),
+      })
     );
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#status")).toHaveText("Unavailable");
     const failure = page.locator("#panel .error");
     await expect(failure).toHaveText("workspace info failed");
-    const { red, green, blue } = behaviourRgb(
-      await failure.evaluate((element) => getComputedStyle(element).color),
-    );
+    const { red, green, blue } = behaviourRgb(await failure.evaluate((element) => getComputedStyle(element).color));
     expect(red).toBeGreaterThan(green);
     expect(red).toBeGreaterThan(blue);
   } finally {
@@ -187,19 +236,14 @@ test("behaviour viewer shell: with no file open the panel reads Choose a file fr
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, null));
-    await expect(page.locator("#panel")).toHaveText(
-      "Choose a file from the sidebar.",
-    );
+    await expect(page.locator("#panel")).toHaveText("Choose a file from the sidebar.");
   } finally {
     await session.close();
   }
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: A file view starts with the file path as its title line
-test("behaviour viewer shell: a file view starts with its path as the title line", async ({
-  page,
-  request,
-}) => {
+test("behaviour viewer shell: a file view starts with its path as the title line", async ({ page, request }) => {
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, "zz-selected/nested/second.md"));
@@ -231,18 +275,13 @@ test("behaviour viewer shell: a file view ends with a Download file link that fe
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: A failed file request shows the server message as red error text
-test("behaviour viewer shell: a failed file request shows the server message in red", async ({
-  page,
-  request,
-}) => {
+test("behaviour viewer shell: a failed file request shows the server message in red", async ({ page, request }) => {
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, "missing.md"));
     const failure = page.locator("#panel .document > .error");
     await expect(failure).toHaveText("file is unavailable");
-    const { red, green, blue } = behaviourRgb(
-      await failure.evaluate((element) => getComputedStyle(element).color),
-    );
+    const { red, green, blue } = behaviourRgb(await failure.evaluate((element) => getComputedStyle(element).color));
     expect(red).toBeGreaterThan(green);
     expect(red).toBeGreaterThan(blue);
   } finally {
@@ -277,15 +316,9 @@ test("behaviour viewer shell: a page address opens its file and scrolls the pane
       };
     });
     await anchored.goto(behaviourAt(session, behaviourCurrent, `#${id}`));
-    await expect(anchored.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(anchored.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     const target = anchored.locator(`[id="${id}"]`);
-    await expect
-      .poll(() =>
-        anchored.locator("#panel").evaluate((element) => element.scrollTop),
-      )
-      .toBeGreaterThan(0);
+    await expect.poll(() => anchored.locator("#panel").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     const panel = await anchored.locator("#panel").boundingBox();
     const targetBox = await target.boundingBox();
     expect(targetBox.y).toBeGreaterThanOrEqual(panel.y - 1);
@@ -307,9 +340,7 @@ test("behaviour viewer shell: every font face the page uses is served from the v
   });
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await page.evaluate(async () => {
       for (const face of [
         '16px "Source Serif 4"',
@@ -343,26 +374,18 @@ test("behaviour viewer shell: the document column is at most 123 characters wide
         globalThis.document.body.append(probe);
         const ch = probe.getBoundingClientRect().width / 100;
         probe.remove();
-        const column = globalThis.document
-          .querySelector("#panel .document")
-          .getBoundingClientRect().width;
-        const text = globalThis.getComputedStyle(
-          globalThis.document.querySelector("#panel article p"),
-        ).fontSize;
+        const column = globalThis.document.querySelector("#panel .document").getBoundingClientRect().width;
+        const text = globalThis.getComputedStyle(globalThis.document.querySelector("#panel article p")).fontSize;
         return { column, ch, text };
       });
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(behaviourAt(session, "zz-selected/nested/second.md"));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      "zz-selected/nested/second.md",
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/second.md");
     const wide = await measure();
     expect(wide.column).toBeLessThanOrEqual(123 * wide.ch + 1);
     await page.setViewportSize({ width: 900, height: 900 });
     await page.reload();
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      "zz-selected/nested/second.md",
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/second.md");
     const narrow = await measure();
     expect(narrow.column).toBeLessThan(wide.column);
     expect(narrow.text).toBe(wide.text);
@@ -389,9 +412,7 @@ test("behaviour viewer shell: media fitting and diagram drawing wait until the f
     await page.goto(behaviourAt(session, behaviourCurrent), {
       waitUntil: "commit",
     });
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
     await expect(page.locator("#panel .media-viewer")).toHaveCount(0);
     await expect(page.locator("#panel .mermaid svg")).toHaveCount(0);
@@ -417,9 +438,7 @@ test("behaviour explorer sidebar: a folder lists its contents when the reader fi
     });
     await expect(folder).toHaveAttribute("aria-expanded", "false");
     await folder.click();
-    await expect(
-      page.locator("#tree .children button", { hasText: "README.md" }),
-    ).toBeVisible();
+    await expect(page.locator("#tree .children button", { hasText: "README.md" })).toBeVisible();
   } finally {
     await session.close();
   }
@@ -434,12 +453,8 @@ test("behaviour explorer sidebar: clicking a file opens it and marks it as the c
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
     await page.locator("#tree button", { hasText: /^hello\.py$/ }).click();
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      "zz-selected/nested/hello.py",
-    );
-    await expect(page.locator('#tree [aria-current="page"]')).toHaveText(
-      "hello.py",
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/hello.py");
+    await expect(page.locator('#tree [aria-current="page"]')).toHaveText("hello.py");
   } finally {
     await session.close();
   }
@@ -453,23 +468,18 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(
-      page.locator("#tree button.folder", { hasText: "zz-selected" }),
-    ).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      page.locator("#tree button.folder", { hasText: /^nested$/ }),
-    ).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#tree button.folder", { hasText: "zz-selected" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    await expect(page.locator("#tree button.folder", { hasText: /^nested$/ })).toHaveAttribute("aria-expanded", "true");
     const current = page.locator('#tree [aria-current="page"]');
     await expect(current).toBeVisible();
     await expect
       .poll(async () => {
         const nav = await page.locator("#sidebar").boundingBox();
         const box = await current.boundingBox();
-        return (
-          box !== null &&
-          box.y >= nav.y &&
-          box.y + box.height <= nav.y + nav.height
-        );
+        return box !== null && box.y >= nav.y && box.y + box.height <= nav.y + nav.height;
       })
       .toBe(true);
   } finally {
@@ -499,14 +509,9 @@ test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl on oth
         });
       }, row.platform);
       await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(
-        behaviourCurrent,
-      );
+      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
       await page.keyboard.press(row.keys);
-      await expect(page.locator(".layout")).toHaveAttribute(
-        "data-sidebar",
-        row.result,
-      );
+      await expect(page.locator(".layout")).toHaveAttribute("data-sidebar", row.result);
       await context.close();
     }
   } finally {
@@ -522,9 +527,7 @@ test("behaviour explorer sidebar: the shortcut leaves the sidebar shown in the f
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     const layout = page.locator(".layout");
     await page.keyboard.press("Control+k");
     await expect(page.locator("#file-finder")).toBeVisible();
@@ -539,9 +542,7 @@ test("behaviour explorer sidebar: the shortcut leaves the sidebar shown in the f
     });
     await page.keyboard.press("Control+b");
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
-    await page.evaluate(() =>
-      globalThis.document.getElementById("behaviour-typing").remove(),
-    );
+    await page.evaluate(() => globalThis.document.getElementById("behaviour-typing").remove());
     await page.locator("#panel").click();
     await page.keyboard.press("Control+Alt+b");
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
@@ -577,25 +578,14 @@ test("behaviour explorer sidebar: the header button reads Hide or Show sidebar a
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: A hidden sidebar stays hidden after the page reloads
-test("behaviour explorer sidebar: a hidden sidebar stays hidden after the page reloads", async ({
-  page,
-  request,
-}) => {
+test("behaviour explorer sidebar: a hidden sidebar stays hidden after the page reloads", async ({ page, request }) => {
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await page
-      .getByRole("button", { name: "Hide sidebar", exact: true })
-      .click();
-    await expect(page.locator(".layout")).toHaveAttribute(
-      "data-sidebar",
-      "collapsed",
-    );
+    await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+    await expect(page.locator(".layout")).toHaveAttribute("data-sidebar", "collapsed");
     await page.reload();
-    await expect(page.locator(".layout")).toHaveAttribute(
-      "data-sidebar",
-      "collapsed",
-    );
+    await expect(page.locator(".layout")).toHaveAttribute("data-sidebar", "collapsed");
   } finally {
     await session.close();
   }
@@ -610,14 +600,9 @@ test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pi
   try {
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await behaviourDrag(page, 50);
-    await expect(page.locator("#sidebar-resizer")).toHaveAttribute(
-      "aria-valuenow",
-      "322",
-    );
+    await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "322");
     await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
   } finally {
     await session.close();
@@ -633,16 +618,11 @@ test("behaviour explorer sidebar: double-clicking the right edge restores the 27
   try {
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await behaviourDrag(page, 50);
     await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
     await page.locator("#sidebar-resizer").dblclick();
-    await expect(page.locator("#sidebar-resizer")).toHaveAttribute(
-      "aria-valuenow",
-      "272",
-    );
+    await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "272");
     await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(272, 0);
   } finally {
     await session.close();
@@ -666,13 +646,9 @@ test("behaviour explorer sidebar: the width stops at 176 pixels and at the small
       const page = await context.newPage();
       await page.setViewportSize({ width: row.window, height: 800 });
       await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(
-        behaviourCurrent,
-      );
+      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
       await behaviourDrag(page, row.target - 272);
-      await expect
-        .poll(() => behaviourNavWidth(page))
-        .toBeCloseTo(row.width, 0);
+      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
       await context.close();
     }
   } finally {
@@ -695,12 +671,8 @@ test("behaviour explorer sidebar: the default width is 272 pixels, or 176 pixels
     for (const row of rows) {
       await page.setViewportSize({ width: row.window, height: 800 });
       await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(
-        behaviourCurrent,
-      );
-      await expect
-        .poll(() => behaviourNavWidth(page))
-        .toBeCloseTo(row.width, 0);
+      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
+      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
     }
   } finally {
     await session.close();
@@ -727,18 +699,11 @@ test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the
       const page = await context.newPage();
       await page.setViewportSize({ width: 1200, height: 800 });
       await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(
-        behaviourCurrent,
-      );
+      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
       await page.locator("#sidebar-resizer").focus();
       await page.keyboard.press(row.key);
-      await expect(page.locator("#sidebar-resizer")).toHaveAttribute(
-        "aria-valuenow",
-        String(row.width),
-      );
-      await expect
-        .poll(() => behaviourNavWidth(page))
-        .toBeCloseTo(row.width, 0);
+      await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", String(row.width));
+      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
       await context.close();
     }
   } finally {
@@ -755,16 +720,11 @@ test("behaviour explorer sidebar: a dragged width of 322 pixels is kept after th
   try {
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await behaviourDrag(page, 50);
     await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
     await page.reload();
-    await expect(page.locator("#sidebar-resizer")).toHaveAttribute(
-      "aria-valuenow",
-      "322",
-    );
+    await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "322");
     await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
   } finally {
     await session.close();
@@ -780,20 +740,11 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
   try {
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     for (const saved of ["wide", "12px", "16rem"]) {
-      await page.evaluate(
-        (value) =>
-          globalThis.localStorage.setItem("media-glance.sidebar-width", value),
-        saved,
-      );
+      await page.evaluate((value) => globalThis.localStorage.setItem("media-glance.sidebar-width", value), saved);
       await page.reload();
-      await expect(page.locator("#sidebar-resizer")).toHaveAttribute(
-        "aria-valuenow",
-        "272",
-      );
+      await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "272");
       await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(272, 0);
     }
   } finally {
@@ -802,13 +753,12 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
 });
 
 // @scenario specs/behaviours/theme.feature: The page opens in the system mode when no choice is saved
-test("behaviour theme: the page opens in the system mode when no choice is saved", async ({
-  browser,
-  request,
-}) => {
+test("behaviour theme: the page opens in the system mode when no choice is saved", async ({ browser, request }) => {
   const session = await behaviourSession(request);
   try {
-    for (const system of ["light", "dark"]) {
+    /** @type {Array<"light" | "dark">} */
+    const systems = ["light", "dark"];
+    for (const system of systems) {
       const { context, page } = await behaviourScheme(browser, system);
       await page.goto(behaviourAt(session, behaviourCurrent));
       await expect(page.locator("html")).toHaveAttribute("data-theme", system);
@@ -820,17 +770,12 @@ test("behaviour theme: the page opens in the system mode when no choice is saved
 });
 
 // @scenario specs/behaviours/theme.feature: A saved light or dark choice overrides the system preference
-test("behaviour theme: a saved light choice overrides a dark system preference", async ({
-  browser,
-  request,
-}) => {
+test("behaviour theme: a saved light choice overrides a dark system preference", async ({ browser, request }) => {
   const session = await behaviourSession(request);
   try {
     const { context, page } = await behaviourScheme(browser, "dark");
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await page.evaluate(() =>
-      globalThis.localStorage.setItem("media-glance.theme", "light"),
-    );
+    await page.evaluate(() => globalThis.localStorage.setItem("media-glance.theme", "light"));
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await context.close();
@@ -848,9 +793,7 @@ test("behaviour theme: an invalid saved theme value falls back to a dark system 
   try {
     const { context, page } = await behaviourScheme(browser, "dark");
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await page.evaluate(() =>
-      globalThis.localStorage.setItem("media-glance.theme", "sepia"),
-    );
+    await page.evaluate(() => globalThis.localStorage.setItem("media-glance.theme", "sepia"));
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await context.close();
@@ -860,12 +803,10 @@ test("behaviour theme: an invalid saved theme value falls back to a dark system 
 });
 
 // @scenario specs/behaviours/theme.feature: The header button names the mode it switches to
-test("behaviour theme: the header button names the mode it switches to", async ({
-  browser,
-  request,
-}) => {
+test("behaviour theme: the header button names the mode it switches to", async ({ browser, request }) => {
   const session = await behaviourSession(request);
   try {
+    /** @type {Array<{system: "light" | "dark", label: string}>} */
     const rows = [
       { system: "light", label: "Dark mode" },
       { system: "dark", label: "Light mode" },
@@ -910,9 +851,7 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
   try {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await expect(page.locator("#panel .file-title")).toHaveText(
-      behaviourCurrent,
-    );
+    await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await expect.poll(() => page.evaluate(mediaFitReady)).toBeTruthy();
     const image = page
       .locator(".media-viewer")
@@ -967,7 +906,7 @@ test("behaviour theme: a Mermaid diagram is redrawn with the dark-mode text colo
         page
           .locator(".mermaid svg .nodeLabel")
           .first()
-          .evaluate((element) => getComputedStyle(element).color),
+          .evaluate((element) => getComputedStyle(element).color)
       )
       .toBe("rgb(224, 232, 242)");
   } finally {
@@ -994,19 +933,13 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(behaviourAt(session, behaviourCurrent));
     const image = page.locator('#panel img[alt="Wide PNG"]');
-    await expect
-      .poll(() => image.evaluate((element) => element.complete))
-      .toBe(true);
+    await expect.poll(() => image.evaluate((element) => element.complete)).toBe(true);
     const before = await pixel(image);
     await page.locator("#theme-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const after = page.locator('#panel img[alt="Wide PNG"]');
-    await expect
-      .poll(() => after.evaluate((element) => element.complete))
-      .toBe(true);
-    expect(
-      await after.evaluate((element) => getComputedStyle(element).filter),
-    ).toBe("none");
+    await expect.poll(() => after.evaluate((element) => element.complete)).toBe(true);
+    expect(await after.evaluate((element) => getComputedStyle(element).filter)).toBe("none");
     expect(await pixel(after)).toEqual(before);
     expect(before).toEqual([35, 112, 187]);
   } finally {
@@ -1015,18 +948,14 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
 });
 
 // @scenario specs/behaviours/theme.feature: Syntax highlight colours switch with the theme
-test("behaviour theme: syntax highlight colours change with the theme", async ({
-  page,
-  request,
-}) => {
+test("behaviour theme: syntax highlight colours change with the theme", async ({ page, request }) => {
   const session = await behaviourSession(request);
   try {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(behaviourAt(session, "zz-selected/nested/hello.go"));
     const keyword = page.locator("pre.chroma code span").first();
     await expect(keyword).toBeVisible();
-    const color = () =>
-      keyword.evaluate((element) => getComputedStyle(element).color);
+    const color = () => keyword.evaluate((element) => getComputedStyle(element).color);
     const light = await color();
     await page.locator("#theme-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
