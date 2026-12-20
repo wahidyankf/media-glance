@@ -42,6 +42,11 @@ const entries = [
 ];
 // Each case runs in a fresh in-memory tree at /repo, with the host given in full.
 const host = { platform: "linux", arch: "x64" };
+/**
+ * @template T - Callback result.
+ * @param {(root: string, fs: ReturnType<typeof memoryFs>) => T} fn
+ * @returns {T} The callback result.
+ */
 function fixture(fn) {
   const fs = memoryFs();
   fs.mkdirSync("/repo", { recursive: true });
@@ -49,11 +54,21 @@ function fixture(fn) {
 }
 // The fake runner writes what curl and unzip would write, into the same tree,
 // so the install reads back the bytes it fetched.
+/** @typedef {{command: string, args: string[], options: import("node:child_process").SpawnSyncOptions}} ToolCall */
+/**
+ * @param {ReturnType<typeof memoryFs>} fs
+ * @param {ToolCall[]} calls
+ * @returns {NonNullable<NonNullable<Parameters<typeof installTools>[1]>["run"]>} The fixture runner.
+ */
 function runner(fs, calls) {
   return (command, args, options) => {
     calls.push({ command, args, options });
-    if (command === "curl") fs.writeFileSync(args.at(-1), body);
-    if (command === "unzip") fs.writeFileSync(join(args.at(-1), "stylua"), "synthetic binary");
+    if (command === "curl" || command === "unzip") {
+      const output = args.at(-1);
+      assert.ok(output, "Expected archive output path");
+      if (command === "curl") fs.writeFileSync(output, body);
+      else fs.writeFileSync(join(output, "stylua"), "synthetic binary");
+    }
     return { status: 0 };
   };
 }
@@ -75,6 +90,7 @@ test("development tool manifests cover the four supported platforms with pinned 
 });
 test("explicit development setup verifies bytes before extracting and always cleans its staging directory", () =>
   fixture((root, fs) => {
+    /** @type {ToolCall[]} */
     const calls = [];
     const location = installTools(root, {
       ...host,
@@ -94,6 +110,7 @@ test("explicit development setup verifies bytes before extracting and always cle
   }));
 test("setup fails closed for bad downloads, extraction, spawn and unsupported hosts", () =>
   fixture((root, fs) => {
+    /** @type {ToolCall[]} */
     const calls = [];
     assert.throws(
       () =>
@@ -133,7 +150,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           ...host,
           io: fs,
           entries,
-          run: (command, args) => (command === "tar" ? { status: 2 } : success(command, args)),
+          run: (command, args, options) => (command === "tar" ? { status: 2 } : success(command, args, options)),
         }),
       /tar exited 2/
     );
@@ -165,6 +182,7 @@ test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the
 
 test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go toolchain", () =>
   fixture((root, fs) => {
+    /** @type {ToolCall[]} */
     const calls = [];
     fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
     fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
@@ -176,6 +194,8 @@ test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go to
       env: { PATH: "/usr/bin" },
     });
     const build = calls.find((call) => call.command === "go");
+    assert.ok(build);
+    assert.ok(build.options.env);
     assert.deepEqual(build.args, ["install", `${golangciLint.module}@v${golangciLint.version}`]);
     assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
     assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.12");
@@ -184,6 +204,7 @@ test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go to
 
 test("setup builds the pinned NilAway and govulncheck into .deps/bin with the pinned Go toolchain", () =>
   fixture((root, fs) => {
+    /** @type {ToolCall[]} */
     const calls = [];
     fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
     fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
@@ -199,13 +220,16 @@ test("setup builds the pinned NilAway and govulncheck into .deps/bin with the pi
       const build = builds.find((call) => call.args[1] === `${tool.module}@v${tool.version}`);
       assert.ok(build, `${tool.module} is built`);
       assert.equal(build.args[0], "install");
+      assert.ok(build.options.env);
       assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
       assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.12");
     }
   }));
 
 test("vulncheck runs the pinned govulncheck with the pinned toolchain's go first on PATH", () => {
+  /** @type {ToolCall[]} */
   const calls = [];
+  /** @type {NonNullable<NonNullable<Parameters<typeof installTools>[1]>["run"]>} */
   const run = (command, args, options) => {
     calls.push({ command, args, options });
     return { status: 0, stdout: "/toolchains/go1.26.12\n" };
@@ -216,14 +240,18 @@ test("vulncheck runs the pinned govulncheck with the pinned toolchain's go first
     calls.map((call) => [call.command, ...call.args].join(" ")),
     ["go env GOROOT", "/repo/.deps/bin/govulncheck ./..."]
   );
-  assert.equal(calls[0].options.env.GOTOOLCHAIN, "go1.26.12");
-  assert.equal(calls[1].options.cwd, "/repo");
-  assert.equal(calls[1].options.env.GOTOOLCHAIN, "go1.26.12");
-  assert.equal(calls[1].options.env.PATH, "/toolchains/go1.26.12/bin:/usr/bin");
+  const [go, check] = calls;
+  assert.ok(go?.options.env);
+  assert.ok(check?.options.env);
+  assert.equal(go.options.env.GOTOOLCHAIN, "go1.26.12");
+  assert.equal(check.options.cwd, "/repo");
+  assert.equal(check.options.env.GOTOOLCHAIN, "go1.26.12");
+  assert.equal(check.options.env.PATH, "/toolchains/go1.26.12/bin:/usr/bin");
 });
 
 test("vulncheck fails when the toolchain cannot be found or govulncheck reports a finding", () => {
   for (const failing of ["go", "/repo/.deps/bin/govulncheck"]) {
+    /** @type {NonNullable<NonNullable<Parameters<typeof installTools>[1]>["run"]>} */
     const run = (command) => ({
       status: command === failing ? 3 : 0,
       stdout: "/toolchains/go1.26.12\n",

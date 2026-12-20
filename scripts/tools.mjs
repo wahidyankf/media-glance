@@ -97,8 +97,10 @@ export function downloads(platform, arch) {
 }
 /** @param {string} root
  * @param {{platform?: string, arch?: string, run?: NonNullable<Parameters<typeof checked>[3]>,
- *   io?: {mkdirSync: typeof mkdirSync, mkdtempSync: typeof mkdtempSync, readFileSync: typeof readFileSync,
- *     rmSync: typeof rmSync, chmodSync: typeof chmodSync}, entries?: ReturnType<typeof downloads>,
+ *   io?: {mkdirSync: (path: string, options: {recursive: true}) => unknown,
+ *     mkdtempSync: (prefix: string) => string, readFileSync: (path: string) => Buffer,
+ *     rmSync: (path: string, options: {force: true, recursive: true}) => void,
+ *     chmodSync: (path: string, mode: number) => void}, entries?: ReturnType<typeof downloads>,
  *   env?: NodeJS.ProcessEnv}} [options]
  * @returns {string}
  */
