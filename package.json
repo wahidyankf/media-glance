@@ -79,6 +79,7 @@
   "packageManager": "pnpm@12.29.0",
   "imports": {
     "#test/*": "./test/*",
-    "#web/*": "./web/*"
+    "#web/*": "./web/*",
+    "#scripts/*": "./scripts/*"
   }
 }
