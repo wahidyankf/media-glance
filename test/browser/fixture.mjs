@@ -1,42 +1,49 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { deflateSync } from "node:zlib";
+import { parseRenderReadiness } from "./owned-viewer-process.mjs";
 
 const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== "--binary" || !isAbsolute(args[1])) {
+if (args.length !== 2 || args[0] !== "--binary" || args[1] === undefined || !isAbsolute(args[1])) {
   console.error("Usage: node test/browser/fixture.mjs --binary ABS");
   process.exitCode = 2;
 } else {
   await run(args[1]);
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {number} The CRC-32 checksum.
+ */
 function checksum(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
     crc ^= byte;
-    for (let bit = 0; bit < 8; bit++)
-      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
   }
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+/**
+ * @param {number} red
+ * @param {number} green
+ * @param {number} blue
+ * @returns {Buffer} The encoded image.
+ */
 function png(red, green, blue) {
   const width = 1600;
   const height = 800;
+  /**
+   * @param {string} type
+   * @param {Buffer} payload
+   * @returns {Buffer} The encoded PNG chunk.
+   */
   function chunk(type, payload) {
     const content = Buffer.concat([Buffer.from(type), payload]);
     const length = Buffer.alloc(4);
@@ -67,10 +74,12 @@ function png(red, green, blue) {
   ]);
 }
 
+/**
+ * @param {string} binary
+ * @returns {Promise<void>} When the owned fixture has exited.
+ */
 async function run(binary) {
-  const parentClosed = new Promise((resolveStop) =>
-    process.stdin.once("end", resolveStop),
-  );
+  const parentClosed = new Promise((resolveStop) => process.stdin.once("end", resolveStop));
   process.stdin.resume();
   const scratch = await mkdtemp(join(tmpdir(), "media-viewer-browser-"));
   const marker = join(scratch, ".owned-media-viewer-browser");
@@ -78,9 +87,10 @@ async function run(binary) {
   const root = join(scratch, "workspace");
   const state = join(scratch, "state");
   const nested = join(root, "zz-selected", "nested");
+  /** @type {import("node:child_process").ChildProcessWithoutNullStreams | undefined} */
   let child;
+  /** @type {import("node:http").Server | undefined} */
   let control;
-  let ready;
   let startupTimer;
   const runId = randomUUID();
   try {
@@ -96,10 +106,9 @@ async function run(binary) {
       diagram.push(
         `    TABLE_${index} {`,
         "        string synthetic_primary_id PK",
-        "        string parent_reference FK",
+        "        string parent_reference FK"
       );
-      for (let field = 0; field < 8; field++)
-        diagram.push(`        string descriptive_field_${field}`);
+      for (let field = 0; field < 8; field++) diagram.push(`        string descriptive_field_${field}`);
       diagram.push("    }");
       if (index) diagram.push(`    TABLE_0 ||--o{ TABLE_${index} : contains`);
     }
@@ -108,92 +117,59 @@ async function run(binary) {
       diagram.join("\n") +
       "\n```\n\n![Wide PNG](large.png)\n\n![Wide SVG](large.svg)\n\n" +
       "[Second document](second.md) · [Invalid diagram](broken.md)\n\n" +
-      Array.from(
-        { length: 25 },
-        (_, index) => `## Section ${index}\n\nSynthetic body paragraph.`,
-      ).join("\n\n") +
+      Array.from({ length: 25 }, (_, index) => `## Section ${index}\n\nSynthetic body paragraph.`).join("\n\n") +
       "\n";
     const initial = join(nested, "current.md");
     await writeFile(initial, markdown);
-    await writeFile(
-      join(nested, "hello.py"),
-      'def answer():\n\treturn "test"\n',
-    );
-    await writeFile(
-      join(nested, "hello-crlf.py"),
-      'def answer():\r\n\treturn "test"\r\n',
-    );
-    await writeFile(
-      join(nested, "hello-no-final.py"),
-      'print("no final newline")',
-    );
-    await writeFile(
-      join(nested, "hello.go"),
-      'package main\n\nfunc main() {\n\tprintln("hello")\n}\n',
-    );
-    await writeFile(
-      join(nested, "unknown.odd"),
-      "<script>plain text only</script>\n",
-    );
-    await writeFile(
-      join(root, "a000-directory", "hidden.py"),
-      'print("found in a closed folder")\n',
-    );
+    await writeFile(join(nested, "hello.py"), 'def answer():\n\treturn "test"\n');
+    await writeFile(join(nested, "hello-crlf.py"), 'def answer():\r\n\treturn "test"\r\n');
+    await writeFile(join(nested, "hello-no-final.py"), 'print("no final newline")');
+    await writeFile(join(nested, "hello.go"), 'package main\n\nfunc main() {\n\tprintln("hello")\n}\n');
+    await writeFile(join(nested, "unknown.odd"), "<script>plain text only</script>\n");
+    await writeFile(join(root, "a000-directory", "hidden.py"), 'print("found in a closed folder")\n');
     await writeFile(join(nested, "large.png"), png(35, 112, 187));
     await writeFile(
       join(nested, "large.svg"),
-      '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="900" viewBox="0 0 1800 900"><rect width="1800" height="900" fill="#668822"/><text x="40" y="150" font-size="90">Synthetic SVG corner</text><circle cx="1750" cy="850" r="35" fill="white"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="900" viewBox="0 0 1800 900"><rect width="1800" height="900" fill="#668822"/><text x="40" y="150" font-size="90">Synthetic SVG corner</text><circle cx="1750" cy="850" r="35" fill="white"/></svg>'
     );
     await writeFile(
       join(nested, "second.md"),
-      "# Second document\n\n![Second image](large.svg)\n\n```mermaid\nflowchart LR\nA[Second] --> B[Complete]\n```\n",
+      "# Second document\n\n![Second image](large.svg)\n\n```mermaid\nflowchart LR\nA[Second] --> B[Complete]\n```\n"
     );
     await writeFile(
       join(nested, "math.md"),
-      '# Mathematical labels\n\n```mermaid\nflowchart LR\nA["$$x^2 + 1$$"] --> B["$$y$$"]\n```\n',
+      '# Mathematical labels\n\n```mermaid\nflowchart LR\nA["$$x^2 + 1$$"] --> B["$$y$$"]\n```\n'
     );
-    await writeFile(
-      join(nested, "broken.md"),
-      "# Invalid diagram\n\n```mermaid\nnot a diagram !!!\n```\n",
-    );
+    await writeFile(join(nested, "broken.md"), "# Invalid diagram\n\n```mermaid\nnot a diagram !!!\n```\n");
     await writeFile(
       join(nested, "links.md"),
-      "# Link behavior\n\n[External guide](https://example.test/guide)\n\n<https://example.test/auto>\n\n[![Linked image](large.svg)](https://example.test/image)\n\n[Local document](second.md)\n\n[Email](mailto:reader@example.test)\n",
+      "# Link behavior\n\n[External guide](https://example.test/guide)\n\n<https://example.test/auto>\n\n[![Linked image](large.svg)](https://example.test/image)\n\n[Local document](second.md)\n\n[Email](mailto:reader@example.test)\n"
     );
+    /**
+     * @param {string} name
+     * @param {number} [fields]
+     * @returns {string} The synthetic ER entity.
+     */
     const entity = (name, fields = 3) =>
-      name +
-      " {\n" +
-      Array.from({ length: fields }, (_, i) => " string field_" + i).join(
-        "\n",
-      ) +
-      "\n}";
+      name + " {\n" + Array.from({ length: fields }, (_, i) => " string field_" + i).join("\n") + "\n}";
     const erSamples = [
-      "erDiagram\n" +
-        entity("DEFAULT_RECORD") +
-        "\nclassDef default fill:#0173B2,stroke:#000000,color:#FFFFFF",
-      "erDiagram\n" +
-        entity("NAMED_RECORD:::green", 1) +
-        "\nclassDef green fill:#28643C,color:#FFFFFF",
-      "erDiagram\n" +
-        entity("DIRECT_RECORD") +
-        "\nstyle DIRECT_RECORD fill:#604080,color:#FFFFFF",
+      "erDiagram\n" + entity("DEFAULT_RECORD") + "\nclassDef default fill:#0173B2,stroke:#000000,color:#FFFFFF",
+      "erDiagram\n" + entity("NAMED_RECORD:::green", 1) + "\nclassDef green fill:#28643C,color:#FFFFFF",
+      "erDiagram\n" + entity("DIRECT_RECORD") + "\nstyle DIRECT_RECORD fill:#604080,color:#FFFFFF",
       "erDiagram\n" + entity("PLAIN_RECORD"),
-      "erDiagram\n" +
-        entity("BORDER_RECORD:::border") +
-        "\nclassDef border stroke:#a75400",
+      "erDiagram\n" + entity("BORDER_RECORD:::border") + "\nclassDef border stroke:#a75400",
     ];
     await writeFile(
       join(nested, "er-styles.md"),
-      "# ER style examples\n\n" +
-        erSamples.map((value) => "```mermaid\n" + value + "\n```").join("\n\n"),
+      "# ER style examples\n\n" + erSamples.map((value) => "```mermaid\n" + value + "\n```").join("\n\n")
     );
     await writeFile(
       join(nested, "mermaid-labels.md"),
-      '# Mermaid label typography\n\n```mermaid\nflowchart LR\nA["Default first line<br/>Default second line"] -->|Default edge| B["Explicit style"] --> C["ClassDef style"]\nstyle B color:#ffdd00,font-weight:400\nclassDef authored fill:#364152,color:#77ff99,font-weight:400\nclass C authored\n```\n\n```mermaid\njourney\n  title Default title\n  section Work\n    Start: 5: User\n```\n',
+      '# Mermaid label typography\n\n```mermaid\nflowchart LR\nA["Default first line<br/>Default second line"] -->|Default edge| B["Explicit style"] --> C["ClassDef style"]\nstyle B color:#ffdd00,font-weight:400\nclassDef authored fill:#364152,color:#77ff99,font-weight:400\nclass C authored\n```\n\n```mermaid\njourney\n  title Default title\n  section Work\n    Start: 5: User\n```\n'
     );
     await writeFile(
       join(nested, "copy.md"),
-      '# Code examples\n\nInline `unaffected` code.\n\n```http\nGET /notes?x=1&y=2\n\t{"label":"<safe>"}\n```\n',
+      '# Code examples\n\nInline `unaffected` code.\n\n```http\nGET /notes?x=1&y=2\n\t{"label":"<safe>"}\n```\n'
     );
     child = spawn(
       binary,
@@ -208,14 +184,25 @@ async function run(binary) {
         "--initial-file",
         await realpath(initial),
       ],
-      { stdio: ["pipe", "pipe", "pipe"] },
+      { stdio: ["pipe", "pipe", "pipe"] }
     );
     child.stderr.on("data", (bytes) => process.stderr.write(bytes));
     const lines = createInterface({ input: child.stdout });
     let startup;
     try {
       startup = await Promise.race([
-        once(lines, "line").then(([line]) => JSON.parse(line)),
+        once(lines, "line").then(([line]) => {
+          if (typeof line !== "string") {
+            throw new Error("Invalid viewer readiness line");
+          }
+          const record = parseRenderReadiness(line);
+          /** @type {unknown} */
+          const port = Reflect.get(record, "port");
+          if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
+            throw new Error("Invalid viewer readiness port");
+          }
+          return { ...record, port };
+        }),
         once(child, "error").then(([error]) => {
           throw error;
         }),
@@ -223,16 +210,13 @@ async function run(binary) {
           throw new Error("Viewer exited before readiness");
         }),
         new Promise((_, reject) => {
-          startupTimer = setTimeout(
-            () => reject(new Error("Viewer readiness exceeded 10 seconds")),
-            10_000,
-          );
+          startupTimer = setTimeout(() => reject(new Error("Viewer readiness exceeded 10 seconds")), 10_000);
         }),
       ]);
     } finally {
       clearTimeout(startupTimer);
     }
-    ready = startup;
+    const ready = startup;
     control = createServer(async (request, response) => {
       try {
         if (request.method === "GET" && request.url === "/info") {
@@ -244,50 +228,37 @@ async function run(binary) {
               runId,
               viewerUrl: ready.url,
               initialFile: "zz-selected/nested/current.md",
-            }),
+            })
           );
         } else if (request.method === "GET" && request.url === "/") {
           response.setHeader("Content-Type", "text/html");
           response.end(
-            "<!doctype html><title>Synthetic media viewer fixture</title><p>Owned browser regression fixture.</p>",
+            "<!doctype html><title>Synthetic media viewer fixture</title><p>Owned browser regression fixture.</p>"
           );
         } else if (request.method === "POST" && request.url === "/edit-code") {
           await writeFile(
             join(nested, "copy.md"),
-            '# Code examples\n\nInline `unaffected` code.\n\n```json\n{\n\t"saved": "external update"\n}\n```\n',
+            '# Code examples\n\nInline `unaffected` code.\n\n```json\n{\n\t"saved": "external update"\n}\n```\n'
           );
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-image") {
           await writeFile(join(nested, "large.png"), png(187, 55, 35));
           response.end("updated");
-        } else if (
-          request.method === "POST" &&
-          request.url === "/edit-diagram"
-        ) {
+        } else if (request.method === "POST" && request.url === "/edit-diagram") {
           await writeFile(
             initial,
             markdown
               .replace("descriptive_field_0", "externally_updated_field")
-              .replace("Synthetic baseline prose", "Externally updated prose"),
+              .replace("Synthetic baseline prose", "Externally updated prose")
           );
           response.end("updated");
-        } else if (
-          request.method === "POST" &&
-          request.url === "/edit-mermaid-labels"
-        ) {
+        } else if (request.method === "POST" && request.url === "/edit-mermaid-labels") {
           const path = join(nested, "mermaid-labels.md");
           const source = await readFile(path, "utf8");
-          await writeFile(
-            path,
-            source.replace("Explicit style", "Externally updated style"),
-          );
+          await writeFile(path, source.replace("Explicit style", "Externally updated style"));
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-prose") {
-          await writeFile(
-            initial,
-            (await readFile(initial, "utf8")) +
-              "\nExternal sidebar-refresh marker.\n",
-          );
+          await writeFile(initial, (await readFile(initial, "utf8")) + "\nExternal sidebar-refresh marker.\n");
           response.end("updated");
         } else {
           response.writeHead(404);
@@ -295,43 +266,50 @@ async function run(binary) {
         }
       } catch (error) {
         response.writeHead(500);
-        response.end(error.message);
+        response.end(error instanceof Error ? error.message : String(error));
       }
     });
     control.listen(0, "127.0.0.1");
     await once(control, "listening");
+    const address = control.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Expected the control server TCP address");
+    }
     console.log(
       JSON.stringify({
-        fixtureUrl: `http://127.0.0.1:${control.address().port}/`,
+        fixtureUrl: `http://127.0.0.1:${address.port}/`,
         viewerPort: ready.port,
         ownerPid: process.pid,
-      }),
+      })
     );
+    const runningChild = child;
     await Promise.race([
       parentClosed,
       new Promise((resolveStop) => {
         process.once("SIGINT", resolveStop);
         process.once("SIGTERM", resolveStop);
-        child.once("exit", resolveStop);
+        runningChild.once("exit", resolveStop);
       }),
     ]);
   } finally {
     let forcedShutdown = false;
     if (control) {
-      const closed = new Promise((resolveClose) => control.close(resolveClose));
-      control.closeAllConnections();
+      const server = control;
+      const closed = new Promise((resolveClose) => server.close(resolveClose));
+      server.closeAllConnections();
       await closed;
     }
     if (child && child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, "exit");
-      child.stdin.end();
+      const viewer = child;
+      const exited = once(viewer, "exit");
+      viewer.stdin.end();
       const terminate = setTimeout(() => {
         forcedShutdown = true;
-        child.kill("SIGTERM");
+        viewer.kill("SIGTERM");
       }, 5000);
       const kill = setTimeout(() => {
         forcedShutdown = true;
-        child.kill("SIGKILL");
+        viewer.kill("SIGKILL");
       }, 10_000);
       try {
         await exited;
@@ -344,21 +322,16 @@ async function run(binary) {
       if (error.code === "ENOENT") return [];
       throw error;
     });
-    if (
-      (await readFile(marker, "utf8")) !==
-      "synthetic browser regression fixture\n"
-    )
+    if ((await readFile(marker, "utf8")) !== "synthetic browser regression fixture\n")
       throw new Error("Cleanup ownership marker changed");
     await rm(scratch, { recursive: true });
     console.log(
       JSON.stringify({
         cleanup: "complete",
         viewerExit: child?.exitCode ?? null,
-      }),
+      })
     );
     if (forcedShutdown || remaining.some((name) => name.endsWith(".json")))
-      throw new Error(
-        "Viewer teardown required escalation or left registry records",
-      );
+      throw new Error("Viewer teardown required escalation or left registry records");
   }
 }

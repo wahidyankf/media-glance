@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -69,6 +69,60 @@ await test("fixture rejects a readiness message with a non-string URL", async ()
   });
   try {
     await assert.rejects(fixture.ready, /invalid fixture readiness/u);
+  } finally {
+    await fixture.stop();
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+await test("browser fixture rejects malformed viewer readiness and cleans its owned child", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "media-glance-viewer-invalid-"));
+  const binary = path.join(root, "viewer.mjs");
+  const executableMode = 0o755;
+  writeFileSync(
+    binary,
+    '#!/usr/bin/env node\nconsole.log(JSON.stringify({url:42,port:1}));\nprocess.stdin.resume();process.stdin.once("end",()=>process.exit(0));\n'
+  );
+  chmodSync(binary, executableMode);
+  const fixture = createFixture(binary);
+  try {
+    await assert.rejects(
+      fixture.ready.then(async () => {
+        await fixture.stop();
+        throw new Error("fixture unexpectedly accepted malformed viewer readiness");
+      }),
+      /Invalid viewer readiness/u
+    );
+    const stopped = await fixture.stop();
+    assert.equal(stopped.cleanup?.cleanup, "complete");
+    assert.notEqual(stopped.code, 0);
+  } finally {
+    await fixture.stop();
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+await test("browser fixture refuses a non-numeric viewer port and cleans its child", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "media-glance-port-invalid-"));
+  const binary = path.join(root, "viewer.mjs");
+  const executableMode = 0o755;
+  writeFileSync(
+    binary,
+    '#!/usr/bin/env node\nconsole.log(JSON.stringify({url:"http://127.0.0.1:12345/v/test/",port:"wrong"}));\nprocess.stdin.resume();process.stdin.once("end",()=>process.exit(0));\n'
+  );
+  chmodSync(binary, executableMode);
+  const fixture = createFixture(binary);
+  try {
+    await assert.rejects(
+      fixture.ready.then(async () => {
+        await fixture.stop();
+        throw new Error("fixture unexpectedly accepted malformed viewer port");
+      }),
+      /Invalid viewer readiness port/u
+    );
+    const stopped = await fixture.stop();
+    assert.equal(stopped.cleanup?.cleanup, "complete");
+    assert.notEqual(stopped.code, 0);
   } finally {
     await fixture.stop();
     rmSync(root, { force: true, recursive: true });
