@@ -55,3 +55,22 @@ await test("an unresponsive owned fixture receives bounded escalation and leaves
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+await test("fixture rejects a readiness message with a non-string URL", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "media-glance-invalid-ready-"));
+  const script = path.join(root, "invalid.mjs");
+  writeFileSync(script, "console.log(JSON.stringify({fixtureUrl:42}));setInterval(()=>{},1000);\n");
+  const fixture = createFixture("unused", {
+    deadline: 200,
+    killWait: 40,
+    script,
+    termWait: 20,
+    timeout: startupDeadlineMs,
+  });
+  try {
+    await assert.rejects(fixture.ready, /invalid fixture readiness/u);
+  } finally {
+    await fixture.stop();
+    rmSync(root, { force: true, recursive: true });
+  }
+});

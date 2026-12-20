@@ -2,6 +2,11 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
+/**
+ * @param {string} binary
+ * @param {{script?: string, timeout?: number, termWait?: number, killWait?: number, deadline?: number}} [options]
+ * @returns The owned browser fixture and lifecycle controls.
+ */
 export function createFixture(
   binary,
   {
@@ -10,46 +15,55 @@ export function createFixture(
     termWait = 5000,
     killWait = 10000,
     deadline = 15000,
-  } = {},
+  } = {}
 ) {
   const child = spawn(process.execPath, [script, "--binary", binary], {
     stdio: ["pipe", "pipe", "pipe"],
   });
-  let stderr = "",
-    cleanup,
-    closed = false;
+  let stderr = "";
+  /** @type {{cleanup: string} | undefined} */
+  let cleanup;
+  let closed = false;
   child.stderr.on("data", (chunk) => {
     stderr += chunk;
   });
   const lines = createInterface({ input: child.stdout });
-  const complete = new Promise((resolve) =>
+  /** @type {Promise<void>} */
+  const complete = new Promise((resolve) => {
     child.once("close", () => {
       closed = true;
       resolve();
-    }),
-  );
+    });
+  });
+  /** @type {NodeJS.Timeout | undefined} */
   let startupTimer;
+  /** @type {Promise<{fixtureUrl: string}>} */
   const ready = new Promise((resolve, reject) => {
     lines.on("line", (line) => {
       try {
+        /** @type {unknown} */
         const data = JSON.parse(line);
-        if (data.fixtureUrl) {
-          clearTimeout(startupTimer);
-          resolve(data);
+        if (typeof data !== "object" || data === null) {
+          return;
         }
-        if (data.cleanup) cleanup = data;
+        if ("fixtureUrl" in data) {
+          if (typeof data.fixtureUrl !== "string" || data.fixtureUrl.length === 0) {
+            reject(new Error("invalid fixture readiness: expected a non-empty URL"));
+            return;
+          }
+          clearTimeout(startupTimer);
+          resolve({ ...data, fixtureUrl: data.fixtureUrl });
+        }
+        if ("cleanup" in data && typeof data.cleanup === "string") {
+          cleanup = { ...data, cleanup: data.cleanup };
+        }
       } catch (error) {
-        reject(error);
+        reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
-    child.once("exit", () =>
-      reject(new Error(stderr || "Fixture exited before readiness")),
-    );
+    child.once("exit", () => reject(new Error(stderr || "Fixture exited before readiness")));
     child.once("error", reject);
-    startupTimer = setTimeout(
-      () => reject(new Error("Fixture startup deadline exceeded")),
-      timeout,
-    );
+    startupTimer = setTimeout(() => reject(new Error("Fixture startup deadline exceeded")), timeout);
   });
   const result = () => ({
     code: child.exitCode,
@@ -66,10 +80,7 @@ export function createFixture(
         lines.close();
         return result();
       }
-      const running =
-        typeof child.pid === "number" &&
-        child.exitCode === null &&
-        child.signalCode === null;
+      const running = typeof child.pid === "number" && child.exitCode === null && child.signalCode === null;
       let terminate, kill, limit;
       try {
         if (running) {
@@ -80,11 +91,7 @@ export function createFixture(
         await Promise.race([
           complete,
           new Promise((_, reject) => {
-            limit = setTimeout(
-              () =>
-                reject(new Error("Owned fixture shutdown deadline exceeded")),
-              deadline,
-            );
+            limit = setTimeout(() => reject(new Error("Owned fixture shutdown deadline exceeded")), deadline);
           }),
         ]);
         return result();
