@@ -1210,6 +1210,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     await page.goto(ready.fixtureUrl);
     const info = await fixtureInfo(page, ready.fixtureUrl);
     await page.addInitScript(() => {
+      /** @type {Array<() => void>} */
       const queued = [];
       globalThis.holdImageFits = () => {
         globalThis.releaseImageFits = () => {
@@ -1220,6 +1221,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
       globalThis.holdImageFits();
       const Observer = globalThis.ResizeObserver;
       globalThis.ResizeObserver = class extends Observer {
+        /** @param {ResizeObserverCallback} callback */
         constructor(callback) {
           super((entries, observer) => {
             const apply = () => callback(entries, observer);
@@ -1229,17 +1231,31 @@ test("downloaded images are not ready until their fit callbacks have applied", a
           });
         }
       };
-      const add = globalThis.HTMLImageElement.prototype.addEventListener;
+      /** @type {unknown} */
+      const add = Reflect.get(globalThis.HTMLImageElement.prototype, "addEventListener");
+      if (typeof add !== "function") {
+        throw new TypeError("Expected native image event registration");
+      }
+      /**
+       * @this {HTMLImageElement}
+       * @param {string} type
+       * @param {unknown} listener
+       * @param {boolean | AddEventListenerOptions} [options]
+       */
       globalThis.HTMLImageElement.prototype.addEventListener = function (type, listener, options) {
-        const wrapped =
-          type === "load"
-            ? (event) => {
-                const apply = () => listener.call(this, event);
-                if (globalThis.releaseImageFits) queued.push(apply);
-                else apply();
-              }
-            : listener;
-        return add.call(this, type, wrapped, options);
+        /** @param {Event} event */
+        const onLoad = (event) => {
+          const apply = () => {
+            if (typeof listener !== "function") {
+              throw new TypeError("Expected the image load listener");
+            }
+            Reflect.apply(listener, this, [event]);
+          };
+          if (globalThis.releaseImageFits) queued.push(apply);
+          else apply();
+        };
+        const wrapped = type === "load" ? onLoad : listener;
+        Reflect.apply(add, this, [type, wrapped, options]);
       };
     });
     await page.goto(info.viewerUrl);
@@ -1250,15 +1266,24 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     const pending = await page
       .locator("img")
       .first()
-      .evaluate((image) => ({
-        width: image.getBoundingClientRect().width,
-        style: image.style.width,
-        fit: image.closest(".media-viewer").querySelector("output").textContent,
-      }));
+      .evaluate((image) => {
+        const output = image.closest(".media-viewer")?.querySelector("output");
+        if (!output) {
+          throw new Error("Expected the image zoom output");
+        }
+        return { width: image.getBoundingClientRect().width, style: image.style.width, fit: output.textContent };
+      });
     expect(await page.evaluate(mediaFitReady, { requireFit: true }), JSON.stringify(pending)).toBe(false);
     expect(pending.style).toBe("");
     expect(pending.fit).toBe("");
-    await page.evaluate(() => globalThis.releaseImageFits());
+    const releaseFits = () =>
+      page.evaluate(() => {
+        if (!globalThis.releaseImageFits) {
+          throw new Error("Expected image fit release");
+        }
+        globalThis.releaseImageFits();
+      });
+    await releaseFits();
     await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10000 });
     const waitForFunction = page.waitForFunction.bind(page);
     let refreshed = false;
@@ -1267,7 +1292,12 @@ test("downloaded images are not ready until their fit callbacks have applied", a
       const value = await waitForFunction(...args);
       if (args[0] === mediaFitReady && !refreshed) {
         refreshed = true;
-        await page.evaluate(() => globalThis.holdImageFits());
+        await page.evaluate(() => {
+          if (!globalThis.holdImageFits) {
+            throw new Error("Expected image fit hold");
+          }
+          globalThis.holdImageFits();
+        });
         const changed = await page.request.post(new URL("edit-prose", ready.fixtureUrl).href);
         expect(changed.ok()).toBe(true);
         await page.getByText("External sidebar-refresh marker.", { exact: true }).waitFor();
@@ -1277,7 +1307,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
             globalThis.document.querySelector(".mermaid svg") &&
             images.length === 2 &&
             images.every((image) => image.complete && image.naturalWidth > 0) &&
-            images[0].style.width === ""
+            images[0]?.style.width === ""
           );
         });
       }
@@ -1292,7 +1322,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     expect(refreshed).toBe(true);
     expect(baseline.imageFit).toBe("100%");
     expect(baseline.imageStyle).not.toBe("");
-    await page.evaluate(() => globalThis.releaseImageFits());
+    await releaseFits();
     await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10000 });
     const before = baseline.imageWidth;
     for (let index = 0; index < 5; index++)
@@ -1321,6 +1351,7 @@ test("Ctrl+O and Ctrl+I step through opened files, drop forward entries after a 
     address.searchParams.set("file", "zz-selected/nested/current.md");
     await page.goto(address.href);
     const title = page.locator(".file-title");
+    /** @param {string} name */
     const openFromFinder = async (name) => {
       await page.getByRole("button", { name: "Search files", exact: true }).click();
       await page.getByRole("searchbox", { name: "File name or path" }).fill(`zz-selected/nested/${name}`);
@@ -1330,6 +1361,10 @@ test("Ctrl+O and Ctrl+I step through opened files, drop forward entries after a 
         .click();
       await expect(title).toHaveText(`zz-selected/nested/${name}`);
     };
+    /**
+     * @param {string} key
+     * @returns {Promise<void>} The key press.
+     */
     const press = (key) => page.keyboard.press(`Control+${key}`);
 
     await openFromFinder("hello.go");
