@@ -23,7 +23,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
   w.HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  w.CSS = { escape: (value) => value };
+  const CSS = { escape: (value) => value };
   w.matchMedia = () => ({ matches: false });
   w.ResizeObserver = class {
     constructor(fn) {
@@ -45,8 +45,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     requests.push(route);
     const url = new URL(route, w.location.href);
     if (fixture.gate && url.pathname.endsWith("/tree")) await fixture.gate;
-    if (url.pathname.endsWith("/info"))
-      return { ok: true, json: async () => ({ root: "/synthetic/workspace" }) };
+    if (url.pathname.endsWith("/info")) return { ok: true, json: async () => ({ root: "/synthetic/workspace" }) };
     if (url.pathname.endsWith("/tree")) {
       const entries = entriesFor(url.searchParams.get("path") ?? "");
       return {
@@ -62,7 +61,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     if (!result) return { ok: false, text: async () => "file is unavailable" };
     return { ok: true, json: async () => result };
   };
-  w.EventSource = class {
+  const EventSource = class {
     constructor(url) {
       this.url = url;
       this.listeners = {};
@@ -93,11 +92,11 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
       },
     },
   });
-  w.mediaViewers = (state) => {
+  const mediaViewers = (state) => {
     states.push(state);
     return { image() {}, diagram() {}, complete() {}, dispose() {} };
   };
-  return fixture;
+  return Object.assign(fixture, { w: Object.assign(w, { CSS, EventSource, mediaViewers }) });
 }
 
 // Yields enough turns for the page's promise chains to run to their next wait.
@@ -107,9 +106,7 @@ async function settle() {
 
 // The tree-request count for the page, which each refresh makes once.
 function treeRequests(fixture) {
-  return fixture.requests.filter((route) =>
-    new URL(route, base).pathname.endsWith("/tree"),
-  ).length;
+  return fixture.requests.filter((route) => new URL(route, base).pathname.endsWith("/tree")).length;
 }
 
 // Records each assignment to an element's scroll position and keeps the value, as a scrolling box would.
@@ -154,15 +151,11 @@ test("a stream that opens refreshes the tree and the open file, and the status r
   const after = f.requests.slice(before).map((route) => new URL(route, base));
   assert.ok(
     after.some((url) => url.pathname.endsWith("/tree")),
-    "the tree was not refreshed",
+    "the tree was not refreshed"
   );
   assert.ok(
-    after.some(
-      (url) =>
-        url.pathname.endsWith("/file") &&
-        url.searchParams.get("path") === "doc.md",
-    ),
-    "the open file was not refreshed",
+    after.some((url) => url.pathname.endsWith("/file") && url.searchParams.get("path") === "doc.md"),
+    "the open file was not refreshed"
   );
   assert.equal(f.w.document.querySelector("#status").textContent, "Live");
 });
@@ -176,20 +169,9 @@ test("each failed stream waits longer before reconnecting, up to five seconds, a
   for (const [index, wait] of waits.entries()) {
     const scheduled = f.delays.length;
     await stream.emit("error");
-    assert.equal(
-      f.delays.length,
-      scheduled + 1,
-      `failure ${index + 1} schedules one reconnection`,
-    );
-    assert.equal(
-      f.delays.at(-1),
-      wait,
-      `failure ${index + 1} waits ${wait} ms`,
-    );
-    assert.equal(
-      f.w.document.querySelector("#status").textContent,
-      "Reconnecting…",
-    );
+    assert.equal(f.delays.length, scheduled + 1, `failure ${index + 1} schedules one reconnection`);
+    assert.equal(f.delays.at(-1), wait, `failure ${index + 1} waits ${wait} ms`);
+    assert.equal(f.w.document.querySelector("#status").textContent, "Reconnecting…");
     f.timers.at(-1)();
     await settle();
     stream = f.streams.at(-1);
@@ -207,26 +189,14 @@ test("changes that arrive during a refresh cause exactly one more refresh after 
     release = resolve;
   });
   await stream.emit("change");
-  assert.equal(
-    treeRequests(f),
-    base0 + 1,
-    "the first change starts one refresh",
-  );
+  assert.equal(treeRequests(f), base0 + 1, "the first change starts one refresh");
   await stream.emit("change");
   await stream.emit("change");
-  assert.equal(
-    treeRequests(f),
-    base0 + 1,
-    "changes during the refresh start none",
-  );
+  assert.equal(treeRequests(f), base0 + 1, "changes during the refresh start none");
   f.gate = null;
   release();
   await settle();
-  assert.equal(
-    treeRequests(f),
-    base0 + 2,
-    "one more refresh runs after the first",
-  );
+  assert.equal(treeRequests(f), base0 + 2, "one more refresh runs after the first");
   await settle();
   assert.equal(treeRequests(f), base0 + 2, "no further refresh runs");
 });
@@ -291,34 +261,20 @@ test("a refresh keeps an image in its expanded view", async () => {
 // @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
 test("expanding a folder adds it to the stream's watch set and its changes refresh the page", async () => {
   const f = watchFixture({
-    tree: (path) =>
-      path === ""
-        ? [{ name: "docs", path: "docs", kind: "directory", size: 0 }]
-        : [],
+    tree: (path) => (path === "" ? [{ name: "docs", path: "docs", kind: "directory", size: 0 }] : []),
   });
   await boot(f.w);
-  const folder = [...f.w.document.querySelectorAll(".folder")].find(
-    (button) => button.textContent === "docs",
-  );
+  const folder = [...f.w.document.querySelectorAll(".folder")].find((button) => button.textContent === "docs");
   assert.ok(folder, "the docs folder is not in the tree");
   const opened = f.streams.length;
   folder.click();
   await settle();
-  assert.ok(
-    f.streams.length > opened,
-    "expanding the folder did not open a new stream",
-  );
+  assert.ok(f.streams.length > opened, "expanding the folder did not open a new stream");
   const stream = f.streams.at(-1);
-  assert.equal(
-    new URL(stream.url, base).searchParams.get("dirs"),
-    JSON.stringify(["", "docs"]),
-  );
+  assert.equal(new URL(stream.url, base).searchParams.get("dirs"), JSON.stringify(["", "docs"]));
   const refreshed = treeRequests(f);
   await stream.emit("change");
-  assert.ok(
-    treeRequests(f) > refreshed,
-    "a change in the expanded folder did not refresh the page",
-  );
+  assert.ok(treeRequests(f) > refreshed, "a change in the expanded folder did not refresh the page");
 });
 
 // @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
@@ -335,16 +291,10 @@ test("opening a file adds its folder to the stream's watch set and its changes r
   });
   await boot(f.w);
   const stream = f.streams.at(-1);
-  assert.equal(
-    new URL(stream.url, base).searchParams.get("path"),
-    "reports/notes.md",
-  );
+  assert.equal(new URL(stream.url, base).searchParams.get("path"), "reports/notes.md");
   const refreshed = treeRequests(f);
   await stream.emit("change");
-  assert.ok(
-    treeRequests(f) > refreshed,
-    "a change in the opened file's folder did not refresh the page",
-  );
+  assert.ok(treeRequests(f) > refreshed, "a change in the opened file's folder did not refresh the page");
 });
 
 // @scenario specs/behaviours/file-watching.feature: A watcher failure is shown to the reader and the browser reconnects
@@ -360,11 +310,7 @@ test("a watch error shows its message, and the page reconnects after the stream 
   await stream.emit("watch-error", JSON.stringify({ message }));
   assert.equal(status(), message);
   await stream.emit("error");
-  assert.equal(
-    status(),
-    message,
-    "the message stays while the page reconnects",
-  );
+  assert.equal(status(), message, "the message stays while the page reconnects");
   assert.equal(f.delays.at(-1), 1000);
   f.timers.at(-1)();
   await settle();

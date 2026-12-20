@@ -7,7 +7,7 @@ import { mediaViewers } from "../../web/media.js";
 function fixture(files = {}, tree = []) {
   const dom = new JSDOM(
     '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>',
-    { url: "http://127.0.0.1:57300/v/token/?file=doc.md" },
+    { url: "http://127.0.0.1:57300/v/token/?file=doc.md" }
   );
   const w = dom.window;
   w.HTMLElement.prototype.scrollIntoView = function () {
@@ -20,21 +20,30 @@ function fixture(files = {}, tree = []) {
   w.HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  w.CSS = { escape: (v) => v };
+  const CSS = { escape: (v) => v };
   w.matchMedia = () => ({ matches: false });
   let requests = [],
     streams = [],
     timers = [],
     disconnects = 0;
-  w.ResizeObserver = class {
+  const ResizeObserver = class {
     constructor(fn) {
       this.fn = fn;
+      /** @type {Set<Element>} */
+      this.targets = new Set();
     }
-    observe() {
+    /** @param {Element} target */
+    observe(target) {
+      this.targets.add(target);
       this.fn();
     }
     disconnect() {
+      this.targets.clear();
       disconnects++;
+    }
+    /** @param {Element} target */
+    unobserve(target) {
+      this.targets.delete(target);
     }
   };
   w.fetch = async (route) => {
@@ -46,12 +55,11 @@ function fixture(files = {}, tree = []) {
       : url.pathname.endsWith("/tree")
         ? { entries: typeof tree === "function" ? tree(path) : tree }
         : files[path];
-    if (result instanceof Error)
-      return { ok: false, text: async () => result.message };
+    if (result instanceof Error) return { ok: false, text: async () => result.message };
     if (typeof result === "function") return result();
     return { ok: true, json: async () => result };
   };
-  w.EventSource = class {
+  const EventSource = class {
     constructor(url) {
       this.url = url;
       this.listeners = {};
@@ -89,7 +97,7 @@ function fixture(files = {}, tree = []) {
     dispose() {},
   });
   return {
-    w,
+    w: Object.assign(w, { CSS, EventSource, ResizeObserver }),
     dom,
     requests,
     streams,
@@ -127,29 +135,17 @@ test("external HTTP links request a separate context safely, preserving local an
         '<a id="local" data-file="next.md" href="http://127.0.0.1:57300/v/token/?file=next.md">Local</a>' +
         '<a id="mail" href="mailto:reader@example.test">Email</a>' +
         '<a id="anchor" href="#section">Section</a>' +
-        '<a id="relative" href="?file=next.md">Relative</a>',
+        '<a id="relative" href="?file=next.md">Relative</a>'
     ),
   });
   const app = await boot(f.w);
   for (const id of ["http", "https", "auto", "linked"]) {
     const link = f.w.document.getElementById(id);
-    assert.equal(
-      link.target,
-      "_blank",
-      `${id} should request a separate browsing context`,
-    );
-    assert.equal(
-      link.rel,
-      "noopener noreferrer",
-      `${id} should protect the opener and referrer`,
-    );
+    assert.equal(link.target, "_blank", `${id} should request a separate browsing context`);
+    assert.equal(link.rel, "noopener noreferrer", `${id} should protect the opener and referrer`);
   }
   for (const id of ["local", "mail", "anchor", "relative"])
-    assert.equal(
-      f.w.document.getElementById(id).target,
-      "",
-      `${id} must keep its existing navigation semantics`,
-    );
+    assert.equal(f.w.document.getElementById(id).target, "", `${id} must keep its existing navigation semantics`);
   assert.equal(f.w.location.search, "?file=doc.md");
   app.dispose();
   f.dom.window.close();
@@ -171,8 +167,7 @@ test("theme follows the system initially, persists manual choices and tolerates 
   ]) {
     const f = fixture({ "doc.md": markdown("Theme fixture") });
     f.w.matchMedia = () => ({ matches: scenario.systemDark });
-    if (scenario.saved)
-      f.w.localStorage.setItem("media-glance.theme", scenario.saved);
+    if (scenario.saved) f.w.localStorage.setItem("media-glance.theme", scenario.saved);
     if (scenario.denied)
       Object.defineProperty(f.w, "localStorage", {
         get() {
@@ -196,22 +191,14 @@ test("theme follows the system initially, persists manual choices and tolerates 
     assert.equal(f.w.document.documentElement.dataset.theme, scenario.initial);
     const button = f.w.document.getElementById("theme-toggle");
     const next = scenario.initial === "dark" ? "light" : "dark";
-    assert.equal(
-      button.textContent,
-      `${next === "light" ? "Light" : "Dark"} mode`,
-    );
+    assert.equal(button.textContent, `${next === "light" ? "Light" : "Dark"} mode`);
     button.click();
     await settle();
     assert.equal(f.w.document.documentElement.dataset.theme, next);
-    if (!scenario.denied && !scenario.deniedWrite)
-      assert.equal(f.w.localStorage.getItem("media-glance.theme"), next);
+    if (!scenario.denied && !scenario.deniedWrite) assert.equal(f.w.localStorage.getItem("media-glance.theme"), next);
     app.dispose();
     button.click();
-    assert.equal(
-      f.w.document.documentElement.dataset.theme,
-      next,
-      "disposed theme control must stop reacting",
-    );
+    assert.equal(f.w.document.documentElement.dataset.theme, next, "disposed theme control must stop reacting");
     f.dom.window.close();
   }
 });
@@ -305,29 +292,20 @@ test("expanded media has no theme selector and preserves the header-selected mod
   assert.equal(
     f.w.document.querySelector(".media-dialog [data-theme-control]"),
     null,
-    "expanded assets must not contain theme selection",
+    "expanded assets must not contain theme selection"
   );
   assert.equal(f.w.document.querySelectorAll("[data-theme-control]").length, 1);
   assert.equal(f.w.document.documentElement.dataset.theme, "light");
   await app.refresh();
   await settle();
-  assert.equal(
-    f.w.document.querySelector(".media-dialog [data-theme-control]"),
-    null,
-  );
-  assert.ok(
-    f.w.document.querySelector(".media-dialog"),
-    "live refresh preserves expanded media",
-  );
+  assert.equal(f.w.document.querySelector(".media-dialog [data-theme-control]"), null);
+  assert.ok(f.w.document.querySelector(".media-dialog"), "live refresh preserves expanded media");
   f.w.document.querySelector('[aria-label="Close expanded view"]').click();
   f.w.document.getElementById("theme-toggle").click();
   await settle();
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
   f.w.document.querySelector('[aria-label="Expand Example"]').click();
-  assert.equal(
-    f.w.document.querySelector(".media-dialog [data-theme-control]"),
-    null,
-  );
+  assert.equal(f.w.document.querySelector(".media-dialog [data-theme-control]"), null);
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
   app.dispose();
   assert.equal(f.w.document.querySelector(".media-dialog"), null);
@@ -341,7 +319,7 @@ test("code copy uses exact rendered code, reports results and ignores obsolete p
   const code = 'GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n';
   const f = fixture({
     "doc.md": markdown(
-      "<p><code>inline</code></p><pre><code>GET /notes?x=1&amp;y=2\n\t{&quot;label&quot;:&quot;&lt;safe&gt;&quot;}\n</code></pre>",
+      "<p><code>inline</code></p><pre><code>GET /notes?x=1&amp;y=2\n\t{&quot;label&quot;:&quot;&lt;safe&gt;&quot;}\n</code></pre>"
     ),
   });
   const copies = [];
@@ -357,38 +335,25 @@ test("code copy uses exact rendered code, reports results and ignores obsolete p
   const button = f.w.document.querySelector("[data-copy-code]");
   assert.ok(button, "fenced code needs an accessible copy action");
   assert.equal(button.getAttribute("aria-label"), "Copy code");
-  assert.equal(
-    f.w.document.querySelectorAll("[data-copy-code]").length,
-    1,
-    "inline code gets no copy action",
-  );
+  assert.equal(f.w.document.querySelectorAll("[data-copy-code]").length, 1, "inline code gets no copy action");
   button.click();
   await settle();
   assert.deepEqual(copies, [code]);
-  assert.equal(
-    f.w.document.querySelector("pre [role=status]").textContent,
-    "Copied",
-  );
+  assert.equal(f.w.document.querySelector("pre [role=status]").textContent, "Copied");
   assert.equal(button.disabled, false);
   f.w.navigator.clipboard.writeText = async () => {
     throw new Error("denied");
   };
   button.click();
   await settle();
-  assert.equal(
-    f.w.document.querySelector("pre [role=status]").textContent,
-    "Copy failed",
-  );
+  assert.equal(f.w.document.querySelector("pre [role=status]").textContent, "Copy failed");
   Object.defineProperty(f.w.navigator, "clipboard", {
     configurable: true,
     value: undefined,
   });
   button.click();
   await settle();
-  assert.equal(
-    f.w.document.querySelector("pre [role=status]").textContent,
-    "Copy failed",
-  );
+  assert.equal(f.w.document.querySelector("pre [role=status]").textContent, "Copy failed");
   let resolve;
   Object.defineProperty(f.w.navigator, "clipboard", {
     configurable: true,
@@ -415,11 +380,7 @@ test("code copy uses exact rendered code, reports results and ignores obsolete p
   app.dispose();
   resolve();
   await settle();
-  assert.equal(
-    fresh.disabled,
-    true,
-    "disposed page must not mutate pending copy controls",
-  );
+  assert.equal(fresh.disabled, true, "disposed page must not mutate pending copy controls");
   f.dom.window.close();
 });
 
@@ -460,9 +421,7 @@ test("viewer waits for bundled UI/math fonts before fitting media or rendering M
         });
         assert.equal(config.timeline.taskFontFamily, "Source Sans 3");
         assert.equal(Object.keys(config.c4).length, 22);
-        assert.ok(
-          Object.values(config.c4).every((value) => value === "Source Sans 3"),
-        );
+        assert.ok(Object.values(config.c4).every((value) => value === "Source Sans 3"));
       },
       async render() {
         rendered++;
@@ -474,11 +433,11 @@ test("viewer waits for bundled UI/math fonts before fitting media or rendering M
   await settle();
   assert.ok(
     loaded.some((face) => face.includes("Source Sans 3")),
-    "UI font must load before Mermaid geometry",
+    "UI font must load before Mermaid geometry"
   );
   assert.ok(
     loaded.some((face) => face.includes("STIX Two Math")),
-    "native math font must load before Mermaid geometry",
+    "native math font must load before Mermaid geometry"
   );
   assert.equal(rendered, 0);
   release();
@@ -552,10 +511,7 @@ test("latest theme wins during delayed Mermaid rendering and disposed pending lo
   renders[0]();
   await settle();
   assert.equal(f.w.document.documentElement.dataset.theme, "light");
-  assert.equal(
-    f.w.document.querySelector("svg").dataset.renderedTheme,
-    "default",
-  );
+  assert.equal(f.w.document.querySelector("svg").dataset.renderedTheme, "default");
   app.dispose();
   f.dom.window.close();
 
@@ -592,7 +548,7 @@ test("boot renders selected markdown, revises local assets, follows internal lin
   const f = fixture(
     {
       "doc.md": markdown(
-        '<h1 id="top">Hello</h1><img src="api/raw?path=a.png"><img src="https://example.com/a.png"><a data-file="text.txt" href="?file=text.txt#top">Next</a>',
+        '<h1 id="top">Hello</h1><img src="api/raw?path=a.png"><img src="https://example.com/a.png"><a data-file="text.txt" href="?file=text.txt#top">Next</a>'
       ),
       "text.txt": {
         path: "text.txt",
@@ -604,32 +560,24 @@ test("boot renders selected markdown, revises local assets, follows internal lin
     [
       { name: "doc.md", path: "doc.md", kind: "file" },
       { name: "text.txt", path: "text.txt", kind: "file" },
-    ],
+    ]
   );
   const app = await boot(f.w);
   assert.equal(f.w.document.title, "workspace · Workspace media");
   assert.match(f.w.document.querySelector("img").src, /revision=/);
-  assert.equal(
-    f.w.document.querySelectorAll("img")[1].src,
-    "https://example.com/a.png",
-  );
+  assert.equal(f.w.document.querySelectorAll("img")[1].src, "https://example.com/a.png");
   const link = f.w.document.querySelector("a[data-file]");
   link.dispatchEvent(
     new f.w.MouseEvent("click", {
       bubbles: true,
       ctrlKey: true,
       cancelable: true,
-    }),
+    })
   );
   assert.ok(f.w.document.querySelector("h1"));
-  link.dispatchEvent(
-    new f.w.MouseEvent("click", { bubbles: true, cancelable: true }),
-  );
+  link.dispatchEvent(new f.w.MouseEvent("click", { bubbles: true, cancelable: true }));
   await settle();
-  assert.equal(
-    f.w.document.querySelector("pre > code").textContent,
-    "literal <b>",
-  );
+  assert.equal(f.w.document.querySelector("pre > code").textContent, "literal <b>");
   f.w.history.replaceState(null, "", "?file=doc.md#top");
   f.w.dispatchEvent(new f.w.PopStateEvent("popstate"));
   await settle();
@@ -666,10 +614,7 @@ test("all standalone preview types, empty selection and file errors produce appr
     other.dom.window.close();
   }
   await app.navigate("");
-  assert.match(
-    f.w.document.querySelector("#panel").textContent,
-    /Choose a file/,
-  );
+  assert.match(f.w.document.querySelector("#panel").textContent, /Choose a file/);
   await app.navigate("missing");
   assert.match(f.w.document.querySelector(".error").textContent, /undefined/);
   app.dispose();
@@ -697,26 +642,14 @@ test("recursive tree expands, collapses descendants, selects files and surfaces 
     await settle();
   };
   await click(".folder");
-  assert.equal(
-    f.w.document.querySelector(".folder").getAttribute("aria-expanded"),
-    "true",
-  );
+  assert.equal(f.w.document.querySelector(".folder").getAttribute("aria-expanded"), "true");
   await click(".children .entry");
-  assert.equal(
-    f.w.document.querySelector(".file-title").textContent,
-    "nested/doc.md",
-  );
+  assert.equal(f.w.document.querySelector(".file-title").textContent, "nested/doc.md");
   fail = true;
   await app.refresh();
-  assert.match(
-    f.w.document.querySelector("#tree .error").textContent,
-    /denied/,
-  );
+  assert.match(f.w.document.querySelector("#tree .error").textContent, /denied/);
   await click(".folder");
-  assert.equal(
-    f.w.document.querySelector(".folder").getAttribute("aria-expanded"),
-    "false",
-  );
+  assert.equal(f.w.document.querySelector(".folder").getAttribute("aria-expanded"), "false");
   app.dispose();
   f.dom.window.close();
 });
@@ -730,10 +663,7 @@ test("SSE recovers errors, ignores stale streams, coalesces refreshes and preser
   await first.emit("watch-error", JSON.stringify({ message: "failed" }));
   assert.equal(f.w.document.querySelector("#status").textContent, "failed");
   await first.emit("watch-error", "invalid");
-  assert.match(
-    f.w.document.querySelector("#status").textContent,
-    /watcher failed/,
-  );
+  assert.match(f.w.document.querySelector("#status").textContent, /watcher failed/);
   await first.emit("error");
   assert.ok(first.closed);
   await f.timers[0]();
@@ -754,11 +684,7 @@ test("SSE recovers errors, ignores stale streams, coalesces refreshes and preser
 test("mermaid success, syntax failure and loader failure are isolated to diagrams", async () => {
   for (const mode of ["success", "syntax", "loader"]) {
     const f = fixture({
-      "doc.md": markdown(
-        '<div class="mermaid" data-diagram="' +
-          (mode === "syntax" ? "bad" : "good") +
-          '"></div>',
-      ),
+      "doc.md": markdown('<div class="mermaid" data-diagram="' + (mode === "syntax" ? "bad" : "good") + '"></div>'),
     });
     let drawn = 0;
     f.w.mediaViewers = () => ({
@@ -785,10 +711,7 @@ test("startup failure and out of order navigation cannot replace current content
   const f = fixture({ "doc.md": markdown("initial") });
   f.w.fetch = async () => ({ ok: false, text: async () => "unavailable" });
   const app = await boot(f.w);
-  assert.equal(
-    f.w.document.querySelector("#status").textContent,
-    "Unavailable",
-  );
+  assert.equal(f.w.document.querySelector("#status").textContent, "Unavailable");
   app.dispose();
   f.dom.window.close();
   let release;
@@ -796,8 +719,7 @@ test("startup failure and out of order navigation cannot replace current content
     "doc.md": markdown("initial"),
     "old.md": () =>
       new Promise((resolve) => {
-        release = () =>
-          resolve({ ok: true, json: async () => markdown("OLD") });
+        release = () => resolve({ ok: true, json: async () => markdown("OLD") });
       }),
   });
   const viewer = await boot(g.w);
@@ -860,9 +782,7 @@ test("media controls change only media dimensions, clamp limits, preserve pan an
   button("Expand Example").click();
   assert.ok(f.w.document.querySelector(".media-dialog"));
   assert.ok(state.expanded);
-  f.w.document
-    .querySelector(".media-dialog")
-    .dispatchEvent(new f.w.Event("cancel", { cancelable: true }));
+  f.w.document.querySelector(".media-dialog").dispatchEvent(new f.w.Event("cancel", { cancelable: true }));
   assert.equal(state.expanded, null);
   button("Expand Example").click();
   button("Close expanded view").click();
@@ -902,9 +822,7 @@ test("SVG fallback, linked images, deferred loads, stale media and pruning clean
   viewers.complete();
   assert.ok(!state.items.has("stale"));
   assert.equal(state.expanded, null);
-  const expand = f.w.document.querySelector(
-    '[aria-label="Expand Mermaid diagram"]',
-  );
+  const expand = f.w.document.querySelector('[aria-label="Expand Mermaid diagram"]');
   expand.click();
   f.w.document.querySelector('[aria-label="Expand Example"]').click();
   assert.equal(f.w.document.querySelectorAll(".media-dialog").length, 1);
@@ -918,10 +836,7 @@ test("unreadable root tree leaves the selected preview usable and shows the dire
     throw new Error("directory denied");
   });
   const app = await boot(f.w);
-  assert.match(
-    f.w.document.querySelector("#tree").textContent,
-    /directory denied/,
-  );
+  assert.match(f.w.document.querySelector("#tree").textContent, /directory denied/);
   assert.equal(f.w.document.querySelector("h1").textContent, "Visible preview");
   app.dispose();
   f.dom.window.close();
@@ -933,8 +848,7 @@ test("dispose during pending navigation cannot reopen streams or change the docu
     "doc.md": markdown("current"),
     "delayed.md": () =>
       new Promise((resolve) => {
-        release = () =>
-          resolve({ ok: true, json: async () => markdown("late") });
+        release = () => resolve({ ok: true, json: async () => markdown("late") });
       }),
   });
   const app = await boot(f.w);
@@ -987,8 +901,7 @@ test("live tree replacement preserves scrolling performed while its directory re
   f.w.fetch = (route, options) =>
     pause && route.startsWith("api/tree?")
       ? new Promise((resolve) => {
-          release = () =>
-            resolve({ ok: true, json: async () => ({ entries: [] }) });
+          release = () => resolve({ ok: true, json: async () => ({ entries: [] }) });
         })
       : original(route, options);
   const app = await boot(f.w);
@@ -1097,11 +1010,7 @@ test("text without highlighted HTML stays escaped plaintext with exact whitespac
 });
 
 test("Ctrl+K and the visible trigger open the finder and focus its query, while Meta+K does nothing", async () => {
-  for (const init of [
-    { metaKey: true },
-    { metaKey: true, ctrlKey: true },
-    { metaKey: true, shiftKey: true },
-  ]) {
+  for (const init of [{ metaKey: true }, { metaKey: true, ctrlKey: true }, { metaKey: true, shiftKey: true }]) {
     const f = fixture({ "doc.md": markdown("Finder fixture") });
     const app = await boot(f.w);
     const event = new f.w.KeyboardEvent("keydown", {
@@ -1114,7 +1023,7 @@ test("Ctrl+K and the visible trigger open the finder and focus its query, while 
     assert.equal(
       f.w.document.getElementById("file-finder").open,
       false,
-      `${JSON.stringify(init)} must not open the finder`,
+      `${JSON.stringify(init)} must not open the finder`
     );
     assert.equal(event.defaultPrevented, false);
     app.dispose();
@@ -1128,7 +1037,7 @@ test("Ctrl+K and the visible trigger open the finder and focus its query, while 
           ctrlKey: true,
           bubbles: true,
           cancelable: true,
-        }),
+        })
       ),
     (document) => document.querySelector("#search-files").click(),
   ]) {
@@ -1137,10 +1046,7 @@ test("Ctrl+K and the visible trigger open the finder and focus its query, while 
     open(f.w.document);
     const dialog = f.w.document.querySelector("#file-finder");
     assert.equal(dialog.open, true);
-    assert.equal(
-      f.w.document.activeElement,
-      f.w.document.querySelector("#file-finder-query"),
-    );
+    assert.equal(f.w.document.activeElement, f.w.document.querySelector("#file-finder-query"));
     f.w.document.querySelector("#file-finder-close").click();
     app.dispose();
     f.dom.window.close();
@@ -1182,19 +1088,12 @@ test("finder prompts on an empty query, reports partial matches, and navigates b
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
   assert.match(status.textContent, /256/);
-  assert.equal(
-    requests.length,
-    0,
-    "overlong searches are rejected before fetch",
-  );
+  assert.equal(requests.length, 0, "overlong searches are rejected before fetch");
   input.value = "😀".repeat(256);
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
   assert.equal(requests.length, 1, "256 Unicode runes fit the server limit");
-  assert.equal(
-    new URL(requests[0].route, f.w.location.href).searchParams.get("q"),
-    "😀".repeat(256),
-  );
+  assert.equal(new URL(requests[0].route, f.w.location.href).searchParams.get("q"), "😀".repeat(256));
   input.value = "😀".repeat(257);
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
@@ -1204,19 +1103,12 @@ test("finder prompts on an empty query, reports partial matches, and navigates b
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
   assert.equal(requests.length, 2);
-  assert.equal(
-    new URL(requests[1].route, f.w.location.href).searchParams.get("q"),
-    "deep",
-  );
+  assert.equal(new URL(requests[1].route, f.w.location.href).searchParams.get("q"), "deep");
   const result = f.w.document.querySelector('[role="option"]');
   assert.match(result.textContent, /deep\.py/);
   assert.match(status.textContent, /incomplete|partial/i);
-  input.dispatchEvent(
-    new f.w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
-  );
-  input.dispatchEvent(
-    new f.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-  );
+  input.dispatchEvent(new f.w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  input.dispatchEvent(new f.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await settle();
   assert.equal(f.w.location.search, "?file=hidden-folder%2Fdeep.py");
   assert.equal(f.w.document.querySelector("#file-finder").open, false);
@@ -1250,8 +1142,7 @@ test("finder debounces and ignores an obsolete response, while errors stay in th
         ok: true,
         json: async () => ({ entries: [], incomplete: false }),
       };
-    if (query === "failure")
-      return { ok: false, text: async () => "search denied" };
+    if (query === "failure") return { ok: false, text: async () => "search denied" };
     return {
       ok: true,
       json: async () => ({
@@ -1274,25 +1165,16 @@ test("finder debounces and ignores an obsolete response, while errors stay in th
   assert.equal(calls[0].signal.aborted, true);
   releaseOld();
   await settle();
-  assert.equal(
-    f.w.document.querySelector('[role="option"]').textContent,
-    "new.go",
-  );
+  assert.equal(f.w.document.querySelector('[role="option"]').textContent, "new.go");
   input.value = "missing";
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
-  assert.match(
-    f.w.document.querySelector("#file-finder-status").textContent,
-    /no matching/i,
-  );
+  assert.match(f.w.document.querySelector("#file-finder-status").textContent, /no matching/i);
   assert.equal(f.w.document.querySelectorAll('[role="option"]').length, 0);
   input.value = "failure";
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
-  assert.match(
-    f.w.document.querySelector("#file-finder-status").textContent,
-    /search denied/,
-  );
+  assert.match(f.w.document.querySelector("#file-finder-status").textContent, /search denied/);
   app.dispose();
   f.dom.window.close();
 });
@@ -1334,13 +1216,13 @@ test("Enter on a finder control does not activate the query selection", async ()
       key: "Enter",
       bubbles: true,
       cancelable: true,
-    }),
+    })
   );
   await settle();
   assert.equal(
     f.w.document.querySelector("#file-finder").open,
     true,
-    "the document handler leaves focused dialog controls to their native action",
+    "the document handler leaves focused dialog controls to their native action"
   );
   assert.equal(f.w.location.search, originalSearch);
   app.dispose();
@@ -1361,7 +1243,7 @@ test("Escape closes the finder and restores focus to its opener", async () => {
       key: "Escape",
       bubbles: true,
       cancelable: true,
-    }),
+    })
   );
   assert.equal(dialog.open, false);
   assert.equal(f.w.document.activeElement, opener);
@@ -1398,41 +1280,27 @@ test("late finder responses cannot update a closed or disposed dialog", async ()
     input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
     await f.advanceTimers();
     assert.equal(typeof releaseResponse, "function");
-    assert.equal(
-      f.w.document.querySelector("#file-finder-status").textContent,
-      "Searching…",
-    );
+    assert.equal(f.w.document.querySelector("#file-finder-status").textContent, "Searching…");
 
-    if (closeWith === "button")
-      f.w.document.querySelector("#file-finder-close").click();
+    if (closeWith === "button") f.w.document.querySelector("#file-finder-close").click();
     else if (closeWith === "escape")
       dialog.dispatchEvent(
         new f.w.KeyboardEvent("keydown", {
           key: "Escape",
           bubbles: true,
           cancelable: true,
-        }),
+        })
       );
     else app.dispose();
 
-    assert.equal(
-      requestSignal.aborted,
-      true,
-      `${closeWith} aborts the request`,
-    );
+    assert.equal(requestSignal.aborted, true, `${closeWith} aborts the request`);
     assert.equal(dialog.open, false, `${closeWith} closes the finder`);
 
     if (closeWith !== "dispose") {
       f.w.document.querySelector("#search-files").click();
-      assert.equal(
-        dialog.open,
-        true,
-        "the finder can reopen before the old response arrives",
-      );
+      assert.equal(dialog.open, true, "the finder can reopen before the old response arrives");
     }
-    const expectedStatus = f.w.document.querySelector(
-      "#file-finder-status",
-    ).textContent;
+    const expectedStatus = f.w.document.querySelector("#file-finder-status").textContent;
     releaseResponse();
     await settle();
     await settle();
@@ -1441,12 +1309,12 @@ test("late finder responses cannot update a closed or disposed dialog", async ()
     assert.equal(
       f.w.document.querySelector("#file-finder-status").textContent,
       expectedStatus,
-      `${closeWith} ignores the late response status`,
+      `${closeWith} ignores the late response status`
     );
     assert.equal(
       f.w.document.querySelectorAll('[role="option"]').length,
       0,
-      `${closeWith} ignores late result entries`,
+      `${closeWith} ignores late result entries`
     );
     app.dispose();
     f.dom.window.close();
@@ -1492,8 +1360,7 @@ test("sidebar restores a saved hidden or shown choice and defaults to shown with
     { denied: true, state: "shown", label: "Hide sidebar", expanded: "true" },
   ]) {
     const f = fixture({ "doc.md": markdown("Sidebar fixture") });
-    if (scenario.saved)
-      f.w.localStorage.setItem("media-glance.sidebar", scenario.saved);
+    if (scenario.saved) f.w.localStorage.setItem("media-glance.sidebar", scenario.saved);
     if (scenario.denied)
       Object.defineProperty(f.w, "localStorage", {
         get() {
@@ -1532,21 +1399,19 @@ test("the sidebar button toggles, persists the choice across reloads, and keeps 
     assert.equal(sidebarState(f.w), "collapsed");
     assert.equal(button.textContent, "Show sidebar");
     assert.equal(button.getAttribute("aria-expanded"), "false");
-    if (!scenario.deniedWrite)
-      assert.equal(f.w.localStorage.getItem("media-glance.sidebar"), "hidden");
+    if (!scenario.deniedWrite) assert.equal(f.w.localStorage.getItem("media-glance.sidebar"), "hidden");
     button.click();
     assert.equal(sidebarState(f.w), "shown");
     assert.equal(button.textContent, "Hide sidebar");
     assert.equal(button.getAttribute("aria-expanded"), "true");
-    if (!scenario.deniedWrite)
-      assert.equal(f.w.localStorage.getItem("media-glance.sidebar"), "shown");
+    if (!scenario.deniedWrite) assert.equal(f.w.localStorage.getItem("media-glance.sidebar"), "shown");
     button.click();
     app.dispose();
     const reopened = await boot(f.w);
     assert.equal(
       sidebarState(f.w),
       scenario.deniedWrite ? "shown" : "collapsed",
-      "a saved hidden choice survives a reload",
+      "a saved hidden choice survives a reload"
     );
     reopened.dispose();
     f.dom.window.close();
@@ -1564,11 +1429,7 @@ test("Cmd+B on macOS and Ctrl+B elsewhere toggle the sidebar and prevent default
     assert.equal(wrong.defaultPrevented, false);
     const event = keyboard(f.w, { [acting]: true });
     f.w.document.dispatchEvent(event);
-    assert.equal(
-      sidebarState(f.w),
-      "collapsed",
-      `${platform} acts on ${acting}`,
-    );
+    assert.equal(sidebarState(f.w), "collapsed", `${platform} acts on ${acting}`);
     assert.equal(event.defaultPrevented, true);
     f.w.document.dispatchEvent(keyboard(f.w, { [acting]: true }));
     assert.equal(sidebarState(f.w), "shown");
@@ -1610,7 +1471,7 @@ test("the sidebar shortcut yields to an open file finder and to editable text", 
       ctrlKey: true,
       bubbles: true,
       cancelable: true,
-    }),
+    })
   );
   assert.equal(f.w.document.getElementById("file-finder").open, true);
   const finderEvent = keyboard(f.w, { ctrlKey: true });
@@ -1624,11 +1485,7 @@ test("the sidebar shortcut yields to an open file finder and to editable text", 
   const locked = f.w.document.createElement("div");
   locked.setAttribute("contenteditable", "false");
   f.w.document.body.append(textarea, editable, locked);
-  for (const target of [
-    f.w.document.getElementById("file-finder-query"),
-    textarea,
-    editable,
-  ]) {
+  for (const target of [f.w.document.getElementById("file-finder-query"), textarea, editable]) {
     const event = keyboard(f.w, { ctrlKey: true });
     target.dispatchEvent(event);
     assert.equal(sidebarState(f.w), "shown");
@@ -1647,28 +1504,18 @@ test("disposed sidebar controls cannot toggle, persist, or prevent shortcuts", a
   const app = await boot(f.w);
   app.dispose();
   f.w.document.getElementById("sidebar-toggle").click();
-  assert.equal(
-    sidebarState(f.w),
-    "shown",
-    "disposed button must stop reacting",
-  );
+  assert.equal(sidebarState(f.w), "shown", "disposed button must stop reacting");
   assert.equal(f.w.localStorage.getItem("media-glance.sidebar"), null);
   const event = keyboard(f.w, { ctrlKey: true });
   f.w.document.dispatchEvent(event);
-  assert.equal(
-    sidebarState(f.w),
-    "shown",
-    "disposed shortcut must stop reacting",
-  );
+  assert.equal(sidebarState(f.w), "shown", "disposed shortcut must stop reacting");
   assert.equal(event.defaultPrevented, false);
   f.dom.window.close();
 });
 
 const widthKey = "media-glance.sidebar-width";
 function resizerWidth(w) {
-  return w.document
-    .querySelector(".layout")
-    .style.getPropertyValue("--sidebar-width");
+  return w.document.querySelector(".layout").style.getPropertyValue("--sidebar-width");
 }
 function pointerEvent(w, type, init = {}) {
   return new w.PointerEvent(type, {
@@ -1699,12 +1546,7 @@ function stubPointerCapture(w, { releaseThrows = false } = {}) {
   };
   return log;
 }
-async function resizerApp({
-  saved,
-  denied = false,
-  narrow = false,
-  releaseThrows = false,
-} = {}) {
+async function resizerApp({ saved, denied = false, narrow = false, releaseThrows = false } = {}) {
   const f = fixture({ "doc.md": markdown("Resizer fixture") });
   const capture = stubPointerCapture(f.w, { releaseThrows });
   if (saved !== undefined) f.w.localStorage.setItem(widthKey, saved);
@@ -1714,8 +1556,7 @@ async function resizerApp({
         throw new Error("storage denied");
       },
     });
-  if (narrow)
-    f.w.matchMedia = (query) => ({ matches: query === "(max-width: 700px)" });
+  if (narrow) f.w.matchMedia = (query) => ({ matches: query === "(max-width: 700px)" });
   const app = await boot(f.w);
   return {
     f,
@@ -1802,30 +1643,14 @@ test("sidebar resizer ignores secondary buttons, non-primary pointers, and point
   handle.dispatchEvent(pointerEvent(w, "pointermove", { clientX: 400 }));
   handle.dispatchEvent(pointerEvent(w, "pointerup", { clientX: 400 }));
   assert.equal(resizerWidth(w), "", "moves without a drag change nothing");
-  assert.equal(
-    w.localStorage.getItem(widthKey),
-    null,
-    "a release without a drag saves nothing",
-  );
-  handle.dispatchEvent(
-    pointerEvent(w, "pointerdown", { clientX: 272, button: 2 }),
-  );
-  handle.dispatchEvent(
-    pointerEvent(w, "pointerdown", { clientX: 272, isPrimary: false }),
-  );
+  assert.equal(w.localStorage.getItem(widthKey), null, "a release without a drag saves nothing");
+  handle.dispatchEvent(pointerEvent(w, "pointerdown", { clientX: 272, button: 2 }));
+  handle.dispatchEvent(pointerEvent(w, "pointerdown", { clientX: 272, isPrimary: false }));
   assert.equal(layout.hasAttribute("data-resizing"), false);
   handle.dispatchEvent(pointerEvent(w, "pointerdown", { clientX: 272 }));
-  handle.dispatchEvent(
-    pointerEvent(w, "pointermove", { clientX: 400, pointerId: 9 }),
-  );
-  assert.equal(
-    resizerWidth(w),
-    "",
-    "another pointer does not move the sidebar",
-  );
-  handle.dispatchEvent(
-    pointerEvent(w, "pointerup", { clientX: 400, pointerId: 9 }),
-  );
+  handle.dispatchEvent(pointerEvent(w, "pointermove", { clientX: 400, pointerId: 9 }));
+  assert.equal(resizerWidth(w), "", "another pointer does not move the sidebar");
+  handle.dispatchEvent(pointerEvent(w, "pointerup", { clientX: 400, pointerId: 9 }));
   assert.equal(layout.dataset.resizing, "", "another pointer does not end it");
   handle.dispatchEvent(pointerEvent(w, "pointerup", { clientX: 300 }));
   assert.equal(layout.hasAttribute("data-resizing"), false);
@@ -1860,11 +1685,7 @@ test("sidebar resizer keyboard keys step the width, Shift steps further, Home an
   ]) {
     const event = keyEvent(w, key, { shiftKey });
     handle.dispatchEvent(event);
-    assert.equal(
-      resizerWidth(w),
-      expected,
-      `${shiftKey ? "Shift+" : ""}${key}`,
-    );
+    assert.equal(resizerWidth(w), expected, `${shiftKey ? "Shift+" : ""}${key}`);
     assert.equal(event.defaultPrevented, true, `${key} is handled`);
   }
   assert.equal(w.localStorage.getItem(widthKey), "614");
@@ -1949,9 +1770,7 @@ const historyPage = (path) => ({
   url: `api/raw?path=${path}`,
 });
 function historyFixture(initial = "a.md") {
-  const files = Object.fromEntries(
-    ["a.md", "b.md", "c.md", "d.md"].map((path) => [path, historyPage(path)]),
-  );
+  const files = Object.fromEntries(["a.md", "b.md", "c.md", "d.md"].map((path) => [path, historyPage(path)]));
   const f = fixture(files);
   f.files = files;
   f.w.history.replaceState(null, "", `?file=${initial}`);
@@ -1986,11 +1805,7 @@ test("Ctrl+O and Ctrl+I step through opened files in the order A to B to C", asy
   const back = await pressHistoryKey(f, "o");
   assert.equal(openedFile(f), "b.md");
   assert.equal(f.w.location.search, "?file=b.md");
-  assert.equal(
-    back.defaultPrevented,
-    true,
-    "the browser's Ctrl+O must not fire",
-  );
+  assert.equal(back.defaultPrevented, true, "the browser's Ctrl+O must not fire");
   await pressHistoryKey(f, "o");
   assert.equal(openedFile(f), "a.md");
   await pressHistoryKey(f, "i");
@@ -2032,11 +1847,7 @@ test("Ctrl+O and Ctrl+I at the ends of the history stay put and are still consum
   const requests = f.requests.length;
   await pressHistoryKey(f, "o");
   assert.equal(openedFile(f), "a.md");
-  assert.equal(
-    f.requests.length,
-    requests,
-    "no file is requested at the start",
-  );
+  assert.equal(f.requests.length, requests, "no file is requested at the start");
   await app.navigate("c.md");
   await pressHistoryKey(f, "i");
   await pressHistoryKey(f, "i");
@@ -2108,7 +1919,7 @@ test("when every earlier entry is missing, Ctrl+O stays on the current file", as
   assert.equal(
     f.requests.filter((r) => r === "api/file?path=a.md").length,
     probesBefore.length + 1,
-    "the missing entry is probed once",
+    "the missing entry is probed once"
   );
   await pressHistoryKey(f, "i");
   assert.equal(openedFile(f), "b.md");
@@ -2127,7 +1938,7 @@ test("Ctrl+O and Ctrl+I are ignored while the finder dialog is open", async () =
       ctrlKey: true,
       bubbles: true,
       cancelable: true,
-    }),
+    })
   );
   assert.equal(f.w.document.getElementById("file-finder").open, true);
   const event = await pressHistoryKey(f, "o");
@@ -2151,11 +1962,7 @@ test("Ctrl+O and Ctrl+I are ignored in editable text and act on non-editable con
   const locked = f.w.document.createElement("div");
   locked.setAttribute("contenteditable", "false");
   f.w.document.body.append(textarea, editable, locked);
-  for (const target of [
-    f.w.document.getElementById("file-finder-query"),
-    textarea,
-    editable,
-  ]) {
+  for (const target of [f.w.document.getElementById("file-finder-query"), textarea, editable]) {
     const event = keyboard(f.w, { key: "o", ctrlKey: true });
     target.dispatchEvent(event);
     await settle();
@@ -2190,11 +1997,7 @@ test("Meta, Alt, Shift and Ctrl+Shift combinations are ignored, and Ctrl+O works
       const event = keyboard(f.w, init);
       f.w.document.dispatchEvent(event);
       await settle();
-      assert.equal(
-        openedFile(f),
-        "b.md",
-        `${platform} ${JSON.stringify(init)}`,
-      );
+      assert.equal(openedFile(f), "b.md", `${platform} ${JSON.stringify(init)}`);
       assert.equal(event.defaultPrevented, false, JSON.stringify(init));
     }
     await pressHistoryKey(f, "O");
@@ -2293,9 +2096,7 @@ test("a history step cannot move the viewer once the controller is disposed", as
     await pressHistoryKey(f, "o");
     app.dispose();
     pending.release(
-      succeeds
-        ? { ok: true, json: async () => historyPage("a.md") }
-        : { ok: false, text: async () => "gone" },
+      succeeds ? { ok: true, json: async () => historyPage("a.md") } : { ok: false, text: async () => "gone" }
     );
     await settle();
     assert.equal(f.w.location.search, "?file=b.md");
@@ -2317,4 +2118,18 @@ test("a history step re-reads the history when it resolves, after another visit"
   assert.equal(openedFile(f), "c.md");
   app.dispose();
   f.dom.window.close();
+});
+
+await test("viewer rejects a finder control that is not a dialog", async () => {
+  const f = fixture();
+  try {
+    const dialog = f.w.document.querySelector("#file-finder");
+    assert.ok(dialog);
+    const substitute = f.w.document.createElement("div");
+    substitute.id = "file-finder";
+    dialog.replaceWith(substitute);
+    await assert.rejects(boot(f.w), /Viewer finder must be a dialog/u);
+  } finally {
+    f.dom.window.close();
+  }
 });

@@ -32,20 +32,14 @@ function behaviourShellWindow({
   w.HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  w.CSS = { escape: (value) => value };
+  const CSS = { escape: (value) => value };
   Object.defineProperty(w, "innerWidth", { value: width });
   w.document.documentElement.style.fontSize = "16px";
   Object.defineProperty(w.navigator, "platform", { value: platform });
   w.matchMedia = (query) => ({
-    matches:
-      query === "(prefers-color-scheme: dark)"
-        ? dark
-        : query === "(max-width: 700px)"
-          ? width <= 700
-          : false,
+    matches: query === "(prefers-color-scheme: dark)" ? dark : query === "(max-width: 700px)" ? width <= 700 : false,
   });
-  for (const [key, value] of Object.entries(storage))
-    w.localStorage.setItem(key, value);
+  for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
 
   const requests = [];
   w.fetch = async (route) => {
@@ -61,13 +55,12 @@ function behaviourShellWindow({
       return { ok: true, json: async () => ({ entries }) };
     }
     const result = files[address.searchParams.get("path")];
-    if (result instanceof Error)
-      return { ok: false, text: async () => result.message };
+    if (result instanceof Error) return { ok: false, text: async () => result.message };
     return { ok: true, json: async () => result };
   };
 
   const streams = [];
-  w.EventSource = class {
+  const EventSource = class {
     constructor(address) {
       this.url = address;
       this.listeners = {};
@@ -108,7 +101,7 @@ function behaviourShellWindow({
 
   const mediaStates = [];
   const mediaCalls = { image: 0 };
-  w.mediaViewers = (state) => {
+  const mediaViewers = (state) => {
     mediaStates.push(state);
     return {
       image() {
@@ -121,7 +114,7 @@ function behaviourShellWindow({
   };
 
   return {
-    w,
+    w: Object.assign(w, { CSS, EventSource, mediaViewers }),
     requests,
     streams,
     mermaidOptions,
@@ -163,9 +156,7 @@ function behaviourShellDrag(w, handle, from, to) {
 }
 
 function behaviourShellWidth(w) {
-  return w.document
-    .querySelector(".layout")
-    .style.getPropertyValue("--sidebar-width");
+  return w.document.querySelector(".layout").style.getPropertyValue("--sidebar-width");
 }
 
 const behaviourShellMarkdown = (html) => ({
@@ -189,10 +180,7 @@ test("behaviour viewer shell: the header shows the folder name and not the full 
   const f = behaviourShellWindow({ root: "/work/docs-site" });
   const app = await boot(f.w);
   const header = f.w.document.querySelector("header").textContent;
-  assert.equal(
-    f.w.document.getElementById("workspace").textContent,
-    "docs-site",
-  );
+  assert.equal(f.w.document.getElementById("workspace").textContent, "docs-site");
   assert.ok(header.includes("docs-site"));
   assert.ok(!header.includes("/work/docs-site"));
   app.dispose();
@@ -215,10 +203,7 @@ test("behaviour viewer shell: the status reads Connecting until the event stream
 test("behaviour viewer shell: the status reads Unavailable and the panel shows the failure in the error style", async () => {
   const f = behaviourShellWindow({ info: { error: "workspace info failed" } });
   const app = await boot(f.w);
-  assert.equal(
-    f.w.document.getElementById("status").textContent,
-    "Unavailable",
-  );
+  assert.equal(f.w.document.getElementById("status").textContent, "Unavailable");
   const failure = f.w.document.querySelector("#panel p");
   assert.equal(failure.textContent, "workspace info failed");
   assert.equal(failure.className, "error");
@@ -230,10 +215,7 @@ test("behaviour viewer shell: the status reads Unavailable and the panel shows t
 test("behaviour viewer shell: with no file open the panel reads Choose a file from the sidebar.", async () => {
   const f = behaviourShellWindow();
   const app = await boot(f.w);
-  assert.equal(
-    f.w.document.getElementById("panel").textContent,
-    "Choose a file from the sidebar.",
-  );
+  assert.equal(f.w.document.getElementById("panel").textContent, "Choose a file from the sidebar.");
   app.dispose();
   f.close();
 });
@@ -311,10 +293,7 @@ test("behaviour viewer shell: a page address opens its file and scrolls to the h
     },
   });
   const app = await boot(f.w);
-  assert.equal(
-    f.w.document.querySelector("#panel .file-title").textContent,
-    "docs/guide.md",
-  );
+  assert.equal(f.w.document.querySelector("#panel .file-title").textContent, "docs/guide.md");
   assert.equal(f.w.document.getElementById("install").revealed, true);
   app.dispose();
   f.close();
@@ -326,7 +305,7 @@ test("behaviour viewer shell: image fitting and diagram drawing wait until the f
     url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: {
       "doc.md": behaviourShellMarkdown(
-        '<p><img src="api/raw?path=a.png" alt="A"></p><div class="mermaid" data-diagram="good"></div>',
+        '<p><img src="api/raw?path=a.png" alt="A"></p><div class="mermaid" data-diagram="good"></div>'
       ),
     },
   });
@@ -339,16 +318,8 @@ test("behaviour viewer shell: image fitting and diagram drawing wait until the f
   });
   const pending = boot(f.w);
   await behaviourShellSettle();
-  assert.equal(
-    f.mediaCalls.image,
-    0,
-    "no image is fitted before the fonts load",
-  );
-  assert.equal(
-    f.mermaidRenders.length,
-    0,
-    "no diagram is drawn before the fonts load",
-  );
+  assert.equal(f.mediaCalls.image, 0, "no image is fitted before the fonts load");
+  assert.equal(f.mermaidRenders.length, 0, "no diagram is drawn before the fonts load");
   release();
   const app = await pending;
   assert.equal(f.mediaCalls.image, 1);
@@ -376,7 +347,7 @@ test("behaviour explorer sidebar: a folder lists its contents when the reader fi
   const listed = [...f.w.document.querySelectorAll("#tree .children button")];
   assert.deepEqual(
     listed.map((button) => button.textContent),
-    ["guide.md"],
+    ["guide.md"]
   );
   app.dispose();
   f.close();
@@ -396,19 +367,11 @@ test("behaviour explorer sidebar: clicking a file opens it and marks it as the c
     },
   });
   const app = await boot(f.w);
-  const entry = [...f.w.document.querySelectorAll("#tree button")].find(
-    (button) => button.textContent === "notes.md",
-  );
+  const entry = [...f.w.document.querySelectorAll("#tree button")].find((button) => button.textContent === "notes.md");
   entry.click();
   await behaviourShellSettle();
-  assert.equal(
-    f.w.document.querySelector("#panel .file-title").textContent,
-    "notes.md",
-  );
-  assert.equal(
-    f.w.document.querySelector('#tree [aria-current="page"]').textContent,
-    "notes.md",
-  );
+  assert.equal(f.w.document.querySelector("#panel .file-title").textContent, "notes.md");
+  assert.equal(f.w.document.querySelector('#tree [aria-current="page"]').textContent, "notes.md");
   app.dispose();
   f.close();
 });
@@ -418,10 +381,8 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=docs/deep/guide.md",
     tree: (path) => {
-      if (path === "docs")
-        return [{ name: "deep", path: "docs/deep", kind: "directory" }];
-      if (path === "docs/deep")
-        return [{ name: "guide.md", path: "docs/deep/guide.md", kind: "file" }];
+      if (path === "docs") return [{ name: "deep", path: "docs/deep", kind: "directory" }];
+      if (path === "docs/deep") return [{ name: "guide.md", path: "docs/deep/guide.md", kind: "file" }];
       return [{ name: "docs", path: "docs", kind: "directory" }];
     },
     files: {
@@ -435,9 +396,7 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
   });
   const app = await boot(f.w);
   const named = (name) =>
-    [...f.w.document.querySelectorAll("#tree button")].find(
-      (button) => button.textContent === name,
-    );
+    [...f.w.document.querySelectorAll("#tree button")].find((button) => button.textContent === name);
   assert.equal(named("docs").getAttribute("aria-expanded"), "true");
   assert.equal(named("deep").getAttribute("aria-expanded"), "true");
   const guide = named("guide.md");
@@ -459,11 +418,7 @@ test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl elsewh
     const f = behaviourShellWindow({ platform: row.platform });
     const app = await boot(f.w);
     f.w.document.dispatchEvent(behaviourShellKey(f.w, row.init));
-    assert.equal(
-      f.w.document.querySelector(".layout").dataset.sidebar,
-      row.result,
-      JSON.stringify(row),
-    );
+    assert.equal(f.w.document.querySelector(".layout").dataset.sidebar, row.result, JSON.stringify(row));
     app.dispose();
     f.close();
   }
@@ -505,12 +460,7 @@ test("behaviour explorer sidebar: the width stops at 176 pixels and at the small
   for (const row of rows) {
     const f = behaviourShellWindow({ width: row.window });
     const app = await boot(f.w);
-    behaviourShellDrag(
-      f.w,
-      f.w.document.getElementById("sidebar-resizer"),
-      272,
-      row.target,
-    );
+    behaviourShellDrag(f.w, f.w.document.getElementById("sidebar-resizer"), 272, row.target);
     assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
     app.dispose();
     f.close();
@@ -537,7 +487,7 @@ test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the
         shiftKey: row.shiftKey,
         bubbles: true,
         cancelable: true,
-      }),
+      })
     );
     assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
     app.dispose();
@@ -549,22 +499,12 @@ test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the
 test("behaviour explorer sidebar: a dragged width is saved and is kept after the page reloads", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
-  behaviourShellDrag(
-    f.w,
-    f.w.document.getElementById("sidebar-resizer"),
-    272,
-    322,
-  );
+  behaviourShellDrag(f.w, f.w.document.getElementById("sidebar-resizer"), 272, 322);
   assert.equal(f.w.localStorage.getItem("media-glance.sidebar-width"), "322");
   app.dispose();
   const reloaded = await boot(f.w);
   assert.equal(behaviourShellWidth(f.w), "322px");
-  assert.equal(
-    f.w.document
-      .getElementById("sidebar-resizer")
-      .getAttribute("aria-valuenow"),
-    "322",
-  );
+  assert.equal(f.w.document.getElementById("sidebar-resizer").getAttribute("aria-valuenow"), "322");
   reloaded.dispose();
   f.close();
 });
@@ -578,13 +518,7 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
     });
     const app = await boot(f.w);
     assert.equal(behaviourShellWidth(f.w), "", saved);
-    assert.equal(
-      f.w.document
-        .getElementById("sidebar-resizer")
-        .getAttribute("aria-valuenow"),
-      "272",
-      saved,
-    );
+    assert.equal(f.w.document.getElementById("sidebar-resizer").getAttribute("aria-valuenow"), "272", saved);
     app.dispose();
     f.close();
   }
@@ -614,8 +548,7 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
   });
   f.w.mediaViewers = (state) => {
     f.mediaStates.push(state);
-    if (f.mediaStates.length === 1)
-      state.items.set("saved", { zoom: 2, left: 10, top: 20 });
+    if (f.mediaStates.length === 1) state.items.set("saved", { zoom: 2, left: 10, top: 20 });
     return { image() {}, diagram() {}, complete() {}, dispose() {} };
   };
   const app = await boot(f.w);
@@ -626,10 +559,7 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
   await behaviourShellSettle();
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
   assert.equal(f.w.location.href, address);
-  assert.equal(
-    f.w.document.querySelector("#panel .file-title").textContent,
-    "doc.md",
-  );
+  assert.equal(f.w.document.querySelector("#panel .file-title").textContent, "doc.md");
   assert.equal(f.w.document.getElementById("panel").scrollTop, 120);
   assert.equal(f.w.document.querySelector("nav").scrollTop, 80);
   assert.equal(f.mediaStates.at(-1), f.mediaStates[0]);
@@ -647,9 +577,7 @@ test("behaviour theme: a Mermaid diagram is redrawn with the light-to-dark text 
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: {
-      "doc.md": behaviourShellMarkdown(
-        '<div class="mermaid" data-diagram="good"></div>',
-      ),
+      "doc.md": behaviourShellMarkdown('<div class="mermaid" data-diagram="good"></div>'),
     },
   });
   const app = await boot(f.w);

@@ -20,8 +20,7 @@ function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
           },
           async render(id, source) {
             calls.sources.push(source);
-            if (parseError && source.includes(parseError))
-              throw new Error("Parse error");
+            if (parseError && source.includes(parseError)) throw new Error("Parse error");
             return { svg: `<svg data-diagram-id="${id}"></svg>` };
           },
         },
@@ -29,6 +28,13 @@ function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
     },
   };
 }
+
+const mediaViewers = () => ({
+  image() {},
+  diagram() {},
+  complete() {},
+  dispose() {},
+});
 
 function behaviourRenderFixture({
   files = {},
@@ -45,7 +51,7 @@ function behaviourRenderFixture({
   w.HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  w.CSS = { escape: (value) => value };
+  const CSS = { escape: (value) => value };
   w.matchMedia = (query) => ({
     matches: query.includes("dark") ? prefersDark : false,
   });
@@ -58,29 +64,21 @@ function behaviourRenderFixture({
     requests.push(route);
     const url = new URL(route, w.location.href);
     const path = url.searchParams.get("path");
-    if (url.pathname.endsWith("/info"))
-      return { ok: true, json: async () => ({ root: "/synthetic/workspace" }) };
-    if (url.pathname.endsWith("/tree"))
-      return { ok: true, json: async () => ({ entries: [] }) };
+    if (url.pathname.endsWith("/info")) return { ok: true, json: async () => ({ root: "/synthetic/workspace" }) };
+    if (url.pathname.endsWith("/tree")) return { ok: true, json: async () => ({ entries: [] }) };
     const result = files[path];
-    if (result instanceof Error)
-      return { ok: false, text: async () => result.message };
+    if (result instanceof Error) return { ok: false, text: async () => result.message };
     return { ok: true, json: async () => result };
   };
-  w.EventSource = class {
+  const EventSource = class {
     addEventListener() {}
     close() {}
   };
   w.setTimeout = () => 0;
   w.clearTimeout = () => {};
   w.loadMermaid = mermaid.load;
-  w.mediaViewers = () => ({
-    image() {},
-    diagram() {},
-    complete() {},
-    dispose() {},
-  });
-  return { w, dom, requests, mermaid };
+
+  return { w: Object.assign(w, { CSS, EventSource, mediaViewers }), dom, requests, mermaid };
 }
 
 async function behaviourRenderSettle() {
@@ -101,7 +99,7 @@ test("behaviour render: a mermaid block receives the svg that the renderer retur
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown(
-        '<div class="mermaid" data-diagram="flowchart LR; A--&gt;B"><pre>flowchart LR; A--&gt;B</pre></div>',
+        '<div class="mermaid" data-diagram="flowchart LR; A--&gt;B"><pre>flowchart LR; A--&gt;B</pre></div>'
       ),
     },
     mermaid,
@@ -120,9 +118,7 @@ test("behaviour render: a page without a mermaid block never requests the render
   const mermaid = behaviourRenderMermaid();
   const f = behaviourRenderFixture({
     files: {
-      "doc.md": behaviourRenderMarkdown(
-        "<h1>Plain page</h1><p>No diagram here.</p>",
-      ),
+      "doc.md": behaviourRenderMarkdown("<h1>Plain page</h1><p>No diagram here.</p>"),
     },
     mermaid,
   });
@@ -139,20 +135,14 @@ test("behaviour render: the renderer is initialised with the strict security lev
   const mermaid = behaviourRenderMermaid();
   const f = behaviourRenderFixture({
     files: {
-      "doc.md": behaviourRenderMarkdown(
-        '<div class="mermaid" data-diagram="A"><pre>A</pre></div>',
-      ),
+      "doc.md": behaviourRenderMarkdown('<div class="mermaid" data-diagram="A"><pre>A</pre></div>'),
     },
     mermaid,
   });
   const app = await boot(f.w);
   await behaviourRenderSettle();
-  assert.ok(
-    mermaid.calls.configs.length > 0,
-    "the renderer must be initialised",
-  );
-  for (const config of mermaid.calls.configs)
-    assert.equal(config.securityLevel, "strict");
+  assert.ok(mermaid.calls.configs.length > 0, "the renderer must be initialised");
+  for (const config of mermaid.calls.configs) assert.equal(config.securityLevel, "strict");
   app.dispose();
   f.dom.window.close();
 });
@@ -162,9 +152,7 @@ test("behaviour render: diagram labels get Source Sans 3 at weight 600 in the re
   const mermaid = behaviourRenderMermaid();
   const f = behaviourRenderFixture({
     files: {
-      "doc.md": behaviourRenderMarkdown(
-        '<div class="mermaid" data-diagram="A"><pre>A</pre></div>',
-      ),
+      "doc.md": behaviourRenderMarkdown('<div class="mermaid" data-diagram="A"><pre>A</pre></div>'),
     },
     mermaid,
   });
@@ -172,10 +160,7 @@ test("behaviour render: diagram labels get Source Sans 3 at weight 600 in the re
   await behaviourRenderSettle();
   const [config] = mermaid.calls.configs;
   assert.equal(config.fontFamily, "Source Sans 3");
-  assert.match(
-    config.themeCSS,
-    /\.nodeLabel[^{]*\{[^}]*font-family:'Source Sans 3'[^}]*font-weight:600/,
-  );
+  assert.match(config.themeCSS, /\.nodeLabel[^{]*\{[^}]*font-family:'Source Sans 3'[^}]*font-weight:600/);
   app.dispose();
   f.dom.window.close();
 });
@@ -189,9 +174,7 @@ for (const [mode, colour] of [
     const mermaid = behaviourRenderMermaid();
     const f = behaviourRenderFixture({
       files: {
-        "doc.md": behaviourRenderMarkdown(
-          '<div class="mermaid" data-diagram="A"><pre>A</pre></div>',
-        ),
+        "doc.md": behaviourRenderMarkdown('<div class="mermaid" data-diagram="A"><pre>A</pre></div>'),
       },
       mermaid,
       prefersDark: mode === "dark",
@@ -211,7 +194,7 @@ test("behaviour render: an invalid diagram shows the error message and keeps its
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown(
-        '<div class="mermaid" data-diagram="not a diagram !!!"><pre>not a diagram !!!</pre></div>',
+        '<div class="mermaid" data-diagram="not a diagram !!!"><pre>not a diagram !!!</pre></div>'
       ),
     },
     mermaid: behaviourRenderMermaid({ parseError: "not a diagram" }),
@@ -220,14 +203,8 @@ test("behaviour render: an invalid diagram shows the error message and keeps its
   await behaviourRenderSettle();
   const block = f.w.document.querySelector(".mermaid");
   assert.equal(block.querySelector("svg"), null);
-  assert.equal(
-    block.querySelector("p.error").textContent,
-    "Diagram could not be rendered: Parse error",
-  );
-  assert.ok(
-    block.textContent.includes("not a diagram !!!"),
-    "source text must stay visible",
-  );
+  assert.equal(block.querySelector("p.error").textContent, "Diagram could not be rendered: Parse error");
+  assert.ok(block.textContent.includes("not a diagram !!!"), "source text must stay visible");
   app.dispose();
   f.dom.window.close();
 });
@@ -237,7 +214,7 @@ test("behaviour render: a renderer that fails to load puts the error in every di
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown(
-        '<div class="mermaid" data-diagram="A"><pre>A</pre></div><div class="mermaid" data-diagram="B"><pre>B</pre></div>',
+        '<div class="mermaid" data-diagram="A"><pre>A</pre></div><div class="mermaid" data-diagram="B"><pre>B</pre></div>'
       ),
     },
     mermaid: behaviourRenderMermaid({ fail: "renderer module failed" }),
@@ -248,10 +225,7 @@ test("behaviour render: a renderer that fails to load puts the error in every di
   assert.equal(blocks.length, 2);
   for (const block of blocks) {
     assert.equal(block.querySelector("svg"), null);
-    assert.equal(
-      block.querySelector("p.error").textContent,
-      "renderer module failed",
-    );
+    assert.equal(block.querySelector("p.error").textContent, "renderer module failed");
   }
   app.dispose();
   f.dom.window.close();
@@ -261,9 +235,7 @@ test("behaviour render: a renderer that fails to load puts the error in every di
 test("behaviour render: a local document link opens in the panel and keeps the viewer page", async () => {
   const f = behaviourRenderFixture({
     files: {
-      "doc.md": behaviourRenderMarkdown(
-        '<p><a href="?file=plan.md" data-file="plan.md">Plan</a></p>',
-      ),
+      "doc.md": behaviourRenderMarkdown('<p><a href="?file=plan.md" data-file="plan.md">Plan</a></p>'),
       "plan.md": behaviourRenderMarkdown("<h1>Plan heading</h1>", "plan.md"),
     },
   });
@@ -272,14 +244,8 @@ test("behaviour render: a local document link opens in the panel and keeps the v
   const before = f.w.location.pathname;
   f.w.document.querySelector("a[data-file]").click();
   await behaviourRenderSettle();
-  assert.equal(
-    f.w.document.querySelector(".file-title").textContent,
-    "plan.md",
-  );
-  assert.equal(
-    f.w.document.querySelector("article h1").textContent,
-    "Plan heading",
-  );
+  assert.equal(f.w.document.querySelector(".file-title").textContent, "plan.md");
+  assert.equal(f.w.document.querySelector("article h1").textContent, "Plan heading");
   assert.equal(f.w.location.pathname, before);
   app.dispose();
   f.dom.window.close();
@@ -295,7 +261,7 @@ for (const [link, target] of [
       files: {
         "docs/guide.md": behaviourRenderMarkdown(
           `<p><a href="?file=${encodeURIComponent(link)}" data-file="${link}">Target</a></p>`,
-          "docs/guide.md",
+          "docs/guide.md"
         ),
         [link]: behaviourRenderMarkdown(`<h1>${target} heading</h1>`, link),
       },
@@ -315,9 +281,7 @@ for (const [link, target] of [
 test("behaviour render: a mailto link keeps its address and opens no new tab", async () => {
   const f = behaviourRenderFixture({
     files: {
-      "doc.md": behaviourRenderMarkdown(
-        '<p><a id="mail" href="mailto:team@example.org">Email</a></p>',
-      ),
+      "doc.md": behaviourRenderMarkdown('<p><a id="mail" href="mailto:team@example.org">Email</a></p>'),
     },
   });
   const app = await boot(f.w);
@@ -332,10 +296,7 @@ test("behaviour render: a mailto link keeps its address and opens no new tab", a
 
 // @scenario specs/behaviours/markdown-and-code.feature: Code blocks and plain text previews have a Copy button
 for (const [label, file] of [
-  [
-    "a document holds a fenced code block",
-    behaviourRenderMarkdown("<pre><code>fenced</code></pre>"),
-  ],
+  ["a document holds a fenced code block", behaviourRenderMarkdown("<pre><code>fenced</code></pre>")],
   [
     "the workspace holds notes.txt, a plain text file",
     {
@@ -348,9 +309,7 @@ for (const [label, file] of [
 ]) {
   test(`behaviour render: ${label} has a Copy button`, async () => {
     const f = behaviourRenderFixture({
-      files: label.startsWith("a document")
-        ? { "doc.md": file }
-        : { "notes.txt": file },
+      files: label.startsWith("a document") ? { "doc.md": file } : { "notes.txt": file },
       location: `http://127.0.0.1:57300/v/token/?file=${label.startsWith("a document") ? "doc.md" : "notes.txt"}`,
     });
     const app = await boot(f.w);
@@ -368,17 +327,14 @@ test("behaviour render: inline code and a mermaid diagram have no Copy button", 
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown(
-        '<p>Inline <code>code</code> here.</p><div class="mermaid" data-diagram="A"><pre>A</pre></div>',
+        '<p>Inline <code>code</code> here.</p><div class="mermaid" data-diagram="A"><pre>A</pre></div>'
       ),
     },
   });
   const app = await boot(f.w);
   await behaviourRenderSettle();
   assert.equal(f.w.document.querySelectorAll("[data-copy-code]").length, 0);
-  assert.ok(
-    f.w.document.querySelector(".mermaid svg"),
-    "the diagram was drawn",
-  );
+  assert.ok(f.w.document.querySelector(".mermaid svg"), "the diagram was drawn");
   app.dispose();
   f.dom.window.close();
 });
@@ -399,10 +355,7 @@ test("behaviour render: a file that is not valid UTF-8 says it is available to d
   await behaviourRenderSettle();
   const panel = f.w.document.querySelector("#panel");
   assert.ok(panel.textContent.includes("This file is available to download."));
-  assert.equal(
-    f.w.document.querySelector("#panel a[href*='download=1']") !== null,
-    true,
-  );
+  assert.equal(f.w.document.querySelector("#panel a[href*='download=1']") !== null, true);
   app.dispose();
   f.dom.window.close();
 });

@@ -32,36 +32,43 @@ export function behaviourViewer(files = {}, options = {}) {
   w.HTMLDialogElement.prototype.close = function close() {
     this.open = false;
   };
-  w.CSS = { escape: (value) => value };
+  const CSS = { escape: (value) => value };
   w.matchMedia = () => ({ matches: false });
-  w.ResizeObserver = class {
+  const ResizeObserver = class {
     constructor(callback) {
       this.callback = callback;
+      /** @type {Set<Element>} */
+      this.targets = new Set();
     }
-    observe() {
+    /** @param {Element} target */
+    observe(target) {
+      this.targets.add(target);
       this.callback();
     }
     disconnect() {
+      this.targets.clear();
       disconnects += 1;
+    }
+    /** @param {Element} target */
+    unobserve(target) {
+      this.targets.delete(target);
     }
   };
   w.fetch = async (route) => {
     requests.push(route);
     const url = new URL(route, w.location.href);
-    if (url.pathname.endsWith("/search"))
-      return options.search ? options.search(url) : searchResponse([]);
+    if (url.pathname.endsWith("/search")) return options.search ? options.search(url) : searchResponse([]);
     const path = url.searchParams.get("path");
     const result = url.pathname.endsWith("/info")
       ? { root: "/synthetic/workspace" }
       : url.pathname.endsWith("/tree")
         ? { entries: options.tree ?? [] }
         : files[path];
-    if (result instanceof Error)
-      return { ok: false, text: async () => result.message };
+    if (result instanceof Error) return { ok: false, text: async () => result.message };
     if (typeof result === "function") return result();
     return { ok: true, json: async () => result };
   };
-  w.EventSource = class {
+  const EventSource = class {
     constructor(url) {
       this.url = url;
       this.listeners = {};
@@ -81,7 +88,7 @@ export function behaviourViewer(files = {}, options = {}) {
   };
   w.clearTimeout = () => {};
   return {
-    w,
+    w: Object.assign(w, { CSS, EventSource, ResizeObserver }),
     dom,
     files,
     requests,
@@ -163,11 +170,7 @@ export function deferred() {
   return { response, release };
 }
 
-export function mediaFixture({
-  alt = "Example",
-  width = 400,
-  height = 300,
-} = {}) {
+export function mediaFixture({ alt = "Example", width = 400, height = 300 } = {}) {
   const f = behaviourViewer({});
   const image = f.w.document.createElement("img");
   image.src = `api/raw?path=${alt}&revision=2`;

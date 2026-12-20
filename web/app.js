@@ -3,8 +3,25 @@ import { createFileFinder } from "./finder.js";
 import { mediaViewers } from "./media.js";
 import { clampWidth, nextWidth, parseSavedWidth, SIDEBAR_WIDTH_KEY, widthLimits } from "./sidebar-width.js";
 
+/**
+ * @typedef {Pick<Window, "document" | "location" | "history" | "fetch" | "setTimeout" | "clearTimeout" |
+ *   "localStorage" | "navigator" | "getComputedStyle" | "innerWidth" | "innerHeight"> & {
+ *   AbortController: typeof AbortController,
+ *   HTMLElement: typeof HTMLElement,
+ *   HTMLImageElement: typeof HTMLImageElement,
+ *   HTMLDialogElement: typeof HTMLDialogElement,
+ *   window: Pick<Window, "addEventListener">,
+ *   matchMedia: (query: string) => {matches: boolean},
+ *   CSS: Pick<typeof CSS, "escape">,
+ *   EventSource: new (url: string) => {addEventListener: (type: string, listener: (event: MessageEvent) => void) => void, close: () => void},
+ *   loadMermaid?: () => Promise<typeof import("mermaid")>
+ * } & ({mediaViewers: typeof mediaViewers, ResizeObserver?: typeof ResizeObserver} |
+ *      {mediaViewers?: undefined, ResizeObserver: typeof ResizeObserver})} AppHost
+ * @param {AppHost} host
+ */
 export async function boot(host) {
   const { document, location, history, fetch, EventSource, window, CSS, matchMedia, setTimeout, clearTimeout } = host;
+  /** @param {import("./media.js").MediaState} state */
   const makeViewers = (state) => (host.mediaViewers ? host.mediaViewers(state) : mediaViewers(state, host));
   const loadMermaid = host.loadMermaid ?? (() => import("./vendor/mermaid.esm.min.mjs"));
   const lifetime = new host.AbortController();
@@ -14,10 +31,21 @@ export async function boot(host) {
     document.fonts?.load('16px "STIX Two Math"'),
   ]);
 
-  const tree = document.querySelector("#tree");
-  const panel = document.querySelector("#panel");
-  const status = document.querySelector("#status");
-  const themeToggle = document.querySelector("#theme-toggle");
+  /**
+   * @param {string} selector
+   * @returns {HTMLElement}
+   */
+  function requiredElement(selector) {
+    const element = document.querySelector(selector);
+    if (!(element instanceof host.HTMLElement)) {
+      throw new TypeError(`Missing required viewer element: ${selector}`);
+    }
+    return element;
+  }
+  const tree = requiredElement("#tree");
+  const panel = requiredElement("#panel");
+  const status = requiredElement("#status");
+  const themeToggle = requiredElement("#theme-toggle");
   let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   try {
     const saved = host.localStorage.getItem("media-glance.theme");
@@ -32,10 +60,13 @@ export async function boot(host) {
       control.textContent = theme === "dark" ? "Light mode" : "Dark mode";
   }
   applyTheme();
-  const sidebarToggle = document.querySelector("#sidebar-toggle");
-  const layout = document.querySelector(".layout");
-  const sidebarResizer = document.querySelector("#sidebar-resizer");
-  const finderDialog = document.querySelector("#file-finder");
+  const sidebarToggle = requiredElement("#sidebar-toggle");
+  const layout = requiredElement(".layout");
+  const sidebarResizer = requiredElement("#sidebar-resizer");
+  const finderDialog = requiredElement("#file-finder");
+  if (!(finderDialog instanceof host.HTMLDialogElement)) {
+    throw new TypeError("Viewer finder must be a dialog");
+  }
   const apple = /Mac|iPhone|iPad|iPod/.test(host.navigator.platform);
   const editableTarget = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
   let sidebar = "shown";
@@ -58,6 +89,7 @@ export async function boot(host) {
     return widthLimits(host.innerWidth, rootPx || 16);
   }
   // null keeps the stylesheet default; a number is a dragged or saved width in px.
+  /** @type {number | null} */
   let sidebarWidth = null;
   try {
     sidebarWidth = parseSavedWidth(host.localStorage.getItem(SIDEBAR_WIDTH_KEY), sidebarLimits());
@@ -90,21 +122,26 @@ export async function boot(host) {
   let selected = new URL(location.href).searchParams.get("file") ?? "";
   // Per-tab, in memory only: Ctrl+O and Ctrl+I walk the files opened here.
   const fileHistory = createFileHistory(selected);
+  /** @type {InstanceType<AppHost["EventSource"]> | null | undefined} */
   let source;
   let subscription = "";
   let generation = 0;
+  /** @type {typeof import("mermaid").default | undefined} */
   let mermaid;
   let refreshing = false;
   let refreshAgain = false;
   let watchFailure = "";
+  /** @type {number | undefined} */
   let reconnectTimer;
   let reconnectDelay = 1000;
+  /** @type {ReturnType<typeof mediaViewers> | undefined} */
   let viewers;
   let mediaState = { items: new Map(), expanded: null };
   let renderedFile = "";
   let treeRevision = 0;
   let disposed = false;
 
+  /** @param {string} route */
   async function api(route) {
     const response = await fetch(`api/${route}`, {
       cache: "no-store",
@@ -114,6 +151,7 @@ export async function boot(host) {
     return response.json();
   }
 
+  /** @param {string} text @param {boolean} [error] */
   function message(text, error = false) {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -121,6 +159,7 @@ export async function boot(host) {
     return paragraph;
   }
 
+  /** @param {HTMLElement} pre */
   function addCopyAction(pre) {
     const button = document.createElement("button");
     button.type = "button";
@@ -135,10 +174,14 @@ export async function boot(host) {
     pre.append(button, feedback);
   }
 
+  /** @param {HTMLElement} container */
   function addCopyActions(container) {
-    for (const code of container.querySelectorAll("pre > code")) addCopyAction(code.parentElement);
+    for (const code of container.querySelectorAll("pre > code")) {
+      if (code.parentElement) addCopyAction(code.parentElement);
+    }
   }
 
+  /** @param {string} path @param {HTMLElement} container */
   async function directory(path, container) {
     if (disposed) return;
     const result = await api(`tree?path=${encodeURIComponent(path)}`);
@@ -174,7 +217,7 @@ export async function boot(host) {
             if (disposed) return;
             subscribe();
             tree.querySelectorAll(".folder").forEach((folder) => {
-              if (folder.textContent === entry.name) folder.focus();
+              if (folder instanceof host.HTMLElement && folder.textContent === entry.name) folder.focus();
             });
           },
           { signal: lifetime.signal }
@@ -204,12 +247,17 @@ export async function boot(host) {
       content.replaceChildren(message(error.message, true));
     }
     if (revision !== treeRevision) return;
-    const scroll = tree.parentElement.scrollTop;
+    const parent = tree.parentElement;
+    if (!parent) throw new Error("Viewer tree has no parent");
+    const scroll = parent.scrollTop;
     tree.replaceChildren(...content.childNodes);
-    tree.parentElement.scrollTop = scroll;
+    const currentParent = tree.parentElement;
+    if (!currentParent) throw new Error("Viewer tree has no parent");
+    currentParent.scrollTop = scroll;
     if (reveal) tree.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  /** @param {HTMLElement} container @param {number} revision */
   async function diagrams(container, revision) {
     const nodes = [...container.querySelectorAll(".mermaid")];
     if (!nodes.length) return;
@@ -401,6 +449,7 @@ export async function boot(host) {
     }
   }
 
+  /** @param {string} path @param {string} [anchor] @param {boolean} [push] @param {boolean} [record] */
   async function navigate(path, anchor = "", push = true, record = true) {
     if (disposed) return;
     selected = path;
@@ -417,6 +466,7 @@ export async function boot(host) {
 
   // Moves to the neighbouring history entry, skipping files that cannot be
   // opened. A probe that fails drops its entry and the next one is tried.
+  /** @param {number} step */
   async function stepHistory(step) {
     for (;;) {
       const target = fileHistory.peek(step);
@@ -444,6 +494,7 @@ export async function boot(host) {
 
   // Browser Back and Forward move through the entries already recorded, so
   // they move the position instead of recording a visit.
+  /** @param {string} path */
   function syncHistoryPosition(path) {
     if (path === fileHistory.current) return;
     if (fileHistory.peek(-1) === path) fileHistory.move(-1);
@@ -543,6 +594,7 @@ export async function boot(host) {
     }
     applySidebar();
   }
+  /** @param {KeyboardEvent} event */
   function sidebarShortcut(event) {
     const modifier = apple ? event.metaKey : event.ctrlKey;
     const other = apple ? event.ctrlKey : event.metaKey;
@@ -565,6 +617,7 @@ export async function boot(host) {
   document.addEventListener("keydown", sidebarShortcut, {
     signal: lifetime.signal,
   });
+  /** @param {KeyboardEvent} event */
   function historyShortcut(event) {
     const key = event.key.toLowerCase();
     if (
@@ -583,6 +636,7 @@ export async function boot(host) {
   document.addEventListener("keydown", historyShortcut, {
     signal: lifetime.signal,
   });
+  /** @type {{pointerId: number, startX: number, startWidth: number} | null} */
   let drag = null;
   sidebarResizer.addEventListener(
     "pointerdown",
@@ -608,6 +662,7 @@ export async function boot(host) {
     },
     { signal: lifetime.signal }
   );
+  /** @param {PointerEvent} event */
   function endDrag(event) {
     if (drag?.pointerId !== event.pointerId) return;
     drag = null;
