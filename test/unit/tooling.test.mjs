@@ -10,6 +10,12 @@ const ok = () => ({ status: 0, stdout: "" });
 const clock = () => 0;
 const noSubprocess = () => assert.fail("this command runs no subprocess");
 const dispatchIo = (fs, extra = {}) => ({ ...fs, host, ...extra });
+/**
+ * @param {NonNullable<Parameters<typeof checked>[3]>} run
+ * @param {ReturnType<typeof memoryFs>} fs
+ * @param {object} [extra]
+ * @returns The command options.
+ */
 const options = (run, fs, extra = {}) => ({
   run,
   io: dispatchIo(fs),
@@ -52,6 +58,11 @@ function source(fs, root) {
   fs.writeFileSync(join(root, "main.go"), "");
   fs.writeFileSync(join(root, "main_test.go"), "");
 }
+/**
+ * @param {ReturnType<typeof memoryFs>} fs
+ * @param {string} root
+ * @param {{go?: string, lua?: unknown, js?: unknown}} [alter]
+ */
 function reports(fs, root, alter = {}) {
   fs.mkdirSync(join(root, ".coverage/js"), { recursive: true });
   fs.writeFileSync(
@@ -273,18 +284,27 @@ test("ER compatibility staging preserves explicit fill and refuses missing or dr
   }));
 test("source and release builds select targets, checksums and stop on build failures", () =>
   scratch((root, fs) => {
+    /** @type {Array<{command: string, args: string[], opts: import("node:child_process").SpawnSyncOptions}>} */
     const calls = [];
+    /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
-      if (args.includes("-o")) fs.writeFileSync(args[args.indexOf("-o") + 1], "synthetic executable");
+      if (args.includes("-o")) {
+        const output = args[args.indexOf("-o") + 1];
+        assert.ok(output, "Expected build output path");
+        fs.writeFileSync(output, "synthetic executable");
+      }
       return { status: 0 };
     };
     fs.mkdirSync(join(root, "build"));
     build(root, run, "darwin", "x64", {});
     build(root, run, "linux", "arm64", {});
     release(root, run, fs, {});
-    assert.equal(calls[0].opts.env.GOARCH, "amd64");
-    assert.equal(calls[1].opts.env.GOARCH, "arm64");
+    const [darwin, linux] = calls;
+    assert.ok(darwin?.opts.env);
+    assert.ok(linux?.opts.env);
+    assert.equal(darwin.opts.env.GOARCH, "amd64");
+    assert.equal(linux.opts.env.GOARCH, "arm64");
     const checksums = fs.readFileSync(join(root, "dist/checksums.txt"), "utf8");
     assert.equal(checksums.trim().split("\n").length, 4);
     assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/);
