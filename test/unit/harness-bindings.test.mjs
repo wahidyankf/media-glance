@@ -5,34 +5,57 @@ import piGuard from "../../.pi/extensions/agent-policy.js";
 import piGeneration from "../../.pi/extensions/generate-adapters.js";
 
 const generator = /\/scripts\/generate-local-adapters\.sh$/;
-const refused =
-  "Repository secret policy could not judge this call; tool refused.";
+const refused = "Repository secret policy could not judge this call; tool refused.";
 
 // Register a Pi extension on a host double and hand back its handlers.
 function pi(extension, ...overrides) {
   const handlers = new Map();
-  extension(
-    { on: (event, handler) => handlers.set(event, handler) },
-    ...overrides,
-  );
+  extension({ on: (event, handler) => handlers.set(event, handler) }, ...overrides);
   return handlers;
 }
 
+/** @typedef {(error: Error | null, stdout: string, stderr: string) => void} Completion */
+/** @typedef {{command: string, args: string[], options: {timeout: number} | undefined, done: Completion}} ExecutionCall */
+/** @typedef {(command: string, args: string[], optionsOrDone: {timeout: number} | Completion, callback?: Completion) => void} FixtureRunner */
 // A process double that answers each run with what the case gives it.
+/**
+ * @param {[Error | null, string, string] | null} [answer]
+ * @returns {{calls: ExecutionCall[], run: FixtureRunner}} The recorded executions and runner.
+ */
 function runner(answer = [null, "", ""]) {
+  /** @type {ExecutionCall[]} */
   const calls = [];
-  const run = (command, args, ...rest) => {
-    const done = rest.pop();
-    calls.push({ command, args, options: rest[0], done });
-    if (answer) done(...answer);
+  /**
+   * @param {string} command
+   * @param {string[]} args
+   * @param {{timeout: number} | ((error: Error | null, stdout: string, stderr: string) => void)} optionsOrDone
+   * @param {(error: Error | null, stdout: string, stderr: string) => void} [callback]
+   */
+  const run = (command, args, optionsOrDone, callback) => {
+    const done = typeof optionsOrDone === "function" ? optionsOrDone : callback;
+    if (!done) {
+      throw new Error("Expected an execution callback");
+    }
+    const options = typeof optionsOrDone === "function" ? undefined : optionsOrDone;
+    calls.push({ command, args, options, done });
+    if (answer) {
+      done(...answer);
+    }
   };
   return { calls, run };
 }
 
+/**
+ * @param {[Error | null, string, string] | null} answer
+ * @param {boolean} hasUI
+ * @returns {Promise<{calls: ExecutionCall[], notes: [string, string][]}>} The executions and notifications.
+ */
 async function startPi(answer, hasUI) {
   const { calls, run } = runner(answer);
+  /** @type {[string, string][]} */
   const notes = [];
-  const ui = { notify: (...note) => notes.push(note) };
+  /** @type {{notify: (message: string, level: string) => number}} */
+  const ui = { notify: (message, level) => notes.push([message, level]) };
   await pi(piGeneration, run).get("session_start")({}, { hasUI, ui });
   return { calls, notes };
 }
@@ -40,6 +63,8 @@ async function startPi(answer, hasUI) {
 test("a Pi session start runs the generator within its time limit", async () => {
   const { calls, notes } = await startPi([null, "", ""], true);
   assert.equal(calls.length, 1);
+  assert.ok(calls[0]);
+  assert.ok(calls[0].args[0]);
   assert.equal(calls[0].command, "bash");
   assert.match(calls[0].args[0], generator);
   assert.deepEqual(calls[0].options, { timeout: 120000 });
@@ -47,25 +72,43 @@ test("a Pi session start runs the generator within its time limit", async () => 
 });
 
 test("a Pi session start shows the generator's warning only with a UI", async () => {
+  /** @type {[Error | null, string, string]} */
   const warned = [new Error("exit"), "", "warning: stale\n"];
-  assert.deepEqual((await startPi(warned, true)).notes, [
-    ["warning: stale", "warning"],
-  ]);
+  assert.deepEqual((await startPi(warned, true)).notes, [["warning: stale", "warning"]]);
   assert.deepEqual((await startPi(warned, false)).notes, []);
 });
 
 // Judge one call through the guard, with the given module loader.
+/** @typedef {(root: string, cwd: string, tool: string, input: {path: string}) => string} Judge */
+/**
+ * @param {(url: string) => Promise<{judge?: Judge}>} load
+ * @param {{toolName: string, input: {path: string}}} [event]
+ * @returns {Promise<{block: boolean, reason: string} | undefined>} The guard decision.
+ */
 function judged(load, event = { toolName: "read", input: { path: "a" } }) {
   return pi(piGuard, load).get("tool_call")(event, { cwd: "/work" });
 }
 
 test("the Pi guard asks the judgement about the call and obeys it", async () => {
-  const seen = [];
+  let loaded = "";
+  /** @type {[string, string, string, {path: string}][]} */
+  const calls = [];
+  /**
+   * @param {string} reason
+   * @returns {(url: string) => Promise<{judge: Judge}>} The module loader.
+   */
   const answering = (reason) => async (url) => {
-    seen.push(url);
+    loaded = url;
     return {
-      judge: (...call) => {
-        seen.push(call);
+      /**
+       * @param {string} root
+       * @param {string} cwd
+       * @param {string} tool
+       * @param {{path: string}} input
+       * @returns {string} The requested reason.
+       */
+      judge: (root, cwd, tool, input) => {
+        calls.push([root, cwd, tool, input]);
         return reason;
       },
     };
@@ -74,10 +117,12 @@ test("the Pi guard asks the judgement about the call and obeys it", async () => 
     block: true,
     reason: "denied",
   });
-  assert.match(seen[0], /\/scripts\/pi-guard\.mjs$/);
-  const [root, ...call] = seen[1];
+  assert.match(loaded, /\/scripts\/pi-guard\.mjs$/);
+  const call = calls[0];
+  assert.ok(call);
+  const [root, ...rest] = call;
   assert.match(root, /\/$/);
-  assert.deepEqual(call, ["/work", "read", { path: "a" }]);
+  assert.deepEqual(rest, ["/work", "read", { path: "a" }]);
   assert.equal(await judged(answering("")), undefined);
 });
 
@@ -93,8 +138,7 @@ test("the Pi guard refuses a call it cannot judge", async () => {
       },
     }),
   ];
-  for (const load of broken)
-    assert.deepEqual(await judged(load), { block: true, reason: refused });
+  for (const load of broken) assert.deepEqual(await judged(load), { block: true, reason: refused });
 });
 
 test("by default the Pi guard loads the repository's judgement", async () => {
@@ -102,7 +146,7 @@ test("by default the Pi guard loads the repository's judgement", async () => {
   const handlers = pi(piGuard);
   const answer = await handlers.get("tool_call")(
     { toolName: "read", input: { path: "a", cwd: "/" } },
-    { cwd: "/work" },
+    { cwd: "/work" }
   );
   assert.equal(answer.block, true);
   assert.match(answer.reason, /read tool does not declare: cwd/);
@@ -110,36 +154,56 @@ test("by default the Pi guard loads the repository's judgement", async () => {
 
 // Load the OpenCode plugin on a host double. created() is one session-created
 // event; ended settles when the plugin stops reading the stream.
+/**
+ * @param {{answer?: [Error | null, string, string] | null, failure?: Error}} [options]
+ * @returns {Promise<{calls: ExecutionCall[], warnings: string[], created: () => Promise<void>, ended: Promise<void>, filter: () => {readonly types: readonly string[]} | undefined}>} The session host.
+ */
 async function load({ answer, failure } = {}) {
   const { calls, run } = runner(answer);
+  /** @type {string[]} */
   const warnings = [];
+  /** @type {{event: {type: string}, handled: () => void}[]} */
   const queue = [];
+  /** @type {(() => void) | undefined} */
   let wake;
+  /** @type {Parameters<Parameters<typeof openCode.setup>[0]["event"]["subscribe"]>[0] | undefined} */
   let filter;
-  let stopped;
-  const ended = new Promise((done) => {
-    stopped = done;
-  });
+  /** @type {PromiseWithResolvers<void>} */
+  const { promise: ended, resolve: stopped } = Promise.withResolvers();
   const event = {
+    /**
+     * @param {Parameters<Parameters<typeof openCode.setup>[0]["event"]["subscribe"]>[0]} options
+     * @yields {{type: string}} A created session event.
+     */
     async *subscribe(options) {
       filter = options;
-      if (failure) throw failure;
+      if (failure) {
+        throw failure;
+      }
       for (;;) {
-        while (queue.length === 0)
-          await new Promise((done) => {
+        while (queue.length === 0) {
+          /** @type {Promise<void>} */
+          const waiting = new Promise((done) => {
             wake = done;
           });
+          await waiting;
+        }
         const next = queue.shift();
+        if (!next) {
+          throw new Error("Expected a queued event");
+        }
         yield next.event;
         next.handled();
       }
     },
   };
+  /** @param {string} message */
   const warn = (message) => {
     warnings.push(message);
     stopped();
   };
   await openCode.setup({ event }, { run, warn });
+  /** @returns {Promise<void>} A handled session-created event. */
   const created = () =>
     new Promise((handled) => {
       queue.push({ event: { type: "session.created" }, handled });
@@ -153,6 +217,8 @@ test("OpenCode generates when it loads the project and for each new session", as
   assert.equal(openCode.id, "generate-adapters");
   assert.deepEqual(host.filter(), { types: ["session.created"] });
   assert.equal(host.calls.length, 1);
+  assert.ok(host.calls[0]);
+  assert.ok(host.calls[0].args[0]);
   assert.equal(host.calls[0].command, "bash");
   assert.match(host.calls[0].args[0], generator);
   await host.created();
@@ -164,25 +230,24 @@ test("OpenCode never runs two generations at once", async () => {
   const host = await load({ answer: null });
   await host.created();
   assert.equal(host.calls.length, 1);
+  assert.ok(host.calls[0]);
   host.calls[0].done(null, "", "");
   await host.created();
   assert.equal(host.calls.length, 2);
 });
 
 test("OpenCode warns with the generator's words, else the run's error", async () => {
+  /** @type {[[Error | null, string, string], string[]][]} */
   const cases = [
     [[null, "", "warning: stale\n"], ["warning: stale"]],
     [[new Error("cannot run"), "", ""], ["cannot run"]],
     [[null, "", ""], []],
   ];
-  for (const [answer, warnings] of cases)
-    assert.deepEqual((await load({ answer })).warnings, warnings);
+  for (const [answer, warnings] of cases) assert.deepEqual((await load({ answer })).warnings, warnings);
 });
 
 test("OpenCode warns when it can no longer watch for sessions", async () => {
   const host = await load({ failure: new Error("stream closed") });
   await host.ended;
-  assert.deepEqual(host.warnings, [
-    "warning: adapter generation stopped watching: Error: stream closed",
-  ]);
+  assert.deepEqual(host.warnings, ["warning: adapter generation stopped watching: Error: stream closed"]);
 });
