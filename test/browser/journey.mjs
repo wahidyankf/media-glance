@@ -1,6 +1,11 @@
+/** @import { Page } from "@playwright/test" */
+
+/**
+ * @param {{viewerUrl: string, type: string, version: number, runId: string, initialFile: string}} info
+ * @param {URL} fixture
+ */
 export function validateFixture(info, fixture) {
-  if (fixture.hostname !== "127.0.0.1")
-    throw new Error("Expected loopback synthetic fixture");
+  if (fixture.hostname !== "127.0.0.1") throw new Error("Expected loopback synthetic fixture");
   const viewer = new URL(info.viewerUrl);
   if (
     info.type !== "owned-media-viewer-browser-fixture" ||
@@ -25,73 +30,83 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
     document.querySelectorAll(".media-viewer").length === 3 &&
     [...document.querySelectorAll("img")].every((image) => {
       const wrapper = image.closest(".media-viewer");
-      const percent = wrapper?.querySelector("output").textContent;
+      if (!wrapper) return false;
+      const percent = wrapper.querySelector("output")?.textContent;
       const width = Number.parseFloat(image.style.width);
       const height = Number.parseFloat(image.style.height);
-      if (
-        !image.complete ||
-        !image.naturalWidth ||
-        !percent ||
-        !(width > 0 && height > 0)
-      )
-        return false;
+      if (!image.complete || !image.naturalWidth || !percent || !(width > 0 && height > 0)) return false;
       if (!requireFit) return true;
       const viewport = wrapper.querySelector(".media-viewport");
+      if (!viewport) return false;
       const fit = Math.min(
         1,
         viewport.clientWidth / image.naturalWidth,
-        Math.max(120, window.innerHeight * 0.7) / image.naturalHeight,
+        Math.max(120, window.innerHeight * 0.7) / image.naturalHeight
       );
       const fittedStyle = document.createElement("div").style;
       fittedStyle.width = `${image.naturalWidth * fit}px`;
       fittedStyle.height = `${image.naturalHeight * fit}px`;
-      return (
-        percent === "100%" &&
-        image.style.width === fittedStyle.width &&
-        image.style.height === fittedStyle.height
-      );
+      return percent === "100%" && image.style.width === fittedStyle.width && image.style.height === fittedStyle.height;
     });
   if (!ready || !snapshot) return ready;
 
   const selected = document.querySelector('[aria-current="page"]');
   const nav = document.querySelector("nav");
+  const panel = document.querySelector("#panel");
+  const article = document.querySelector("article");
+  const documentElement = document.querySelector(".document");
+  const image = document.querySelector("img");
+  const imageOutput = image?.closest(".media-viewer")?.querySelector("output");
+  const diagram = document.querySelector(".mermaid svg");
+  const documentRule = [...document.styleSheets]
+    .flatMap((sheet) => [...sheet.cssRules])
+    .find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".document");
+  if (
+    !selected ||
+    !nav ||
+    !panel ||
+    !article ||
+    !documentElement ||
+    !image ||
+    !imageOutput ||
+    !diagram ||
+    !(documentRule instanceof CSSStyleRule)
+  ) {
+    throw new Error("Expected complete media snapshot fixture");
+  }
   const item = selected.getBoundingClientRect();
   const bounds = nav.getBoundingClientRect();
   return {
     selected: selected.textContent,
     visible: item.top >= bounds.top && item.bottom <= bounds.bottom,
     sidebarScroll: nav.scrollTop,
-    panelScroll: document.querySelector("#panel").scrollTop,
-    font: getComputedStyle(document.querySelector("article")).fontSize,
-    maxWidth: getComputedStyle(document.querySelector(".document")).maxWidth,
-    declaredWidth: [...document.styleSheets]
-      .flatMap((sheet) => [...sheet.cssRules])
-      .find((rule) => rule.selectorText === ".document").style.maxWidth,
-    imageWidth: document.querySelector("img").getBoundingClientRect().width,
-    imageStyle: document.querySelector("img").style.width,
-    imageFit: document
-      .querySelector("img")
-      .closest(".media-viewer")
-      .querySelector("output").textContent,
-    diagramWidth: document.querySelector(".mermaid svg").getBoundingClientRect()
-      .width,
+    panelScroll: panel.scrollTop,
+    font: getComputedStyle(article).fontSize,
+    maxWidth: getComputedStyle(documentElement).maxWidth,
+    declaredWidth: documentRule.style.maxWidth,
+    imageWidth: image.getBoundingClientRect().width,
+    imageStyle: image.style.width,
+    imageFit: imageOutput.textContent,
+    diagramWidth: diagram.getBoundingClientRect().width,
   };
 }
 
+/** @param {Page} page */
 export async function captureMediaSnapshot(page) {
   // Capture in the readiness poll: SSE can replace fitted media before a separate read.
-  const snapshot = await page.waitForFunction(
-    mediaFitReady,
-    { requireFit: true, snapshot: true },
-    { timeout: 10000 },
-  );
+  const snapshot = await page.waitForFunction(mediaFitReady, { requireFit: true, snapshot: true }, { timeout: 10000 });
   try {
-    return await snapshot.jsonValue();
+    const value = await snapshot.jsonValue();
+    if (typeof value !== "object" || value === null) {
+      throw new Error("Expected a media snapshot object");
+    }
+    return value;
   } finally {
     await snapshot.dispose();
   }
 }
 
+/** @param {Page} page */
 export async function requireNativeMathML(page) {
   await page.locator(".mermaid math").first().waitFor({
     state: "attached",
@@ -99,75 +114,70 @@ export async function requireNativeMathML(page) {
   });
 }
 
+/** @param {Page} page */
 export async function mediaViewerBrowserSpec(page) {
   // The supplied tab must point at our synthetic fixture controller, never a user's workspace.
   const fixture = new URL(page.url());
-  if (fixture.hostname !== "127.0.0.1")
-    throw new Error("Expected loopback synthetic fixture tab");
+  if (fixture.hostname !== "127.0.0.1") throw new Error("Expected loopback synthetic fixture tab");
   const infoResponse = await page.request.get(new URL("info", fixture).href);
-  if (!infoResponse.ok())
-    throw new Error("Synthetic fixture controller unavailable");
+  if (!infoResponse.ok()) throw new Error("Synthetic fixture controller unavailable");
   const info = await infoResponse.json();
   validateFixture(info, fixture);
-  const context = await page
-    .context()
-    .browser()
-    .newContext({ viewport: { width: 1640, height: 1100 } });
+  const browser = page.context().browser();
+  if (!browser) throw new Error("Expected an attached browser");
+  const context = await browser.newContext({ viewport: { width: 1640, height: 1100 } });
   const test = await context.newPage();
   const outcomes = [];
+  /** @param {unknown} condition @param {string} message */
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
   };
+  /** @param {string} file */
   const address = (file) => {
     const url = new URL(info.viewerUrl);
     url.searchParams.set("file", `zz-selected/nested/${file}`);
     return url.href;
   };
+  /** @param {string} name */
   const button = (name) => test.getByRole("button", { name, exact: true });
+  /** @param {string} operation */
   const mutate = async (operation) => {
-    const response = await context.request.post(
-      new URL(operation, fixture).href,
-    );
+    const response = await context.request.post(new URL(operation, fixture).href);
     assert(response.ok(), `Fixture mutation failed: ${operation}`);
   };
   const ready = async (requireFit = false) => {
     await button("Zoom in Mermaid diagram").waitFor();
-    await test.waitForFunction(
-      mediaFitReady,
-      { requireFit },
-      { timeout: 10000 },
-    );
+    await test.waitForFunction(mediaFitReady, { requireFit }, { timeout: 10000 });
   };
   try {
     await test.goto(info.viewerUrl);
     const initial = await captureMediaSnapshot(test);
     assert(
-      initial.selected === "current.md" &&
-        initial.visible &&
-        initial.sidebarScroll > 0,
-      "Initial current file must be revealed in nested sidebar",
+      initial.selected === "current.md" && initial.visible && initial.sidebarScroll > 0,
+      "Initial current file must be revealed in nested sidebar"
     );
     assert(
-      initial.panelScroll === 0 &&
-        initial.font === "16px" &&
-        initial.declaredWidth === "123ch",
-      "Content width/font or initial document position changed",
+      initial.panelScroll === 0 && initial.font === "16px" && initial.declaredWidth === "123ch",
+      "Content width/font or initial document position changed"
     );
-    for (let index = 0; index < 5; index++)
-      await button("Zoom in Mermaid diagram").click();
+    for (let index = 0; index < 5; index++) await button("Zoom in Mermaid diagram").click();
     const zoom = await test.evaluate(() => {
       const viewport = document.querySelector(".mermaid .media-viewport");
+      const svg = viewport?.querySelector("svg");
+      const article = document.querySelector("article");
+      const image = document.querySelector("img");
+      if (!viewport || !svg || !article || !image) throw new Error("Expected zoom fixture elements");
       viewport.scrollLeft = viewport.scrollWidth;
       viewport.scrollTop = viewport.scrollHeight;
       return {
-        width: viewport.querySelector("svg").getBoundingClientRect().width,
+        width: svg.getBoundingClientRect().width,
         left: viewport.scrollLeft,
         maximumLeft: viewport.scrollWidth - viewport.clientWidth,
         top: viewport.scrollTop,
         maximumTop: viewport.scrollHeight - viewport.clientHeight,
-        font: getComputedStyle(document.querySelector("article")).fontSize,
-        imageWidth: document.querySelector("img").getBoundingClientRect().width,
-        imageStyle: document.querySelector("img").style.width,
+        font: getComputedStyle(article).fontSize,
+        imageWidth: image.getBoundingClientRect().width,
+        imageStyle: image.style.width,
       };
     });
     assert(
@@ -175,34 +185,30 @@ export async function mediaViewerBrowserSpec(page) {
         zoom.left > 0 &&
         zoom.left === zoom.maximumLeft &&
         zoom.top === zoom.maximumTop,
-      "Enlarged diagram must grow and expose its far edges",
+      "Enlarged diagram must grow and expose its far edges"
     );
     assert(
       zoom.font === initial.font && zoom.imageWidth === initial.imageWidth,
-      `Diagram zoom changed other content: ${JSON.stringify({ initial, zoom })}`,
+      `Diagram zoom changed other content: ${JSON.stringify({ initial, zoom })}`
     );
     await button("Zoom out Mermaid diagram").click();
-    assert(
-      (await test.locator(".mermaid output").textContent()) === "244%",
-      "Zoom out must reduce actual zoom",
-    );
+    assert((await test.locator(".mermaid output").textContent()) === "244%", "Zoom out must reduce actual zoom");
     await button("Fit Mermaid diagram").click();
-    const fitted = await test
-      .locator(".mermaid .media-viewport")
-      .evaluate((viewport) => ({
-        percent:
-          viewport.previousElementSibling.querySelector("output").textContent,
+    const fitted = await test.locator(".mermaid .media-viewport").evaluate((viewport) => {
+      const output = viewport.previousElementSibling?.querySelector("output");
+      const svg = viewport.querySelector("svg");
+      if (!output || !svg) throw new Error("Expected fitted diagram controls");
+      return {
+        percent: output.textContent,
         left: viewport.scrollLeft,
         top: viewport.scrollTop,
-        width: viewport.querySelector("svg").getBoundingClientRect().width,
+        width: svg.getBoundingClientRect().width,
         viewportWidth: viewport.clientWidth,
-      }));
+      };
+    });
     assert(
-      fitted.percent === "100%" &&
-        fitted.left === 0 &&
-        fitted.top === 0 &&
-        fitted.width <= fitted.viewportWidth + 1,
-      "Fit must reset scale and pan",
+      fitted.percent === "100%" && fitted.left === 0 && fitted.top === 0 && fitted.width <= fitted.viewportWidth + 1,
+      "Fit must reset scale and pan"
     );
     for (let index = 0; index < 12; index++) {
       if (await button("Zoom out Mermaid diagram").isDisabled()) break;
@@ -211,7 +217,7 @@ export async function mediaViewerBrowserSpec(page) {
     assert(
       (await button("Zoom out Mermaid diagram").isDisabled()) &&
         (await test.locator(".mermaid output").textContent()) === "25%",
-      "Minimum zoom must stop at 25 percent",
+      "Minimum zoom must stop at 25 percent"
     );
     for (let index = 0; index < 20; index++) {
       if (await button("Zoom in Mermaid diagram").isDisabled()) break;
@@ -220,7 +226,7 @@ export async function mediaViewerBrowserSpec(page) {
     assert(
       (await button("Zoom in Mermaid diagram").isDisabled()) &&
         (await test.locator(".mermaid output").textContent()) === "800%",
-      "Maximum zoom must stop at 800 percent",
+      "Maximum zoom must stop at 800 percent"
     );
     await button("Fit Mermaid diagram").click();
     outcomes.push({
@@ -233,73 +239,56 @@ export async function mediaViewerBrowserSpec(page) {
     await test.locator("#panel").evaluate((panel) => {
       panel.scrollTop = 350;
     });
-    const scrollBefore = await test
-      .locator("#panel")
-      .evaluate((panel) => panel.scrollTop);
+    const scrollBefore = await test.locator("#panel").evaluate((panel) => panel.scrollTop);
     await button("Expand Wide PNG").click();
+    assert((await test.getByRole("dialog").count()) === 1, "Expand must show one modal dialog");
     assert(
-      (await test.getByRole("dialog").count()) === 1,
-      "Expand must show one modal dialog",
-    );
-    assert(
-      (await test.evaluate(() =>
-        document.activeElement.getAttribute("aria-label"),
-      )) === "Close expanded view",
-      "Expanded view must receive keyboard focus",
+      (await test.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Close expanded view",
+      "Expanded view must receive keyboard focus"
     );
     await test.keyboard.press("Tab");
     assert(
-      await test.evaluate(() =>
-        document
-          .querySelector(".media-dialog")
-          .contains(document.activeElement),
-      ),
-      "Tab must remain in expanded dialog",
+      await test.evaluate(() => document.querySelector(".media-dialog")?.contains(document.activeElement)),
+      "Tab must remain in expanded dialog"
     );
     await test.keyboard.press("Escape");
+    assert((await test.getByRole("dialog").count()) === 0, "Escape must dismiss expanded view");
     assert(
-      (await test.getByRole("dialog").count()) === 0,
-      "Escape must dismiss expanded view",
+      (await test.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Expand Wide PNG",
+      "Close must return focus to invoking control"
     );
     assert(
-      (await test.evaluate(() =>
-        document.activeElement.getAttribute("aria-label"),
-      )) === "Expand Wide PNG",
-      "Close must return focus to invoking control",
-    );
-    assert(
-      (await test.locator("#panel").evaluate((panel) => panel.scrollTop)) ===
-        scrollBefore,
-      "Expand and close must preserve document scroll",
+      (await test.locator("#panel").evaluate((panel) => panel.scrollTop)) === scrollBefore,
+      "Expand and close must preserve document scroll"
     );
     await button("Zoom in Wide PNG").click();
     await button("Expand Wide PNG").click();
     await mutate("edit-image");
     await test.waitForFunction(() => {
       const image = document.querySelector(".media-dialog img");
+      if (!(image instanceof HTMLImageElement)) return false;
       if (!image?.complete || !image.naturalWidth) return false;
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1;
       const drawing = canvas.getContext("2d");
+      if (!drawing) return false;
       drawing.drawImage(image, 0, 0, 1, 1);
       return drawing.getImageData(0, 0, 1, 1).data[0] === 187;
     });
     assert(
       (await test.locator(".media-dialog output").textContent()) === "125%",
-      "Expanded image refresh must preserve zoom",
+      "Expanded image refresh must preserve zoom"
     );
     await button("Close expanded view").click();
     await button("Zoom in Mermaid diagram").click();
     await button("Expand Mermaid diagram").click();
     await mutate("edit-diagram");
     await test.waitForFunction(() =>
-      document
-        .querySelector(".media-dialog svg")
-        ?.textContent.includes("externally_updated_field"),
+      document.querySelector(".media-dialog svg")?.textContent?.includes("externally_updated_field")
     );
     assert(
       (await test.locator(".media-dialog output").textContent()) === "125%",
-      "Edited expanded diagram must preserve zoom",
+      "Edited expanded diagram must preserve zoom"
     );
     await test.keyboard.press("Escape");
     await test.locator("nav").evaluate((nav) => {
@@ -307,17 +296,15 @@ export async function mediaViewerBrowserSpec(page) {
     });
     const keptZoom = await test.locator(".mermaid output").textContent();
     await mutate("edit-prose");
-    await test
-      .getByText("External sidebar-refresh marker.", { exact: true })
-      .waitFor();
+    await test.getByText("External sidebar-refresh marker.", { exact: true }).waitFor();
     await ready();
     assert(
       (await test.locator("nav").evaluate((nav) => nav.scrollTop)) === 0,
-      "Live refresh must not pull sidebar back to selected file",
+      "Live refresh must not pull sidebar back to selected file"
     );
     assert(
       (await test.locator(".mermaid output").textContent()) === keptZoom,
-      "Prose save must preserve existing diagram zoom",
+      "Prose save must preserve existing diagram zoom"
     );
     outcomes.push({
       charter: "Expanded keyboard lifecycle and external saved files",
@@ -330,16 +317,14 @@ export async function mediaViewerBrowserSpec(page) {
       await test.goto(address(file));
       const label = file === "second.md" ? "Second image" : file;
       await button(`Zoom in ${label}`).waitFor();
-      await test.waitForFunction(
-        () => document.querySelector("img")?.naturalWidth > 0,
-      );
+      await test.waitForFunction(() => (document.querySelector("img")?.naturalWidth ?? 0) > 0);
       await button(`Zoom in ${label}`).click();
       await button(`Expand ${label}`).click();
       await test.keyboard.press("Escape");
       await button(`Fit ${label}`).click();
       assert(
         (await test.locator('[aria-current="page"]').textContent()) === file,
-        "Reopened same server must select requested focused file",
+        "Reopened same server must select requested focused file"
       );
     }
     await test.goto(address("math.md"));
@@ -347,52 +332,41 @@ export async function mediaViewerBrowserSpec(page) {
     await requireNativeMathML(test);
     await test.goto(address("broken.md"));
     await test.getByText(/Diagram could not be rendered:/).waitFor();
-    assert(
-      (await test.locator(".media-viewer").count()) === 0,
-      "Invalid diagram must not leave zoom controls",
-    );
+    assert((await test.locator(".media-viewer").count()) === 0, "Invalid diagram must not leave zoom controls");
     await test.goto(address("current.md"));
     await ready();
-    let release;
-    let intercepted;
-    const gate = new Promise((resolve) => {
-      release = resolve;
-    });
-    const seen = new Promise((resolve) => {
-      intercepted = resolve;
-    });
+    /** @type {PromiseWithResolvers<void>} */
+    const gate = Promise.withResolvers();
+    /** @type {PromiseWithResolvers<void>} */
+    const seen = Promise.withResolvers();
     const secondRoute = "**/api/file?path=zz-selected%2Fnested%2Fsecond.md";
     await test.route(secondRoute, async (route) => {
-      intercepted();
-      await gate;
+      seen.resolve();
+      await gate.promise;
       await route.continue();
     });
     await button("second.md").click();
     await Promise.race([
-      seen,
+      seen.promise,
       test.waitForTimeout(5000).then(() => {
-        throw new Error(
-          "Delayed navigation was not intercepted within 5 seconds",
-        );
+        throw new Error("Delayed navigation was not intercepted within 5 seconds");
       }),
     ]);
     await button("current.md").click();
     await ready();
     const response = test.waitForResponse((url) =>
-      url.url().includes("api/file?path=zz-selected%2Fnested%2Fsecond.md"),
+      url.url().includes("api/file?path=zz-selected%2Fnested%2Fsecond.md")
     );
-    release();
+    gate.resolve();
     await response;
     await test.unroute(secondRoute);
     assert(
-      (await test.locator(".file-title").textContent()) ===
-        "zz-selected/nested/current.md",
-      "Delayed old navigation response must not replace current file",
+      (await test.locator(".file-title").textContent()) === "zz-selected/nested/current.md",
+      "Delayed old navigation response must not replace current file"
     );
     assert(
-      (await test.locator(".media-viewer").count()) === 3 &&
-        (await test.getByRole("dialog").count()) === 0,
-      "Navigation must remove stale controls/modal",
+      (await test.locator(".media-viewer").count()) === 3 && (await test.getByRole("dialog").count()) === 0,
+      "Navigation must remove stale controls/modal"
     );
     outcomes.push({
       charter: "Standalone assets, errors, and out-of-order navigation",
@@ -400,33 +374,31 @@ export async function mediaViewerBrowserSpec(page) {
     });
 
     await test.setViewportSize({ width: 600, height: 800 });
-    const narrow = await test.evaluate(() => ({
-      body: document.body.scrollWidth,
-      viewport: innerWidth,
-      buttons: [...document.querySelectorAll(".media-toolbar button")].map(
-        (control) => ({
+    const narrow = await test.evaluate(() => {
+      const article = document.querySelector("article");
+      if (!article) throw new Error("Expected document article");
+      return {
+        body: document.body.scrollWidth,
+        viewport: innerWidth,
+        buttons: [...document.querySelectorAll(".media-toolbar button")].map((control) => ({
           width: control.getBoundingClientRect().width,
           height: control.getBoundingClientRect().height,
-        }),
-      ),
-      font: getComputedStyle(document.querySelector("article")).fontSize,
-    }));
+        })),
+        font: getComputedStyle(article).fontSize,
+      };
+    });
     assert(
       narrow.body === narrow.viewport && narrow.font === "16px",
-      "Narrow screen must keep document within viewport and font size",
+      "Narrow screen must keep document within viewport and font size"
     );
     assert(
-      narrow.buttons.every(
-        (control) => control.width >= 44 && control.height >= 44,
-      ),
-      "Media controls need accessible target sizes",
+      narrow.buttons.every((control) => control.width >= 44 && control.height >= 44),
+      "Media controls need accessible target sizes"
     );
     await button("Expand Mermaid diagram").click();
     assert(
-      (await test
-        .getByRole("dialog")
-        .evaluate((dialog) => dialog.getBoundingClientRect().width)) <= 600,
-      "Expanded media must fit narrow viewport",
+      (await test.getByRole("dialog").evaluate((dialog) => dialog.getBoundingClientRect().width)) <= 600,
+      "Expanded media must fit narrow viewport"
     );
     await test.keyboard.press("Escape");
     outcomes.push({
