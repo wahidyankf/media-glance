@@ -228,3 +228,16 @@ await test("A disposed finder cannot be reopened", () => {
   f.controller.abort();
   f.dom.window.close();
 });
+
+await test("Closing an already closed finder remains harmless", () => {
+  const f = fixture();
+  f.finder.dispose();
+  const close = f.window.document.querySelector("#file-finder-close");
+  const dialog = f.window.document.querySelector("dialog");
+  assert.ok(close);
+  assert.ok(dialog);
+  close.dispatchEvent(new f.window.Event("click"));
+  assert.equal(dialog.open, false);
+  f.controller.abort();
+  f.dom.window.close();
+});

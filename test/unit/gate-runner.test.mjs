@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseGateArgs, pushRanges, runSurface, runTarget } from "../../scripts/gate-runner.mjs";
+import { registry } from "#scripts/gates.mjs";
 
 const ZERO = "0".repeat(40);
 const SHA_A = "a".repeat(40);
@@ -269,4 +270,28 @@ test("a test target runs its entries in the order it lists them", () => {
 await test("a command requiring captured text fails closed when no text is returned", () => {
   const deps = fakeDeps({ run: () => ({ status: 0 }) });
   assert.throws(() => runSurface({ entry: "lint-format", surface: "pull-request" }, deps), /returned no text output/u);
+});
+
+await test("a registry command without an executable is refused", () => {
+  const entry = registry.find((item) => item.id === "commit-message");
+  assert.ok(entry);
+  const original = entry.run.argv;
+  try {
+    entry.run.argv = () => [{ argv: [] }];
+    assert.throws(() => runSurface({ surface: "commit-msg" }, fakeDeps()), /Gate command is empty/u);
+  } finally {
+    entry.run.argv = original;
+  }
+});
+
+await test("a target refuses a missing registry entry", () => {
+  const index = registry.findIndex((item) => item.id === "behaviour-coverage");
+  assert.notEqual(index, -1);
+  const [entry] = registry.splice(index, 1);
+  assert.ok(entry);
+  try {
+    assert.throws(() => runTarget("test-behaviour-coverage", fakeDeps()), /Unknown gate entry: behaviour-coverage/u);
+  } finally {
+    registry.splice(index, 0, entry);
+  }
 });
