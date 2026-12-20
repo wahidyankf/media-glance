@@ -91,11 +91,19 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
   };
 }
 
-/** @param {Page} page */
-export async function captureMediaSnapshot(page) {
+/**
+ * @param {{waitForFunction: (fn: typeof mediaFitReady, arg: {requireFit: true, snapshot: true},
+ *   options: {timeout: number}) => Promise<{jsonValue: () => Promise<ReturnType<typeof mediaFitReady>>, dispose: () => Promise<void>}>}} page
+ * @param {{afterReady?: () => Promise<void>}} [options]
+ * @returns {Promise<Exclude<ReturnType<typeof mediaFitReady>, boolean>>} The captured snapshot.
+ */
+export async function captureMediaSnapshot(page, options = {}) {
   // Capture in the readiness poll: SSE can replace fitted media before a separate read.
   const snapshot = await page.waitForFunction(mediaFitReady, { requireFit: true, snapshot: true }, { timeout: 10000 });
   try {
+    if (options.afterReady) {
+      await options.afterReady();
+    }
     const value = await snapshot.jsonValue();
     if (typeof value !== "object" || value === null) {
       throw new Error("Expected a media snapshot object");

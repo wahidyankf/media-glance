@@ -1285,12 +1285,10 @@ test("downloaded images are not ready until their fit callbacks have applied", a
       });
     await releaseFits();
     await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10000 });
-    const waitForFunction = page.waitForFunction.bind(page);
     let refreshed = false;
     // Force a real redraw after polling returns, while the replacement images await fitting.
-    page.waitForFunction = async (...args) => {
-      const value = await waitForFunction(...args);
-      if (args[0] === mediaFitReady && !refreshed) {
+    const baseline = await captureMediaSnapshot(page, {
+      async afterReady() {
         refreshed = true;
         await page.evaluate(() => {
           if (!globalThis.holdImageFits) {
@@ -1301,7 +1299,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
         const changed = await page.request.post(new URL("edit-prose", ready.fixtureUrl).href);
         expect(changed.ok()).toBe(true);
         await page.getByText("External sidebar-refresh marker.", { exact: true }).waitFor();
-        await waitForFunction(() => {
+        await page.waitForFunction(() => {
           const images = [...globalThis.document.querySelectorAll("img")];
           return (
             globalThis.document.querySelector(".mermaid svg") &&
@@ -1310,15 +1308,8 @@ test("downloaded images are not ready until their fit callbacks have applied", a
             images[0]?.style.width === ""
           );
         });
-      }
-      return value;
-    };
-    let baseline;
-    try {
-      baseline = await captureMediaSnapshot(page);
-    } finally {
-      page.waitForFunction = waitForFunction;
-    }
+      },
+    });
     expect(refreshed).toBe(true);
     expect(baseline.imageFit).toBe("100%");
     expect(baseline.imageStyle).not.toBe("");
