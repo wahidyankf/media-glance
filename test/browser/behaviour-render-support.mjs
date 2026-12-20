@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
+import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
+
+export { parseRenderReadiness } from "./owned-viewer-process.mjs";
 
 // One pixel of real PNG bytes, so workspace and remote images load as images.
 export const behaviourRenderPixel = Buffer.from(
@@ -62,29 +62,6 @@ export const behaviourRenderFiles = {
   "dollar.md": "Formula $x^2$ here.\n",
 };
 
-/**
- * @param {string} line
- * @returns {{url: string}} The viewer readiness record.
- */
-export function parseRenderReadiness(line) {
-  /** @type {unknown} */
-  const record = JSON.parse(line);
-  if (
-    typeof record !== "object" ||
-    record === null ||
-    !("url" in record) ||
-    typeof record.url !== "string" ||
-    record.url.length === 0
-  ) {
-    throw new Error("Invalid viewer readiness record");
-  }
-  const address = new URL(record.url);
-  if (address.protocol !== "http:" || address.hostname !== "127.0.0.1") {
-    throw new Error("Invalid viewer readiness URL");
-  }
-  return { ...record, url: record.url };
-}
-
 // Starts the built viewer on a workspace written under test-results, and returns its readiness URL.
 /**
  * @param {Record<string, string | Uint8Array>} files
@@ -96,28 +73,17 @@ export async function behaviourRenderStart(files = behaviourRenderFiles, options
   const scratch = await mkdtemp(join(scratchBase, "behaviour-render-"));
   const root = join(scratch, "workspace");
   const state = join(scratch, "state");
-  /** @type {import("node:child_process").ChildProcessWithoutNullStreams | undefined} */
-  let child;
-  /** @type {import("node:readline").Interface | undefined} */
-  let lines;
+  /** @type {ReturnType<typeof createOwnedViewerProcess> | undefined} */
+  let owned;
   const cleanup = async () => {
     /** @type {unknown[]} */
     const failures = [];
     try {
-      lines?.close();
-      if (child && typeof child.pid === "number" && child.exitCode === null && child.signalCode === null) {
-        const exited = once(child, "exit");
-        child.kill("SIGTERM");
-        const escalation = setTimeout(() => child?.kill("SIGKILL"), 1000);
-        try {
-          await exited;
-        } finally {
-          clearTimeout(escalation);
-        }
-      }
+      await owned?.stop();
     } catch (error) {
       failures.push(error);
     }
+    const child = owned?.child;
     if (!child || typeof child.pid !== "number" || child.exitCode !== null || child.signalCode !== null) {
       try {
         await rm(scratch, { recursive: true, force: true });
@@ -140,9 +106,9 @@ export async function behaviourRenderStart(files = behaviourRenderFiles, options
       await writeFile(path, content);
     }
     const initial = await realpath(join(root, "no-diagram.md"));
-    child = spawn(
-      options.binary ?? resolve("build/media-glance"),
-      [
+    const executable = options.binary ?? resolve("build/media-glance");
+    owned = createOwnedViewerProcess({
+      args: [
         "serve",
         "--root",
         await realpath(root),
@@ -153,25 +119,10 @@ export async function behaviourRenderStart(files = behaviourRenderFiles, options
         "--initial-file",
         initial,
       ],
-      { stdio: ["pipe", "pipe", "pipe"] }
-    );
-    lines = createInterface({ input: child.stdout });
-    const ownedChild = child;
-    const ownedLines = lines;
-    options.onSpawn?.(ownedChild);
-    /** @type {Promise<{url: string}>} */
-    const readiness = new Promise((resolveReady, reject) => {
-      ownedChild.once("exit", () => reject(new Error("viewer exited before readiness")));
-      ownedChild.once("error", reject);
-      ownedLines.once("line", (line) => {
-        try {
-          resolveReady(parseRenderReadiness(line));
-        } catch (error) {
-          reject(error instanceof Error ? error : new Error(String(error)));
-        }
-      });
+      binary: executable,
     });
-    const ready = await readiness;
+    options.onSpawn?.(owned.child);
+    const ready = await owned.ready();
     return {
       url: ready.url,
       /** @param {string} file */
@@ -186,7 +137,12 @@ export async function behaviourRenderStart(files = behaviourRenderFiles, options
     try {
       await cleanup();
     } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], "Render fixture setup and cleanup failed");
+      throw new AggregateError([error, cleanupError], "Render fixture setup and cleanup failed", {
+        cause: cleanupError,
+      });
+    }
+    if (owned?.childError && owned.childError !== error) {
+      throw new AggregateError([error, owned.childError], "Render fixture setup failed", { cause: error });
     }
     throw error;
   }

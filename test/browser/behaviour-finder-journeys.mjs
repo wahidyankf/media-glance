@@ -28,7 +28,7 @@ async function openFinder(page) {
  */
 async function waitForStatus(page, text) {
   await page.waitForFunction(
-    (expected) => document.querySelector("#file-finder-status").textContent === expected,
+    (expected) => document.querySelector("#file-finder-status")?.textContent === expected,
     text
   );
 }
@@ -92,7 +92,7 @@ export const finder = {
       await openFinder(page);
       await page.locator("#file-finder-close").focus();
       await page.keyboard.press("Control+K");
-      const focused = await page.evaluate(() => document.activeElement.id);
+      const focused = await page.evaluate(() => document.activeElement?.id);
       assert.equal(focused, "file-finder-query");
     });
   },
@@ -111,10 +111,8 @@ export const finder = {
   async debounce(page) {
     await withBehaviourViewer({ files: { "doc.md": "# Doc\n" }, initial: "doc.md" }, async (viewer) => {
       await openBehaviourFile(page, viewer, "doc.md");
-      let release;
-      const gate = new Promise((resolve) => {
-        release = resolve;
-      });
+      /** @type {PromiseWithResolvers<void>} */
+      const { promise: gate, resolve: release } = Promise.withResolvers();
       await page.route("**/api/search?**", async (route) => {
         await gate;
         await route.continue();
@@ -137,6 +135,7 @@ export const finder = {
   async lengthLimit(page) {
     await withBehaviourViewer({ files: { "doc.md": "# Doc\n" }, initial: "doc.md" }, async (viewer) => {
       await openBehaviourFile(page, viewer, "doc.md");
+      /** @type {string[]} */
       const sent = [];
       page.on("request", (request) => {
         if (request.url().includes("api/search?")) sent.push(request.url());
@@ -145,7 +144,9 @@ export const finder = {
       await searchFor(page, "x".repeat(256));
       await waitForStatus(page, "No matching files.");
       assert.equal(sent.length, 1);
-      assert.equal(new URL(sent[0]).searchParams.get("q").length, 256);
+      const [firstRequest] = sent;
+      assert.ok(firstRequest);
+      assert.equal(new URL(firstRequest).searchParams.get("q")?.length, 256);
       await searchFor(page, "x".repeat(257));
       await waitForStatus(page, "Search queries can contain at most 256 characters.");
       await page.waitForTimeout(400);
@@ -163,10 +164,12 @@ export const finder = {
       async (viewer) => {
         await openBehaviourFile(page, viewer, "Plan.md");
         await openFinder(page);
-        for (const [query, listed] of [
+        /** @type {Array<[string, string]>} */
+        const cases = [
           ["PLAN", "Plan.md"],
           ["DOCS/GUIDE", "docs/Guide.md"],
-        ]) {
+        ];
+        for (const [query, listed] of cases) {
           await searchFor(page, query);
           await waitForStatus(page, "1 file found.");
           assert.deepEqual(await listedPaths(page), [listed], query);
@@ -189,12 +192,14 @@ export const finder = {
 
   // MG-FINDER-08: equal ranks are ordered by gap, earlier match, shorter path, then alphabetical order.
   async tieBreakers(page) {
-    for (const [first, second] of [
+    /** @type {Array<[string, string]>} */
+    const cases = [
       ["a-bq.txt", "a-x-b.txt"],
       ["xab.txt", "yyab.txt"],
       ["ab.txt", "dir/ab.txt"],
       ["ab-a.txt", "ab-b.txt"],
-    ]) {
+    ];
+    for (const [first, second] of cases) {
       await withBehaviourViewer({ files: notesFiles([first, second]), initial: first }, async (viewer) => {
         await openBehaviourFile(page, viewer, first);
         await openFinder(page);
@@ -257,7 +262,7 @@ export const finder = {
       await openFinder(page);
       await searchFor(page, "report");
       await page.waitForFunction(() =>
-        document.querySelector("#file-finder-status").textContent.includes("may be incomplete")
+        document.querySelector("#file-finder-status")?.textContent.includes("may be incomplete")
       );
     });
     const levels = Array.from({ length: 66 }, (_, index) => `level-${index}`).join("/");
@@ -274,7 +279,7 @@ export const finder = {
         await openFinder(page);
         await searchFor(page, "report");
         await page.waitForFunction(() =>
-          document.querySelector("#file-finder-status").textContent.includes("may be incomplete")
+          document.querySelector("#file-finder-status")?.textContent.includes("may be incomplete")
         );
       }
     );
@@ -282,11 +287,14 @@ export const finder = {
 
   // MG-FINDER-11: the status reports zero, one, or several matching files.
   async counts(page) {
-    for (const [count, text] of [
+    /** @type {Array<[number, string]>} */
+    const cases = [
       [0, "No matching files."],
       [1, "1 file found."],
       [3, "3 files found."],
-    ]) {
+    ];
+    for (const [count, text] of cases) {
+      /** @type {Record<string, string>} */
       const files = { "doc.md": "# Doc\n" };
       for (let index = 0; index < count; index += 1) files[`report-${index}.md`] = "# Report\n";
       await withBehaviourViewer({ files, initial: "doc.md" }, async (viewer) => {
@@ -301,6 +309,7 @@ export const finder = {
 
   // MG-FINDER-11: at most 50 results are listed, and the status says results may be incomplete.
   async fiftyResults(page) {
+    /** @type {Record<string, string>} */
     const files = { "doc.md": "# Doc\n" };
     for (let index = 0; index < 60; index += 1) files[`report-${String(index).padStart(2, "0")}.md`] = "# Report\n";
     await withBehaviourViewer({ files, initial: "doc.md" }, async (viewer) => {
@@ -337,10 +346,12 @@ export const finder = {
       ...notesFiles(["a.md", "b.md", "c.md"]),
     };
     await withBehaviourViewer({ files, initial: "start.txt" }, async (viewer) => {
-      for (const [downPresses, opened] of [
+      /** @type {Array<[number, string]>} */
+      const cases = [
         [0, "a.md"],
         [2, "b.md"],
-      ]) {
+      ];
+      for (const [downPresses, opened] of cases) {
         await openBehaviourFile(page, viewer, "start.txt");
         await openFinder(page);
         await searchFor(page, "md");
@@ -379,7 +390,7 @@ export const finder = {
       await page.locator("#search-files").click();
       await page.keyboard.press("Escape");
       await page.locator("#file-finder").waitFor({ state: "hidden" });
-      assert.equal(await page.evaluate(() => document.activeElement.id), "search-files");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "search-files");
     });
   },
 
@@ -387,10 +398,8 @@ export const finder = {
   async staleResponse(page) {
     await withBehaviourViewer({ files: { "doc.md": "# Doc\n" }, initial: "doc.md" }, async (viewer) => {
       await openBehaviourFile(page, viewer, "doc.md");
-      let release;
-      const gate = new Promise((resolve) => {
-        release = resolve;
-      });
+      /** @type {PromiseWithResolvers<void>} */
+      const { promise: gate, resolve: release } = Promise.withResolvers();
       await page.route("**/api/search?**", async (route) => {
         if (new URL(route.request().url()).searchParams.get("q") !== "notes") return route.continue();
         await gate;
@@ -435,8 +444,12 @@ export const finder = {
         document.body.append(probe);
         const expected = getComputedStyle(probe).color;
         probe.remove();
+        const status = document.querySelector("#file-finder-status");
+        if (!status) {
+          throw new Error("Expected finder status");
+        }
         return {
-          actual: getComputedStyle(document.querySelector("#file-finder-status")).color,
+          actual: getComputedStyle(status).color,
           expected,
         };
       });

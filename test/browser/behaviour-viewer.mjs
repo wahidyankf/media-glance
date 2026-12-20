@@ -1,52 +1,16 @@
 // Owned viewer fixtures for the browser behaviour bindings. Each run starts the real built binary over a fresh
 // synthetic workspace, and stops it and removes the workspace when the run ends.
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 
 /** @import { Page } from "@playwright/test" */
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const binary = join(repository, "build", "media-glance");
-
-// The first stdout line of the viewer is its readiness record, which carries the viewer address.
-/**
- * @param {string} root
- * @param {string} state
- * @param {string} initialFile
- * @returns The started viewer and readiness record.
- */
-async function startViewer(root, state, initialFile) {
-  const child = spawn(
-    binary,
-    [
-      "serve",
-      "--root",
-      root,
-      "--owner-pid",
-      String(process.pid),
-      "--state-dir",
-      state,
-      "--initial-file",
-      join(root, initialFile),
-    ],
-    { stdio: ["pipe", "pipe", "pipe"] }
-  );
-  child.stderr.on("data", (bytes) => process.stderr.write(bytes));
-  const lines = createInterface({ input: child.stdout });
-  const [line] = await Promise.race([
-    once(lines, "line"),
-    once(child, "exit").then(() => {
-      throw new Error("viewer exited before readiness");
-    }),
-  ]);
-  return { child, lines, ready: JSON.parse(line) };
-}
 
 /**
  * @param {string} root
@@ -59,40 +23,124 @@ async function writeWorkspaceFile(root, name, content) {
   await writeFile(target, content);
 }
 
-// Runs the journey against a viewer over the given files, then stops the viewer and removes its workspace.
-export async function withBehaviourViewer({ files, initial }, journey) {
-  const scratch = await mkdtemp(join(tmpdir(), "media-glance-behaviour-"));
+/**
+ * @typedef {{url: string, root: string, write: (name: string, content: string | Uint8Array) => Promise<void>,
+ *   remove: (name: string) => Promise<void>}} BehaviourViewer
+ */
+/**
+ * @template T - Journey result.
+ * @param {{files: Record<string, string | Uint8Array>, initial: string}} fixture
+ * @param {(viewer: BehaviourViewer) => Promise<T>} journey
+ * @param {{binary?: string, scratchBase?: string, startupTimeoutMs?: number, onSpawn?: (child: import("node:child_process").ChildProcessWithoutNullStreams) => void}} [options]
+ * @returns {Promise<T>} The journey result.
+ */
+export async function withBehaviourViewer({ files, initial }, journey, options = {}) {
+  const scratchBase = options.scratchBase ?? tmpdir();
+  await mkdir(scratchBase, { recursive: true });
+  const scratch = await mkdtemp(join(scratchBase, "media-glance-behaviour-"));
   const root = join(scratch, "workspace");
   const state = join(scratch, "state");
-  await mkdir(root, { recursive: true });
-  await mkdir(state, { recursive: true });
-  const names = Object.keys(files);
-  for (let start = 0; start < names.length; start += 500)
-    await Promise.all(names.slice(start, start + 500).map((name) => writeWorkspaceFile(root, name, files[name])));
-  const { child, lines, ready } = await startViewer(root, state, initial);
-  const viewer = {
-    url: ready.url,
-    root,
-    async write(name, content) {
-      await writeWorkspaceFile(root, name, content);
-    },
-    async remove(name) {
-      await rm(join(root, name), { force: true });
-    },
-  };
-  try {
-    return await journey(viewer);
-  } finally {
-    lines.close();
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGTERM");
-      await once(child, "exit");
+  /** @type {ReturnType<typeof createOwnedViewerProcess> | undefined} */
+  let owned;
+  const cleanup = async () => {
+    /** @type {unknown[]} */
+    const failures = [];
+    try {
+      await owned?.stop();
+    } catch (error) {
+      failures.push(error);
     }
-    await rm(scratch, { recursive: true, force: true });
+    const child = owned?.child;
+    if (!child || typeof child.pid !== "number" || child.exitCode !== null || child.signalCode !== null) {
+      try {
+        await rm(scratch, { recursive: true, force: true });
+      } catch (error) {
+        failures.push(error);
+      }
+    } else {
+      failures.push(new Error(`Viewer may still run; retained workspace: ${scratch}`));
+    }
+    if (failures.length > 0) {
+      throw new AggregateError(failures, "Could not completely clean the viewer fixture");
+    }
+  };
+  /** @type {T} */
+  let result;
+  try {
+    await mkdir(root, { recursive: true });
+    await mkdir(state, { recursive: true });
+    const names = Object.keys(files);
+    for (let start = 0; start < names.length; start += 500) {
+      const writes = await Promise.allSettled(
+        names.slice(start, start + 500).map(async (name) => {
+          const content = files[name];
+          if (content === undefined) {
+            throw new Error(`Missing fixture file: ${name}`);
+          }
+          return writeWorkspaceFile(root, name, content);
+        })
+      );
+      const failed = writes.find((write) => write.status === "rejected");
+      if (failed?.status === "rejected") {
+        /** @type {unknown} */
+        const error = failed.reason;
+        throw error instanceof Error ? error : new Error(String(error));
+      }
+    }
+    const executable = options.binary ?? binary;
+    owned = createOwnedViewerProcess({
+      args: [
+        "serve",
+        "--root",
+        root,
+        "--owner-pid",
+        String(process.pid),
+        "--state-dir",
+        state,
+        "--initial-file",
+        join(root, initial),
+      ],
+      binary: executable,
+      forwardStderr: true,
+      startupTimeoutMs: options.startupTimeoutMs,
+    });
+    options.onSpawn?.(owned.child);
+    const ready = await owned.ready();
+    /** @type {BehaviourViewer} */
+    const viewer = {
+      url: ready.url,
+      root,
+      async write(name, content) {
+        await writeWorkspaceFile(root, name, content);
+      },
+      async remove(name) {
+        await rm(join(root, name), { force: true });
+      },
+    };
+    result = await journey(viewer);
+  } catch (error) {
+    try {
+      await cleanup();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Viewer fixture setup and cleanup failed", {
+        cause: cleanupError,
+      });
+    }
+    if (owned?.childError && owned.childError !== error) {
+      throw new AggregateError([error, owned.childError], "Viewer fixture setup failed", { cause: error });
+    }
+    throw error;
   }
+  await cleanup();
+  return result;
 }
 
 // Opens a file in the viewer as the browser would, and waits until its title shows the file.
+/**
+ * @param {Page} page
+ * @param {Pick<BehaviourViewer, "url">} viewer
+ * @param {string} file
+ */
 export async function openBehaviourFile(page, viewer, file) {
   const address = new URL(viewer.url);
   address.searchParams.set("file", file);
@@ -106,7 +154,10 @@ export async function openBehaviourFile(page, viewer, file) {
  * @returns {Promise<boolean>} Whether the dialog is open.
  */
 export function dialogIsOpen(page, selector) {
-  return page.evaluate((query) => document.querySelector(query)?.open === true, selector);
+  return page.evaluate((query) => {
+    const dialog = document.querySelector(query);
+    return dialog instanceof HTMLDialogElement && dialog.open;
+  }, selector);
 }
 
 // A PNG of the given size and colour, built from raw rows so the viewer decodes a real image.

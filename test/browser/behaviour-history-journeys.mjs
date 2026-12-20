@@ -40,8 +40,7 @@ async function settleKeys(page) {
 }
 
 /**
- * @param {(viewer: {url: string, root: string, write: (name: string, content: string | Uint8Array) => Promise<void>,
- *   remove: (name: string) => Promise<void>}) => Promise<void>} journey
+ * @param {(viewer: import("./behaviour-viewer.mjs").BehaviourViewer) => Promise<void>} journey
  * @returns {Promise<void>} The history journey.
  */
 async function withHistory(journey) {
