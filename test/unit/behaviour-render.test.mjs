@@ -6,7 +6,23 @@ import { boot } from "../../web/app.js";
 const behaviourRenderMarkup =
   '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>';
 
+/**
+ * @template T - Expected value.
+ * @param {T | null | undefined} value
+ * @returns {T} The required fixture value.
+ */
+function required(value) {
+  assert.ok(value !== null && value !== undefined, "Expected fixture value");
+  return value;
+}
+
+/**
+ * @param {{fail?: string, parseError?: string}} [options]
+ * @returns {{calls: {loads: number, configs: Array<Parameters<import("../../web/app.js").MermaidPort["initialize"]>[0]>,
+ *   sources: string[]}, load: NonNullable<import("../../web/app.js").AppHost["loadMermaid"]>}} The renderer fixture.
+ */
 function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
+  /** @type {{loads: number, configs: Array<Parameters<import("../../web/app.js").MermaidPort["initialize"]>[0]>, sources: string[]}} */
   const calls = { loads: 0, configs: [], sources: [] };
   return {
     calls,
@@ -36,6 +52,19 @@ const mediaViewers = () => ({
   dispose() {},
 });
 
+/**
+ * @param {unknown} value
+ * @returns {Response} The fixture response.
+ */
+function jsonResponse(value) {
+  return Object.assign(new Response(null), { json: () => Promise.resolve(value) });
+}
+
+/**
+ * @param {{files?: Record<string, {path: string, kind: string, url: string, html?: string, text?: string} | Error>,
+ *   mermaid?: ReturnType<typeof behaviourRenderMermaid>, prefersDark?: boolean, location?: string}} [options]
+ * @returns The window and renderer fixture state.
+ */
 function behaviourRenderFixture({
   files = {},
   mermaid = behaviourRenderMermaid(),
@@ -51,24 +80,28 @@ function behaviourRenderFixture({
   w.HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
+  /** @type {import("../../web/app.js").AppHost["CSS"]} */
   const CSS = { escape: (value) => value };
-  w.matchMedia = (query) => ({
+  /** @type {import("../../web/app.js").AppHost["matchMedia"]} */
+  const matchMedia = (query) => ({
     matches: query.includes("dark") ? prefersDark : false,
   });
+  /** @type {string[]} */
   const requests = [];
   w.ResizeObserver = class {
     observe() {}
     disconnect() {}
   };
   w.fetch = async (route) => {
+    assert.ok(typeof route === "string", "Viewer requests use string routes");
     requests.push(route);
     const url = new URL(route, w.location.href);
-    const path = url.searchParams.get("path");
-    if (url.pathname.endsWith("/info")) return { ok: true, json: async () => ({ root: "/synthetic/workspace" }) };
-    if (url.pathname.endsWith("/tree")) return { ok: true, json: async () => ({ entries: [] }) };
+    const path = url.searchParams.get("path") ?? "";
+    if (url.pathname.endsWith("/info")) return jsonResponse({ root: "/synthetic/workspace" });
+    if (url.pathname.endsWith("/tree")) return jsonResponse({ entries: [] });
     const result = files[path];
-    if (result instanceof Error) return { ok: false, text: async () => result.message };
-    return { ok: true, json: async () => result };
+    if (result instanceof Error) return new Response(result.message, { status: 500 });
+    return jsonResponse(result);
   };
   const EventSource = class {
     addEventListener() {}
@@ -78,7 +111,7 @@ function behaviourRenderFixture({
   w.clearTimeout = () => {};
   w.loadMermaid = mermaid.load;
 
-  return { w: Object.assign(w, { CSS, EventSource, mediaViewers }), dom, requests, mermaid };
+  return { w: Object.assign(w, { CSS, EventSource, matchMedia, mediaViewers }), dom, requests, mermaid };
 }
 
 async function behaviourRenderSettle() {
@@ -86,6 +119,11 @@ async function behaviourRenderSettle() {
   for (let turn = 0; turn < 100; turn += 1) await null;
 }
 
+/**
+ * @param {string} html
+ * @param {string} path
+ * @returns {{path: string, kind: string, html: string, url: string}} The markdown fixture.
+ */
 const behaviourRenderMarkdown = (html, path = "doc.md") => ({
   path,
   kind: "markdown",
@@ -124,7 +162,7 @@ test("behaviour render: a page without a mermaid block never requests the render
   });
   const app = await boot(f.w);
   await behaviourRenderSettle();
-  assert.equal(f.w.document.querySelector("h1").textContent, "Plain page");
+  assert.equal(required(f.w.document.querySelector("h1")).textContent, "Plain page");
   assert.equal(mermaid.calls.loads, 0);
   app.dispose();
   f.dom.window.close();
@@ -159,8 +197,9 @@ test("behaviour render: diagram labels get Source Sans 3 at weight 600 in the re
   const app = await boot(f.w);
   await behaviourRenderSettle();
   const [config] = mermaid.calls.configs;
+  assert.ok(config);
   assert.equal(config.fontFamily, "Source Sans 3");
-  assert.match(config.themeCSS, /\.nodeLabel[^{]*\{[^}]*font-family:'Source Sans 3'[^}]*font-weight:600/);
+  assert.match(required(config.themeCSS), /\.nodeLabel[^{]*\{[^}]*font-family:'Source Sans 3'[^}]*font-weight:600/);
   app.dispose();
   f.dom.window.close();
 });
@@ -182,8 +221,9 @@ for (const [mode, colour] of [
     const app = await boot(f.w);
     await behaviourRenderSettle();
     const [config] = mermaid.calls.configs;
-    assert.equal(config.themeVariables.textColor, colour);
-    assert.equal(config.themeVariables.primaryTextColor, colour);
+    assert.ok(config);
+    assert.equal(required(config.themeVariables).textColor, colour);
+    assert.equal(required(config.themeVariables).primaryTextColor, colour);
     app.dispose();
     f.dom.window.close();
   });
@@ -201,9 +241,9 @@ test("behaviour render: an invalid diagram shows the error message and keeps its
   });
   const app = await boot(f.w);
   await behaviourRenderSettle();
-  const block = f.w.document.querySelector(".mermaid");
+  const block = required(f.w.document.querySelector(".mermaid"));
   assert.equal(block.querySelector("svg"), null);
-  assert.equal(block.querySelector("p.error").textContent, "Diagram could not be rendered: Parse error");
+  assert.equal(required(block.querySelector("p.error")).textContent, "Diagram could not be rendered: Parse error");
   assert.ok(block.textContent.includes("not a diagram !!!"), "source text must stay visible");
   app.dispose();
   f.dom.window.close();
@@ -225,7 +265,7 @@ test("behaviour render: a renderer that fails to load puts the error in every di
   assert.equal(blocks.length, 2);
   for (const block of blocks) {
     assert.equal(block.querySelector("svg"), null);
-    assert.equal(block.querySelector("p.error").textContent, "renderer module failed");
+    assert.equal(required(block.querySelector("p.error")).textContent, "renderer module failed");
   }
   app.dispose();
   f.dom.window.close();
@@ -242,20 +282,24 @@ test("behaviour render: a local document link opens in the panel and keeps the v
   const app = await boot(f.w);
   await behaviourRenderSettle();
   const before = f.w.location.pathname;
-  f.w.document.querySelector("a[data-file]").click();
+  const anchor = f.w.document.querySelector("a[data-file]");
+  assert.ok(anchor instanceof f.w.HTMLAnchorElement);
+  anchor.click();
   await behaviourRenderSettle();
-  assert.equal(f.w.document.querySelector(".file-title").textContent, "plan.md");
-  assert.equal(f.w.document.querySelector("article h1").textContent, "Plan heading");
+  assert.equal(required(f.w.document.querySelector(".file-title")).textContent, "plan.md");
+  assert.equal(required(f.w.document.querySelector("article h1")).textContent, "Plan heading");
   assert.equal(f.w.location.pathname, before);
   app.dispose();
   f.dom.window.close();
 });
 
-// @scenario specs/behaviours/markdown-and-code.feature: A local link resolves from its document or from the workspace root
-for (const [link, target] of [
+/** @type {Array<[string, string]>} */
+const linkCases = [
   ["plan.md", "plan.md"],
   ["notes/todo.md", "notes/todo.md"],
-]) {
+];
+// @scenario specs/behaviours/markdown-and-code.feature: A local link resolves from its document or from the workspace root
+for (const [link, target] of linkCases) {
   test(`behaviour render: a link to ${target} opens ${target} in the viewer`, async () => {
     const f = behaviourRenderFixture({
       files: {
@@ -269,9 +313,11 @@ for (const [link, target] of [
     });
     const app = await boot(f.w);
     await behaviourRenderSettle();
-    f.w.document.querySelector("a[data-file]").click();
+    const anchor = f.w.document.querySelector("a[data-file]");
+    assert.ok(anchor instanceof f.w.HTMLAnchorElement);
+    anchor.click();
     await behaviourRenderSettle();
-    assert.equal(f.w.document.querySelector(".file-title").textContent, target);
+    assert.equal(required(f.w.document.querySelector(".file-title")).textContent, target);
     app.dispose();
     f.dom.window.close();
   });
@@ -286,7 +332,7 @@ test("behaviour render: a mailto link keeps its address and opens no new tab", a
   });
   const app = await boot(f.w);
   await behaviourRenderSettle();
-  const link = f.w.document.getElementById("mail");
+  const link = required(f.w.document.getElementById("mail"));
   assert.equal(link.getAttribute("href"), "mailto:team@example.org");
   assert.equal(link.getAttribute("target"), null);
   assert.equal(link.getAttribute("rel"), null);
@@ -294,8 +340,8 @@ test("behaviour render: a mailto link keeps its address and opens no new tab", a
   f.dom.window.close();
 });
 
-// @scenario specs/behaviours/markdown-and-code.feature: Code blocks and plain text previews have a Copy button
-for (const [label, file] of [
+/** @type {Array<[string, {path: string, kind: string, url: string, html?: string, text?: string}]>} */
+const copyCases = [
   ["a document holds a fenced code block", behaviourRenderMarkdown("<pre><code>fenced</code></pre>")],
   [
     "the workspace holds notes.txt, a plain text file",
@@ -306,7 +352,9 @@ for (const [label, file] of [
       url: "api/raw?path=notes.txt",
     },
   ],
-]) {
+];
+// @scenario specs/behaviours/markdown-and-code.feature: Code blocks and plain text previews have a Copy button
+for (const [label, file] of copyCases) {
   test(`behaviour render: ${label} has a Copy button`, async () => {
     const f = behaviourRenderFixture({
       files: label.startsWith("a document") ? { "doc.md": file } : { "notes.txt": file },
@@ -353,8 +401,8 @@ test("behaviour render: a file that is not valid UTF-8 says it is available to d
   });
   const app = await boot(f.w);
   await behaviourRenderSettle();
-  const panel = f.w.document.querySelector("#panel");
-  assert.ok(panel.textContent.includes("This file is available to download."));
+  const panel = required(f.w.document.querySelector("#panel"));
+  assert.ok(required(panel.textContent).includes("This file is available to download."));
   assert.equal(f.w.document.querySelector("#panel a[href*='download=1']") !== null, true);
   app.dispose();
   f.dom.window.close();
