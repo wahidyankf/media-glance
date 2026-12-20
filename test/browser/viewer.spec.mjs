@@ -26,6 +26,30 @@ async function fixtureInfo(page, fixtureUrl) {
   return { viewerUrl: info.viewerUrl };
 }
 
+// These journeys observe the subscription but suppress the initial open refresh while they inspect scroll state.
+function suppressInitialOpen() {
+  const Source = globalThis.EventSource;
+  globalThis.EventSource = class extends Source {
+    /**
+     * @param {string} type
+     * @param {unknown} listener
+     * @param {boolean | AddEventListenerOptions} [options]
+     */
+    addEventListener(type, listener, options) {
+      if (type === "open") {
+        globalThis.liveSubscribed = true;
+        return;
+      }
+      /** @type {unknown} */
+      const add = Reflect.get(Source.prototype, "addEventListener");
+      if (typeof add !== "function") {
+        throw new TypeError("Expected native event registration");
+      }
+      Reflect.apply(add, this, [type, listener, options]);
+    }
+  };
+}
+
 test("fixture information requires a loopback viewer URL", async ({ page }) => {
   let body = '{"viewerUrl":"http://127.0.0.1:57300/v/token/"}';
   const server = createServer((_request, response) => {
@@ -307,18 +331,7 @@ test("sidebar toggle hides the explorer, keeps document scroll, and persists acr
     // The app subscribes to live updates only after its initial render has
     // settled. Dropping the stream's open listener keeps the open-triggered
     // refresh from restoring an older document scroll during this case.
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          if (type === "open") {
-            globalThis.liveSubscribed = true;
-            return;
-          }
-          super.addEventListener(type, listener, options);
-        }
-      };
-    });
+    await page.addInitScript(suppressInitialOpen);
     await page.goto(info.viewerUrl);
     await page.waitForFunction(() => globalThis.liveSubscribed);
     const layout = page.locator(".layout");
@@ -382,18 +395,7 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
     const info = await fixtureInfo(page, ready.fixtureUrl);
     // Same live-subscription gate as the sidebar toggle journey, so the
     // open-triggered refresh cannot restore an older document scroll.
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          if (type === "open") {
-            globalThis.liveSubscribed = true;
-            return;
-          }
-          super.addEventListener(type, listener, options);
-        }
-      };
-    });
+    await page.addInitScript(suppressInitialOpen);
     await page.goto(info.viewerUrl);
     await page.waitForFunction(() => globalThis.liveSubscribed);
     const layout = page.locator(".layout");
@@ -475,6 +477,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
     address.searchParams.set("file", "zz-selected/nested/er-styles.md");
     await page.addInitScript(() => {
       const Source = globalThis.EventSource;
+      /** @type {Array<() => void>} */
       const pending = [];
       let holdOpen = true;
       globalThis.releaseInitialEROpen = () => {
@@ -482,20 +485,32 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
         for (const callback of pending.splice(0)) callback();
       };
       globalThis.EventSource = class extends Source {
+        /**
+         * @param {string} type
+         * @param {unknown} listener
+         * @param {boolean | AddEventListenerOptions} [options]
+         */
         addEventListener(type, listener, options) {
-          super.addEventListener(
-            type,
-            type === "open"
-              ? (event) => {
-                  const apply = () => listener.call(this, event);
-                  if (holdOpen) {
-                    pending.push(apply);
-                    globalThis.initialEROpenQueued = true;
-                  } else apply();
-                }
-              : listener,
-            options
-          );
+          /** @param {Event} event */
+          const onOpen = (event) => {
+            const apply = () => {
+              if (typeof listener !== "function") {
+                throw new TypeError("Expected the open listener");
+              }
+              Reflect.apply(listener, this, [event]);
+            };
+            if (holdOpen) {
+              pending.push(apply);
+              globalThis.initialEROpenQueued = true;
+            } else apply();
+          };
+          const wrapped = type === "open" ? onOpen : listener;
+          /** @type {unknown} */
+          const add = Reflect.get(Source.prototype, "addEventListener");
+          if (typeof add !== "function") {
+            throw new TypeError("Expected native event registration");
+          }
+          Reflect.apply(add, this, [type, wrapped, options]);
         }
       };
       let renders = 0;
@@ -509,11 +524,13 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
             render: async (...args) => {
               const result = await mermaid.render(...args);
               // Hold the first SSE refresh before its first and fifth SVGs attach.
-              if ([6, 10].includes(++renders))
-                await new Promise((resolve) => {
-                  globalThis.pendingERRender = renders;
-                  globalThis.releaseERRender = resolve;
-                });
+              if ([6, 10].includes(++renders)) {
+                /** @type {PromiseWithResolvers<void>} */
+                const gate = Promise.withResolvers();
+                globalThis.pendingERRender = renders;
+                globalThis.releaseERRender = gate.resolve;
+                await gate.promise;
+              }
               return result;
             },
           },
@@ -983,6 +1000,7 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
 
 test("bundled free fonts load offline for prose, controls, code, Mermaid and native MathML", async ({ page }) => {
   const fixture = createFixture(resolve("build/media-glance"));
+  /** @type {string[]} */
   const outbound = [];
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -1090,6 +1108,7 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
     const info = await fixtureInfo(page, ready.fixtureUrl);
     await page.addInitScript(() => {
       const Source = globalThis.EventSource;
+      /** @type {Array<() => void>} */
       const pending = [];
       let holdOpen = true;
       globalThis.releaseInitialOpen = () => {
@@ -1097,20 +1116,32 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
         for (const callback of pending.splice(0)) callback();
       };
       globalThis.EventSource = class extends Source {
+        /**
+         * @param {string} type
+         * @param {unknown} listener
+         * @param {boolean | AddEventListenerOptions} [options]
+         */
         addEventListener(type, listener, options) {
-          super.addEventListener(
-            type,
-            type === "open"
-              ? (event) => {
-                  const apply = () => listener.call(this, event);
-                  if (holdOpen) {
-                    pending.push(apply);
-                    globalThis.initialOpenQueued = true;
-                  } else apply();
-                }
-              : listener,
-            options
-          );
+          /** @param {Event} event */
+          const onOpen = (event) => {
+            const apply = () => {
+              if (typeof listener !== "function") {
+                throw new TypeError("Expected the open listener");
+              }
+              Reflect.apply(listener, this, [event]);
+            };
+            if (holdOpen) {
+              pending.push(apply);
+              globalThis.initialOpenQueued = true;
+            } else apply();
+          };
+          const wrapped = type === "open" ? onOpen : listener;
+          /** @type {unknown} */
+          const add = Reflect.get(Source.prototype, "addEventListener");
+          if (typeof add !== "function") {
+            throw new TypeError("Expected native event registration");
+          }
+          Reflect.apply(add, this, [type, wrapped, options]);
         }
       };
       let renders = 0;
@@ -1123,10 +1154,12 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
             initialize: (config) => mermaid.initialize(config),
             render: async (...args) => {
               const result = await mermaid.render(...args);
-              if (++renders === 2)
-                await new Promise((resolve) => {
-                  globalThis.releaseSecondMathRender = resolve;
-                });
+              if (++renders === 2) {
+                /** @type {PromiseWithResolvers<void>} */
+                const gate = Promise.withResolvers();
+                globalThis.releaseSecondMathRender = gate.resolve;
+                await gate.promise;
+              }
               return result;
             },
           },
@@ -1141,7 +1174,12 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
     await page.waitForFunction(() => globalThis.initialOpenQueued, undefined, {
       timeout: 10000,
     });
-    await page.evaluate(() => globalThis.releaseInitialOpen());
+    await page.evaluate(() => {
+      if (!globalThis.releaseInitialOpen) {
+        throw new Error("Expected initial event release");
+      }
+      globalThis.releaseInitialOpen();
+    });
     await page.waitForFunction(() => typeof globalThis.releaseSecondMathRender === "function", undefined, {
       timeout: 10000,
     });
@@ -1150,7 +1188,12 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
       () => null,
       (error) => error
     );
-    await page.evaluate(() => globalThis.releaseSecondMathRender());
+    await page.evaluate(() => {
+      if (!globalThis.releaseSecondMathRender) {
+        throw new Error("Expected math render release");
+      }
+      globalThis.releaseSecondMathRender();
+    });
     expect(await outcome).toBeNull();
     expect(await page.locator(".mermaid math").count()).toBeGreaterThan(0);
   } finally {
