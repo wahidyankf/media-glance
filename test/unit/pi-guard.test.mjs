@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { judge } from "../../scripts/pi-guard.mjs";
 
-const refused =
-  "Repository secret policy could not judge this call; tool refused.";
+const refused = "Repository secret policy could not judge this call; tool refused.";
 
 // A host double: the paths that exist, where links lead, and what the endpoint answers.
-function host({
-  exists = ["/repo"],
-  links = {},
-  answer = { status: 0, stdout: "" },
-} = {}) {
+/**
+ * @typedef {{command: string, args: string[], options: {input: string, encoding: string, timeout: number}}} EndpointCall
+ */
+/**
+ * @param {{exists?: string[], links?: Record<string, string>, answer?: {status: number | null, stdout: string, error?: Error}}} [config]
+ * @returns {{calls: EndpointCall[], homedir: () => string, existsSync: (path: string) => boolean,
+ *   realpathSync: (path: string) => string, spawnSync: (command: string, args: string[], options: EndpointCall["options"]) => {status: number | null, stdout: string, error?: Error}}} The host double.
+ */
+function host({ exists = ["/repo"], links = {}, answer = { status: 0, stdout: "" } } = {}) {
+  /** @type {EndpointCall[]} */
   const calls = [];
   return {
     calls,
@@ -23,18 +27,40 @@ function host({
     },
   };
 }
-const sent = (io) => JSON.parse(io.calls.at(-1).options.input);
+/**
+ * @param {ReturnType<typeof host>} io
+ * @returns {{tool_input: Record<string, unknown>, tool_name: string}} The decoded endpoint request.
+ */
+const sent = (io) => {
+  const last = io.calls.at(-1);
+  assert.ok(last, "Expected an endpoint request");
+  /** @type {unknown} */
+  const record = JSON.parse(last.options.input);
+  assert.ok(typeof record === "object" && record !== null);
+  /** @type {unknown} */
+  const input = Reflect.get(record, "tool_input");
+  /** @type {unknown} */
+  const name = Reflect.get(record, "tool_name");
+  assert.ok(typeof input === "object" && input !== null && !Array.isArray(input));
+  assert.ok(typeof name === "string");
+  /** @type {Record<string, unknown>} */
+  const toolInput = Object.fromEntries(Object.entries(input));
+  return { ...record, tool_input: toolInput, tool_name: name };
+};
+/**
+ * @param {string} tool
+ * @param {Record<string, unknown>} input
+ * @param {ReturnType<typeof host>} io
+ * @returns {string} The guard decision.
+ */
 const ask = (tool, input, io) => judge("/repo/", "/repo", tool, input, io);
 
 test("a silent endpoint allows the call, and it is asked as the Pi harness", () => {
   const io = host();
   assert.equal(ask("read", { path: "docs/a.md" }, io), "");
+  assert.ok(io.calls[0]);
   assert.equal(io.calls[0].command, "/bin/bash");
-  assert.deepEqual(io.calls[0].args, [
-    "/repo/scripts/agent-policy-hook.sh",
-    "--harness",
-    "pi",
-  ]);
+  assert.deepEqual(io.calls[0].args, ["/repo/scripts/agent-policy-hook.sh", "--harness", "pi"]);
   assert.deepEqual(sent(io), {
     hook_event_name: "PreToolUse",
     tool_input: { path: "docs/a.md", resolved_path: "docs/a.md" },
@@ -136,8 +162,7 @@ test("a call the endpoint cannot judge is refused", () => {
     { status: null, stdout: "" },
     { status: 0, stdout: "", error: new Error("timed out") },
   ];
-  for (const answer of answers)
-    assert.equal(ask("read", { path: "a" }, host({ answer })), refused);
+  for (const answer of answers) assert.equal(ask("read", { path: "a" }, host({ answer })), refused);
   assert.equal(ask("bash", {}, host()), refused);
   assert.equal(ask("read", { path: "file://other/x" }, host()), refused);
 });
