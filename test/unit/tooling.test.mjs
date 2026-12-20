@@ -18,11 +18,20 @@ const options = (run, fs, extra = {}) => ({
 });
 
 // A fresh in-memory tree rooted at /repo for one case.
+/**
+ * @template T - Return type of the fixture callback.
+ * @param {(root: string, fs: ReturnType<typeof memoryFs>) => T} fn
+ * @returns {T} The fixture callback result.
+ */
 function scratch(fn) {
   const fs = memoryFs();
   fs.mkdirSync("/repo", { recursive: true });
   return fn("/repo", fs);
 }
+/**
+ * @param {ReturnType<typeof memoryFs>} fs
+ * @param {string} root
+ */
 function source(fs, root) {
   for (const dir of [
     "scripts",
@@ -73,6 +82,10 @@ function reports(fs, root, alter = {}) {
     )
   );
 }
+/**
+ * @param {ReturnType<typeof memoryFs>} fs
+ * @param {string} root
+ */
 function vendorFixture(fs, root) {
   source(fs, root);
   fs.writeFileSync(
