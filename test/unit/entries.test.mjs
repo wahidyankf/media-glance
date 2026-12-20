@@ -4,6 +4,11 @@ import { JSDOM } from "jsdom";
 import { runCli } from "../../scripts/cli.mjs";
 import { mediaViewers } from "#web/media.js";
 
+/** @type {import("../../web/app.js").AppHost["matchMedia"]} */
+const fixtureMatchMedia = () => ({ matches: false });
+/** @type {import("../../web/app.js").AppHost["fetch"]} */
+const fixtureFetch = async (route) => Response.json(route === "api/info" ? { root: "/fixture" } : { entries: [] });
+
 class StubEventSource {
   addEventListener() {}
   close() {}
@@ -15,16 +20,19 @@ test("browser module entry initializes and releases the native window controller
     { url: "http://127.0.0.1:57300/v/token/" }
   );
   const w = dom.window;
-  w.matchMedia = () => ({ matches: false });
-  w.fetch = async (route) => ({
-    ok: true,
-    json: async () => (route === "api/info" ? { root: "/fixture" } : { entries: [] }),
+  const host = Object.assign(w, {
+    CSS: { escape: String },
+    EventSource: StubEventSource,
+    fetch: fixtureFetch,
+    matchMedia: fixtureMatchMedia,
+    mediaViewers,
   });
-  w.EventSource = StubEventSource;
   try {
     const { start } = await import("../../web/start.js");
-    await start(w);
-    assert.match(w.document.querySelector("#panel").textContent, /Choose a file/);
+    await start(host);
+    const panel = w.document.querySelector("#panel");
+    assert.ok(panel);
+    assert.match(panel.textContent, /Choose a file/);
     w.dispatchEvent(new w.Event("pagehide"));
   } finally {
     dom.window.close();
@@ -32,10 +40,13 @@ test("browser module entry initializes and releases the native window controller
 });
 
 test("CLI invalid usage produces failure status and diagnostic", () => {
+  /** @type {unknown[]} */
   const messages = [];
   const code = runCli([], "/repo", (value) => messages.push(value));
   assert.equal(code, 1);
-  assert.match(messages[0], /Usage/);
+  const [message] = messages;
+  assert.ok(typeof message === "string");
+  assert.match(message, /Usage/);
 });
 
 await test("viewer reports a missing required control before starting", async () => {
