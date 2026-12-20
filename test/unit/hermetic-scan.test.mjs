@@ -1,21 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  hermeticFindings,
-  luaUnitSpecs,
-  runScan,
-  scanSource,
-} from "../../scripts/hermetic-scan.mjs";
+import { hermeticFindings, luaUnitSpecs, runScan, scanSource } from "../../scripts/hermetic-scan.mjs";
 
 // Banned text is joined from parts, so this file never holds a literal banned call for the scan to flag.
+/**
+ * @param {...string} parts
+ * @returns {string} The assembled source text.
+ */
 const call = (...parts) => parts.join("");
 
+/**
+ * @param {Record<string, string>} files
+ * @returns {Parameters<typeof hermeticFindings>[0]} The in-memory scan IO.
+ */
 function fakeIo(files) {
   return {
     readText(path) {
-      if (!Object.hasOwn(files, path))
+      const value = files[path];
+      if (!Object.hasOwn(files, path) || value === undefined) {
         throw new Error(`no fixture for ${path}`);
-      return files[path];
+      }
+      return value;
     },
     listDir(directory) {
       const prefix = `${directory}/`;
@@ -27,7 +32,12 @@ function fakeIo(files) {
   };
 }
 
+/**
+ * @param {Record<string, string>} [overrides]
+ * @returns {Record<string, string>} The Lua spec contents.
+ */
 function luaSpecs(overrides = {}) {
+  /** @type {Record<string, string>} */
   const files = {};
   for (const spec of luaUnitSpecs) files[spec] = "";
   return { ...files, ...overrides };
@@ -50,17 +60,11 @@ test("a Lua spec that calls io or os is a finding that names the path, the line,
   const io = fakeIo(
     luaSpecs({
       "test/lua/core.lua": "local ok = true\nlocal f = io.open('x')\n",
-    }),
+    })
   );
-  assert.deepEqual(hermeticFindings(io), [
-    { path: "test/lua/core.lua", line: 2, call: "io.open" },
-  ]);
-  const osUse = fakeIo(
-    luaSpecs({ "test/lua/copy.lua": "print(os.getenv('HOME'))" }),
-  );
-  assert.deepEqual(hermeticFindings(osUse), [
-    { path: "test/lua/copy.lua", line: 1, call: "os.getenv" },
-  ]);
+  assert.deepEqual(hermeticFindings(io), [{ path: "test/lua/core.lua", line: 2, call: "io.open" }]);
+  const osUse = fakeIo(luaSpecs({ "test/lua/copy.lua": "print(os.getenv('HOME'))" }));
+  assert.deepEqual(hermeticFindings(osUse), [{ path: "test/lua/copy.lua", line: 1, call: "os.getenv" }]);
 });
 
 test("a dotted call of a real host API is a finding, while an assignment of a stub is allowed", () => {
@@ -89,7 +93,7 @@ test("a dotted call of a real host API is a finding, while an assignment of a st
       [9, "vim.cmd.edit"],
       [10, "vim.cmd('edit"],
       [11, "vim.loop.now("],
-    ],
+    ]
   );
 });
 
@@ -97,7 +101,7 @@ test("comment lines are not scanned", () => {
   const io = fakeIo(
     luaSpecs({
       "test/lua/unit.lua": "-- io.open is not called here\n--[[ os.exit() ]]\n",
-    }),
+    })
   );
   assert.deepEqual(hermeticFindings(io), []);
 });
@@ -121,11 +125,7 @@ test("a JavaScript unit test that reads the clock, randomness, or process ID is 
     "test/unit/memory-fs.mjs": `const i = ${call("Date", ".now();")}\n`,
   });
   assert.deepEqual(
-    hermeticFindings(io).map((finding) => [
-      finding.path,
-      finding.line,
-      finding.call,
-    ]),
+    hermeticFindings(io).map((finding) => [finding.path, finding.line, finding.call]),
     [
       ["test/unit/clock.test.mjs", 1, call("Date", ".now(")],
       ["test/unit/clock.test.mjs", 2, call("new ", "Date(")],
@@ -133,25 +133,20 @@ test("a JavaScript unit test that reads the clock, randomness, or process ID is 
       ["test/unit/id.test.mjs", 2, call("crypto", ".randomBytes(")],
       ["test/unit/random.test.mjs", 1, call("Math", ".random(")],
       ["test/unit/random.test.mjs", 2, call("perf", "ormance", ".now(")],
-    ],
+    ]
   );
 });
 
 test("runScan prints one line per finding and fails, or prints a summary and passes", () => {
+  /** @type {string[]} */
   const dirty = [];
-  const failed = runScan(
-    fakeIo(luaSpecs({ "test/lua/core.lua": "io.open('x')\n" })),
-    (line) => dirty.push(line),
-  );
+  const failed = runScan(fakeIo(luaSpecs({ "test/lua/core.lua": "io.open('x')\n" })), (line) => dirty.push(line));
   assert.equal(failed, 1);
-  assert.deepEqual(dirty, [
-    "test/lua/core.lua:1: banned call io.open in a unit test",
-  ]);
+  assert.deepEqual(dirty, ["test/lua/core.lua:1: banned call io.open in a unit test"]);
 
+  /** @type {string[]} */
   const clean = [];
   const passed = runScan(fakeIo(luaSpecs()), (line) => clean.push(line));
   assert.equal(passed, 0);
-  assert.deepEqual(clean, [
-    "hermetic scan: 7 Lua specs and 0 JavaScript unit tests are clean",
-  ]);
+  assert.deepEqual(clean, ["hermetic scan: 7 Lua specs and 0 JavaScript unit tests are clean"]);
 });
