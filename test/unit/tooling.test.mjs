@@ -105,6 +105,8 @@ test("coverage uses raw independent metrics and rejects every language below thr
     source(fs, root);
     reports(fs, root);
     const result = checkCoverage(root, 0, fs);
+    assert.ok(result.lua);
+    assert.ok(result.js);
     assert.equal(result.lua.percent, 99);
     assert.equal(result.js.total, 200);
     for (const lang of ["go", "lua", "js"]) {
