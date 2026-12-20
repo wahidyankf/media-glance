@@ -10,8 +10,17 @@ const SHA_C = "c".repeat(40);
 const scanner = "scripts/public-safety/check.sh";
 
 // A dependency set that records every process, directory change, and git read.
+/**
+ * @typedef {{command: string, args: string[], options: import("node:child_process").SpawnSyncOptions}} CommandCall
+ * @typedef {{command?: string, args?: string[], options?: import("node:child_process").SpawnSyncOptions,
+ *   mkdir?: string, remove?: string, git?: string[]}} RecordedCall
+ * @param {Partial<import("../../scripts/gate-runner.mjs").GateDeps>} [overrides]
+ * @returns {import("../../scripts/gate-runner.mjs").GateDeps & {calls: RecordedCall[]}} Fixture dependencies.
+ */
 function fakeDeps(overrides = {}) {
+  /** @type {RecordedCall[]} */
   const calls = [];
+  /** @type {import("../../scripts/gate-runner.mjs").GateDeps & {calls: RecordedCall[]}} */
   const deps = {
     root: "/repo",
     calls,
@@ -39,7 +48,28 @@ function fakeDeps(overrides = {}) {
   };
   return deps;
 }
-const commandsOf = (deps) => deps.calls.filter((call) => call.command);
+/**
+ * @param {RecordedCall} call
+ * @returns {call is RecordedCall & CommandCall} Whether this record is a process call.
+ */
+function isCommand(call) {
+  if (call.command === undefined) {
+    return false;
+  }
+  assert.ok(call.args !== undefined && call.options !== undefined, "Expected command arguments and options");
+  return true;
+}
+/**
+ * @param {ReturnType<typeof fakeDeps>} deps
+ * @returns {CommandCall[]} The recorded process calls.
+ */
+const commandsOf = (deps) => deps.calls.filter(isCommand);
+
+await test("command records must include their arguments and options", () => {
+  const deps = fakeDeps();
+  deps.calls.push({ command: "pnpm" });
+  assert.throws(() => commandsOf(deps), /Expected command arguments and options/u);
+});
 
 test("parseGateArgs reads the surface and each selector flag", () => {
   assert.deepEqual(parseGateArgs(["pull-request", "--entry", "lint-format", "--base", SHA_A, "--head", SHA_B]), {
@@ -62,13 +92,18 @@ test("parseGateArgs refuses an unknown option and a flag without a value", () =>
 });
 
 test("pushRanges scans an update from its remote commit to its local commit", () => {
+  /** @type {Array<[string, string]>} */
   const seen = [];
-  const ranges = pushRanges(`refs/heads/main ${SHA_A} refs/heads/main ${SHA_B}\n`, (...args) => seen.push(args));
+  const ranges = pushRanges(`refs/heads/main ${SHA_A} refs/heads/main ${SHA_B}\n`, (head, ref) => {
+    seen.push([head, ref]);
+    return SHA_C;
+  });
   assert.deepEqual(ranges, [{ base: SHA_B, head: SHA_A }]);
   assert.deepEqual(seen, []);
 });
 
 test("pushRanges starts a new branch at its merge base with origin/main", () => {
+  /** @type {Array<[string, string]>} */
   const seen = [];
   const ranges = pushRanges(`refs/heads/new ${SHA_A} refs/heads/new ${ZERO}`, (head, ref) => {
     seen.push([head, ref]);
@@ -94,6 +129,7 @@ test("a hook surface runs its one entry and names the command it runs", () => {
   const deps = fakeDeps();
   runSurface({ surface: "pre-commit" }, deps);
   const [call] = commandsOf(deps);
+  assert.ok(call);
   assert.equal(call.command, "pnpm");
   assert.deepEqual(call.args, ["exec", "lint-staged"]);
   assert.equal(call.options.cwd, "/repo");
@@ -106,7 +142,9 @@ test("commit-msg needs the message file and lints exactly that file", () => {
   );
   const deps = fakeDeps();
   runSurface({ surface: "commit-msg", messageFile: "/repo/.git/MSG" }, deps);
-  assert.deepEqual(commandsOf(deps)[0].args, ["exec", "commitlint", "--edit", "/repo/.git/MSG"]);
+  const [call] = commandsOf(deps);
+  assert.ok(call);
+  assert.deepEqual(call.args, ["exec", "commitlint", "--edit", "/repo/.git/MSG"]);
 });
 
 test("pre-push scans each pushed range with the public-safety scanner", () => {
@@ -116,6 +154,7 @@ test("pre-push scans each pushed range with the public-safety scanner", () => {
   });
   runSurface({ surface: "pre-push", pushUpdatesStdin: true }, deps);
   const [scan] = commandsOf(deps);
+  assert.ok(scan?.options.env);
   assert.equal(scan.args.length, 0);
   assert.equal(scan.command, scanner);
   assert.equal(scan.options.env.RHINO_GATE_SURFACE, "pre-push");
@@ -129,8 +168,12 @@ test("pre-push with a new branch scans from the merge base the git reader return
     readStdin: () => `refs/heads/new ${SHA_A} refs/heads/new ${ZERO}`,
   });
   runSurface({ surface: "pre-push", pushUpdatesStdin: true }, deps);
-  assert.deepEqual(deps.calls.find((call) => call.git).git, ["merge-base", SHA_A, "origin/main"]);
-  assert.equal(commandsOf(deps)[0].options.env.PUBLIC_SAFETY_BASE, SHA_C);
+  const git = deps.calls.find((call) => call.git);
+  assert.ok(git);
+  assert.deepEqual(git.git, ["merge-base", SHA_A, "origin/main"]);
+  const [scan] = commandsOf(deps);
+  assert.ok(scan?.options.env);
+  assert.equal(scan.options.env.PUBLIC_SAFETY_BASE, SHA_C);
 });
 
 test("an unknown surface or entry is refused by name", () => {
@@ -164,6 +207,7 @@ test("lint-format hands the captured Neovim runtime to the Lua language server",
   });
   runSurface({ surface: "pull-request", entry: "lint-format" }, deps);
   const server = commandsOf(deps).find((call) => call.command.endsWith("lua-language-server"));
+  assert.ok(server?.options.env);
   assert.equal(server.options.env.VIMRUNTIME, "/rt");
   assert.ok(deps.calls.some((call) => call.mkdir === "/repo/.coverage"));
 });
@@ -227,6 +271,8 @@ test("leak-scan-range screens the tree, then the declared range", () => {
     deps
   );
   const [tree, range] = commandsOf(deps);
+  assert.ok(tree?.options.env);
+  assert.ok(range?.options.env);
   assert.equal(tree.options.env.RHINO_GATE_SURFACE, "pull-request");
   assert.equal(tree.options.env.PUBLIC_SAFETY_BASE, undefined);
   assert.equal(range.options.env.PUBLIC_SAFETY_BASE, SHA_A);
@@ -244,16 +290,21 @@ test("commit-messages lints the declared range and wiring runs the runner check"
     },
     deps
   );
-  assert.deepEqual(commandsOf(deps)[0].args.slice(-4), ["--from", SHA_A, "--to", SHA_B]);
+  const [message] = commandsOf(deps);
+  assert.ok(message);
+  assert.deepEqual(message.args.slice(-4), ["--from", SHA_A, "--to", SHA_B]);
   const wiring = fakeDeps();
   runSurface({ surface: "pull-request", entry: "wiring" }, wiring);
-  assert.deepEqual(commandsOf(wiring)[0].args, ["scripts/cli.mjs", "wiring"]);
+  const [call] = commandsOf(wiring);
+  assert.ok(call);
+  assert.deepEqual(call.args, ["scripts/cli.mjs", "wiring"]);
 });
 
 test("the scheduled surface runs the real installer test under nvim", () => {
   const deps = fakeDeps();
   runSurface({ surface: "scheduled" }, deps);
   const [call] = commandsOf(deps);
+  assert.ok(call);
   assert.equal(call.command, "nvim");
   assert.deepEqual(call.args, ["--headless", "-u", "NONE", "-l", "test/lua/e2e.lua"]);
 });
