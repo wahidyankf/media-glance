@@ -4,6 +4,52 @@ import { JSDOM } from "jsdom";
 import { boot } from "../../web/app.js";
 import { mediaViewers } from "../../web/media.js";
 
+/**
+ * @template {Element} T - Element type.
+ * @param {T | null} element
+ * @returns {T}
+ */
+function requiredElement(element) {
+  assert.ok(element, "Expected fixture element to exist");
+  return element;
+}
+
+/**
+ * @param {Element | null} element
+ * @returns {HTMLElement} The required HTML element.
+ */
+function requiredHtml(element) {
+  const node = requiredElement(element);
+  const window = node.ownerDocument.defaultView;
+  assert.ok(window, "Expected fixture document to have a window");
+  assert.ok(node instanceof window.HTMLElement, "Expected an HTML element");
+  return node;
+}
+
+/**
+ * @param {Element | null} element
+ * @returns {HTMLDialogElement} The required dialog.
+ */
+function requiredDialog(element) {
+  const node = requiredElement(element);
+  const window = node.ownerDocument.defaultView;
+  assert.ok(window, "Expected fixture document to have a window");
+  assert.ok(node instanceof window.HTMLDialogElement, "Expected a dialog element");
+  return node;
+}
+
+/**
+ * @param {Element | null} element
+ * @returns {HTMLAnchorElement} The required anchor.
+ */
+function requiredAnchor(element) {
+  const node = requiredElement(element);
+  const window = node.ownerDocument.defaultView;
+  assert.ok(window, "Expected fixture document to have a window");
+  assert.ok(node instanceof window.HTMLAnchorElement, "Expected an anchor element");
+  return node;
+}
+
 function fixture(files = {}, tree = []) {
   const dom = new JSDOM(
     '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>',
@@ -20,7 +66,13 @@ function fixture(files = {}, tree = []) {
   w.HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  const CSS = { escape: (v) => v };
+  const CSS = {
+    /**
+     * @param {string} value
+     * @returns {string} The unchanged fixture selector.
+     */
+    escape: (value) => value,
+  };
   w.matchMedia = () => ({ matches: false });
   let requests = [],
     streams = [],
@@ -84,6 +136,11 @@ function fixture(files = {}, tree = []) {
   w.loadMermaid = async () => ({
     default: {
       initialize() {},
+      /**
+       * @param {string} id
+       * @param {string} source
+       * @returns {Promise<{svg: string}>} The rendered fixture diagram.
+       */
       async render(id, source) {
         if (source === "bad") throw new Error("syntax");
         return { svg: '<svg viewBox="0 0 100 100"></svg>' };
@@ -117,6 +174,10 @@ async function settle() {
   // The fixture runs its events on promise chains, not timers, so yielding a fixed number of turns drains them.
   for (let turn = 0; turn < 100; turn += 1) await null;
 }
+/**
+ * @param {string} html
+ * @returns {{path: string, kind: string, html: string, url: string}} The fixture document.
+ */
 const markdown = (html) => ({
   path: "doc.md",
   kind: "markdown",
@@ -140,12 +201,16 @@ test("external HTTP links request a separate context safely, preserving local an
   });
   const app = await boot(f.w);
   for (const id of ["http", "https", "auto", "linked"]) {
-    const link = f.w.document.getElementById(id);
+    const link = requiredAnchor(f.w.document.getElementById(id));
     assert.equal(link.target, "_blank", `${id} should request a separate browsing context`);
     assert.equal(link.rel, "noopener noreferrer", `${id} should protect the opener and referrer`);
   }
   for (const id of ["local", "mail", "anchor", "relative"])
-    assert.equal(f.w.document.getElementById(id).target, "", `${id} must keep its existing navigation semantics`);
+    assert.equal(
+      requiredAnchor(f.w.document.getElementById(id)).target,
+      "",
+      `${id} must keep its existing navigation semantics`
+    );
   assert.equal(f.w.location.search, "?file=doc.md");
   app.dispose();
   f.dom.window.close();
@@ -238,14 +303,14 @@ test("theme changes re-render Mermaid and preserve file, document scroll, explor
   };
   const app = await boot(f.w);
   const address = f.w.location.href;
-  f.w.document.getElementById("panel").scrollTop = 80;
-  f.w.document.querySelector("nav").scrollTop = 60;
-  f.w.document.getElementById("theme-toggle").click();
+  requiredElement(f.w.document.getElementById("panel")).scrollTop = 80;
+  requiredElement(f.w.document.querySelector("nav")).scrollTop = 60;
+  requiredElement(f.w.document.getElementById("theme-toggle")).click();
   await settle();
   assert.deepEqual(themes, ["dark", "default"]);
   assert.equal(f.w.location.href, address);
-  assert.equal(f.w.document.getElementById("panel").scrollTop, 80);
-  assert.equal(f.w.document.querySelector("nav").scrollTop, 60);
+  assert.equal(requiredElement(f.w.document.getElementById("panel")).scrollTop, 80);
+  assert.equal(requiredElement(f.w.document.querySelector("nav")).scrollTop, 60);
   assert.equal(states.at(-1), states[0]);
   assert.equal(states.at(-1).items.get("saved").zoom, 2);
   assert.equal(states.at(-1).expanded, "saved");
@@ -288,7 +353,7 @@ test("expanded media has no theme selector and preserves the header-selected mod
     },
   });
   const app = await boot(f.w);
-  f.w.document.querySelector('[aria-label="Expand Example"]').click();
+  requiredHtml(f.w.document.querySelector('[aria-label="Expand Example"]')).click();
   assert.equal(
     f.w.document.querySelector(".media-dialog [data-theme-control]"),
     null,
@@ -300,11 +365,11 @@ test("expanded media has no theme selector and preserves the header-selected mod
   await settle();
   assert.equal(f.w.document.querySelector(".media-dialog [data-theme-control]"), null);
   assert.ok(f.w.document.querySelector(".media-dialog"), "live refresh preserves expanded media");
-  f.w.document.querySelector('[aria-label="Close expanded view"]').click();
-  f.w.document.getElementById("theme-toggle").click();
+  requiredHtml(f.w.document.querySelector('[aria-label="Close expanded view"]')).click();
+  requiredElement(f.w.document.getElementById("theme-toggle")).click();
   await settle();
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
-  f.w.document.querySelector('[aria-label="Expand Example"]').click();
+  requiredHtml(f.w.document.querySelector('[aria-label="Expand Example"]')).click();
   assert.equal(f.w.document.querySelector(".media-dialog [data-theme-control]"), null);
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
   app.dispose();
@@ -339,21 +404,21 @@ test("code copy uses exact rendered code, reports results and ignores obsolete p
   button.click();
   await settle();
   assert.deepEqual(copies, [code]);
-  assert.equal(f.w.document.querySelector("pre [role=status]").textContent, "Copied");
+  assert.equal(requiredElement(f.w.document.querySelector("pre [role=status]")).textContent, "Copied");
   assert.equal(button.disabled, false);
   f.w.navigator.clipboard.writeText = async () => {
     throw new Error("denied");
   };
   button.click();
   await settle();
-  assert.equal(f.w.document.querySelector("pre [role=status]").textContent, "Copy failed");
+  assert.equal(requiredElement(f.w.document.querySelector("pre [role=status]")).textContent, "Copy failed");
   Object.defineProperty(f.w.navigator, "clipboard", {
     configurable: true,
     value: undefined,
   });
   button.click();
   await settle();
-  assert.equal(f.w.document.querySelector("pre [role=status]").textContent, "Copy failed");
+  assert.equal(requiredElement(f.w.document.querySelector("pre [role=status]")).textContent, "Copy failed");
   let resolve;
   Object.defineProperty(f.w.navigator, "clipboard", {
     configurable: true,
@@ -374,7 +439,7 @@ test("code copy uses exact rendered code, reports results and ignores obsolete p
   resolve();
   await settle();
   assert.notEqual(fresh, button);
-  assert.equal(f.w.document.querySelector("pre [role=status]").textContent, "");
+  assert.equal(requiredElement(f.w.document.querySelector("pre [role=status]")).textContent, "");
   fresh.click();
   await settle();
   app.dispose();
@@ -501,9 +566,9 @@ test("latest theme wins during delayed Mermaid rendering and disposed pending lo
   });
   const app = await boot(f.w);
   hold = true;
-  f.w.document.getElementById("theme-toggle").click();
+  requiredElement(f.w.document.getElementById("theme-toggle")).click();
   await settle();
-  f.w.document.getElementById("theme-toggle").click();
+  requiredElement(f.w.document.getElementById("theme-toggle")).click();
   await settle();
   assert.equal(renders.length, 2);
   renders[1]();
@@ -511,7 +576,7 @@ test("latest theme wins during delayed Mermaid rendering and disposed pending lo
   renders[0]();
   await settle();
   assert.equal(f.w.document.documentElement.dataset.theme, "light");
-  assert.equal(f.w.document.querySelector("svg").dataset.renderedTheme, "default");
+  assert.equal(requiredElement(f.w.document.querySelector("svg")).dataset.renderedTheme, "default");
   app.dispose();
   f.dom.window.close();
 
@@ -564,7 +629,7 @@ test("boot renders selected markdown, revises local assets, follows internal lin
   );
   const app = await boot(f.w);
   assert.equal(f.w.document.title, "workspace · Workspace media");
-  assert.match(f.w.document.querySelector("img").src, /revision=/);
+  assert.match(requiredElement(f.w.document.querySelector("img")).src, /revision=/);
   assert.equal(f.w.document.querySelectorAll("img")[1].src, "https://example.com/a.png");
   const link = f.w.document.querySelector("a[data-file]");
   link.dispatchEvent(
@@ -577,7 +642,7 @@ test("boot renders selected markdown, revises local assets, follows internal lin
   assert.ok(f.w.document.querySelector("h1"));
   link.dispatchEvent(new f.w.MouseEvent("click", { bubbles: true, cancelable: true }));
   await settle();
-  assert.equal(f.w.document.querySelector("pre > code").textContent, "literal <b>");
+  assert.equal(requiredElement(f.w.document.querySelector("pre > code")).textContent, "literal <b>");
   f.w.history.replaceState(null, "", "?file=doc.md#top");
   f.w.dispatchEvent(new f.w.PopStateEvent("popstate"));
   await settle();
@@ -614,9 +679,9 @@ test("all standalone preview types, empty selection and file errors produce appr
     other.dom.window.close();
   }
   await app.navigate("");
-  assert.match(f.w.document.querySelector("#panel").textContent, /Choose a file/);
+  assert.match(requiredElement(f.w.document.querySelector("#panel")).textContent, /Choose a file/);
   await app.navigate("missing");
-  assert.match(f.w.document.querySelector(".error").textContent, /undefined/);
+  assert.match(requiredElement(f.w.document.querySelector(".error")).textContent, /undefined/);
   app.dispose();
   f.dom.window.close();
 });
@@ -642,14 +707,14 @@ test("recursive tree expands, collapses descendants, selects files and surfaces 
     await settle();
   };
   await click(".folder");
-  assert.equal(f.w.document.querySelector(".folder").getAttribute("aria-expanded"), "true");
+  assert.equal(requiredElement(f.w.document.querySelector(".folder")).getAttribute("aria-expanded"), "true");
   await click(".children .entry");
-  assert.equal(f.w.document.querySelector(".file-title").textContent, "nested/doc.md");
+  assert.equal(requiredElement(f.w.document.querySelector(".file-title")).textContent, "nested/doc.md");
   fail = true;
   await app.refresh();
-  assert.match(f.w.document.querySelector("#tree .error").textContent, /denied/);
+  assert.match(requiredElement(f.w.document.querySelector("#tree .error")).textContent, /denied/);
   await click(".folder");
-  assert.equal(f.w.document.querySelector(".folder").getAttribute("aria-expanded"), "false");
+  assert.equal(requiredElement(f.w.document.querySelector(".folder")).getAttribute("aria-expanded"), "false");
   app.dispose();
   f.dom.window.close();
 });
@@ -661,9 +726,9 @@ test("SSE recovers errors, ignores stale streams, coalesces refreshes and preser
   app.subscribe();
   assert.equal(f.streams.length, 1);
   await first.emit("watch-error", JSON.stringify({ message: "failed" }));
-  assert.equal(f.w.document.querySelector("#status").textContent, "failed");
+  assert.equal(requiredElement(f.w.document.querySelector("#status")).textContent, "failed");
   await first.emit("watch-error", "invalid");
-  assert.match(f.w.document.querySelector("#status").textContent, /watcher failed/);
+  assert.match(requiredElement(f.w.document.querySelector("#status")).textContent, /watcher failed/);
   await first.emit("error");
   assert.ok(first.closed);
   await f.timers[0]();
@@ -672,7 +737,7 @@ test("SSE recovers errors, ignores stale streams, coalesces refreshes and preser
   assert.equal(f.streams.length, 2);
   const second = f.streams[1];
   await second.emit("open");
-  assert.equal(f.w.document.querySelector("#status").textContent, "Live");
+  assert.equal(requiredElement(f.w.document.querySelector("#status")).textContent, "Live");
   second.listeners.change();
   second.listeners.change();
   await settle();
@@ -711,7 +776,7 @@ test("startup failure and out of order navigation cannot replace current content
   const f = fixture({ "doc.md": markdown("initial") });
   f.w.fetch = async () => ({ ok: false, text: async () => "unavailable" });
   const app = await boot(f.w);
-  assert.equal(f.w.document.querySelector("#status").textContent, "Unavailable");
+  assert.equal(requiredElement(f.w.document.querySelector("#status")).textContent, "Unavailable");
   app.dispose();
   f.dom.window.close();
   let release;
@@ -728,7 +793,7 @@ test("startup failure and out of order navigation cannot replace current content
   await viewer.navigate("doc.md");
   release();
   await pending;
-  assert.ok(!g.w.document.querySelector("#panel").textContent.includes("OLD"));
+  assert.ok(!requiredElement(g.w.document.querySelector("#panel")).textContent.includes("OLD"));
   viewer.dispose();
   g.dom.window.close();
 });
@@ -767,16 +832,16 @@ test("media controls change only media dimensions, clamp limits, preserve pan an
   viewers.complete();
   const button = (name) => f.w.document.querySelector(`[aria-label="${name}"]`);
   button("Zoom in Example").click();
-  assert.equal(f.w.document.querySelector("output").textContent, "125%");
+  assert.equal(requiredElement(f.w.document.querySelector("output")).textContent, "125%");
   const viewport = f.w.document.querySelector(".media-viewport");
   viewport.scrollLeft = 100;
   viewport.scrollTop = 20;
   viewport.dispatchEvent(new f.w.Event("scroll"));
   assert.equal([...state.items.values()][0].left, 100);
   for (let n = 0; n < 20; n++) button("Zoom in Example").click();
-  assert.equal(f.w.document.querySelector("output").textContent, "800%");
+  assert.equal(requiredElement(f.w.document.querySelector("output")).textContent, "800%");
   for (let n = 0; n < 30; n++) button("Zoom out Example").click();
-  assert.equal(f.w.document.querySelector("output").textContent, "25%");
+  assert.equal(requiredElement(f.w.document.querySelector("output")).textContent, "25%");
   button("Fit Example").click();
   assert.equal(viewport.scrollLeft, 0);
   button("Expand Example").click();
@@ -824,7 +889,7 @@ test("SVG fallback, linked images, deferred loads, stale media and pruning clean
   assert.equal(state.expanded, null);
   const expand = f.w.document.querySelector('[aria-label="Expand Mermaid diagram"]');
   expand.click();
-  f.w.document.querySelector('[aria-label="Expand Example"]').click();
+  requiredHtml(f.w.document.querySelector('[aria-label="Expand Example"]')).click();
   assert.equal(f.w.document.querySelectorAll(".media-dialog").length, 1);
   viewers.dispose();
   loading.dispatchEvent(new f.w.Event("load"));
@@ -836,8 +901,8 @@ test("unreadable root tree leaves the selected preview usable and shows the dire
     throw new Error("directory denied");
   });
   const app = await boot(f.w);
-  assert.match(f.w.document.querySelector("#tree").textContent, /directory denied/);
-  assert.equal(f.w.document.querySelector("h1").textContent, "Visible preview");
+  assert.match(requiredElement(f.w.document.querySelector("#tree")).textContent, /directory denied/);
+  assert.equal(requiredElement(f.w.document.querySelector("h1")).textContent, "Visible preview");
   app.dispose();
   f.dom.window.close();
 });
@@ -887,7 +952,7 @@ test("pagehide during pending startup cannot render content or create a subscrip
   release();
   const app = await pending;
   assert.equal(f.streams.length, 0);
-  assert.equal(f.w.document.querySelector("#workspace").textContent, "");
+  assert.equal(requiredElement(f.w.document.querySelector("#workspace")).textContent, "");
   assert.equal(f.w.document.querySelector("#panel").innerHTML, "");
   app.dispose();
   f.dom.window.close();
@@ -983,7 +1048,7 @@ test("highlighted text renders trusted token markup and keeps exact source for c
   assert.equal(code.parentElement.classList.contains("chroma"), true);
   assert.equal(code.innerHTML, tokens);
   assert.equal(code.textContent, text);
-  f.w.document.querySelector("[data-copy-code]").click();
+  requiredHtml(f.w.document.querySelector("[data-copy-code]")).click();
   await settle();
   assert.deepEqual(copies, [text]);
   app.dispose();
@@ -1021,7 +1086,7 @@ test("Ctrl+K and the visible trigger open the finder and focus its query, while 
     });
     f.w.document.dispatchEvent(event);
     assert.equal(
-      f.w.document.getElementById("file-finder").open,
+      requiredDialog(f.w.document.getElementById("file-finder")).open,
       false,
       `${JSON.stringify(init)} must not open the finder`
     );
@@ -1047,7 +1112,7 @@ test("Ctrl+K and the visible trigger open the finder and focus its query, while 
     const dialog = f.w.document.querySelector("#file-finder");
     assert.equal(dialog.open, true);
     assert.equal(f.w.document.activeElement, f.w.document.querySelector("#file-finder-query"));
-    f.w.document.querySelector("#file-finder-close").click();
+    requiredHtml(f.w.document.querySelector("#file-finder-close")).click();
     app.dispose();
     f.dom.window.close();
   }
@@ -1080,7 +1145,7 @@ test("finder prompts on an empty query, reports partial matches, and navigates b
     return originalFetch(route, options);
   };
   const app = await boot(f.w);
-  f.w.document.querySelector("#search-files").click();
+  requiredHtml(f.w.document.querySelector("#search-files")).click();
   const status = f.w.document.querySelector("#file-finder-status");
   assert.match(status.textContent, /type/i);
   const input = f.w.document.querySelector("#file-finder-query");
@@ -1152,7 +1217,7 @@ test("finder debounces and ignores an obsolete response, while errors stay in th
     };
   };
   const app = await boot(f.w);
-  f.w.document.querySelector("#search-files").click();
+  requiredHtml(f.w.document.querySelector("#search-files")).click();
   const input = f.w.document.querySelector("#file-finder-query");
   input.value = "old";
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
@@ -1165,16 +1230,16 @@ test("finder debounces and ignores an obsolete response, while errors stay in th
   assert.equal(calls[0].signal.aborted, true);
   releaseOld();
   await settle();
-  assert.equal(f.w.document.querySelector('[role="option"]').textContent, "new.go");
+  assert.equal(requiredElement(f.w.document.querySelector('[role="option"]')).textContent, "new.go");
   input.value = "missing";
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
-  assert.match(f.w.document.querySelector("#file-finder-status").textContent, /no matching/i);
+  assert.match(requiredElement(f.w.document.querySelector("#file-finder-status")).textContent, /no matching/i);
   assert.equal(f.w.document.querySelectorAll('[role="option"]').length, 0);
   input.value = "failure";
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
-  assert.match(f.w.document.querySelector("#file-finder-status").textContent, /search denied/);
+  assert.match(requiredElement(f.w.document.querySelector("#file-finder-status")).textContent, /search denied/);
   app.dispose();
   f.dom.window.close();
 });
@@ -1203,7 +1268,7 @@ test("Enter on a finder control does not activate the query selection", async ()
   };
   const app = await boot(f.w);
   const originalSearch = f.w.location.search;
-  f.w.document.querySelector("#search-files").click();
+  requiredHtml(f.w.document.querySelector("#search-files")).click();
   const input = f.w.document.querySelector("#file-finder-query");
   input.value = "alpha";
   input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
@@ -1275,14 +1340,14 @@ test("late finder responses cannot update a closed or disposed dialog", async ()
     const app = await boot(f.w);
     const dialog = f.w.document.querySelector("#file-finder");
     const input = f.w.document.querySelector("#file-finder-query");
-    f.w.document.querySelector("#search-files").click();
+    requiredHtml(f.w.document.querySelector("#search-files")).click();
     input.value = "late";
     input.dispatchEvent(new f.w.Event("input", { bubbles: true }));
     await f.advanceTimers();
     assert.equal(typeof releaseResponse, "function");
-    assert.equal(f.w.document.querySelector("#file-finder-status").textContent, "Searching…");
+    assert.equal(requiredElement(f.w.document.querySelector("#file-finder-status")).textContent, "Searching…");
 
-    if (closeWith === "button") f.w.document.querySelector("#file-finder-close").click();
+    if (closeWith === "button") requiredHtml(f.w.document.querySelector("#file-finder-close")).click();
     else if (closeWith === "escape")
       dialog.dispatchEvent(
         new f.w.KeyboardEvent("keydown", {
@@ -1297,17 +1362,17 @@ test("late finder responses cannot update a closed or disposed dialog", async ()
     assert.equal(dialog.open, false, `${closeWith} closes the finder`);
 
     if (closeWith !== "dispose") {
-      f.w.document.querySelector("#search-files").click();
+      requiredHtml(f.w.document.querySelector("#search-files")).click();
       assert.equal(dialog.open, true, "the finder can reopen before the old response arrives");
     }
-    const expectedStatus = f.w.document.querySelector("#file-finder-status").textContent;
+    const expectedStatus = requiredElement(f.w.document.querySelector("#file-finder-status")).textContent;
     releaseResponse();
     await settle();
     await settle();
 
     assert.equal(dialog.open, closeWith !== "dispose");
     assert.equal(
-      f.w.document.querySelector("#file-finder-status").textContent,
+      requiredElement(f.w.document.querySelector("#file-finder-status")).textContent,
       expectedStatus,
       `${closeWith} ignores the late response status`
     );
@@ -1473,12 +1538,12 @@ test("the sidebar shortcut yields to an open file finder and to editable text", 
       cancelable: true,
     })
   );
-  assert.equal(f.w.document.getElementById("file-finder").open, true);
+  assert.equal(requiredDialog(f.w.document.getElementById("file-finder")).open, true);
   const finderEvent = keyboard(f.w, { ctrlKey: true });
   f.w.document.dispatchEvent(finderEvent);
   assert.equal(sidebarState(f.w), "shown");
   assert.equal(finderEvent.defaultPrevented, false);
-  f.w.document.getElementById("file-finder-close").click();
+  requiredElement(f.w.document.getElementById("file-finder-close")).click();
   const textarea = f.w.document.createElement("textarea");
   const editable = f.w.document.createElement("div");
   editable.setAttribute("contenteditable", "true");
@@ -1503,7 +1568,7 @@ test("disposed sidebar controls cannot toggle, persist, or prevent shortcuts", a
   const f = fixture({ "doc.md": markdown("Sidebar fixture") });
   const app = await boot(f.w);
   app.dispose();
-  f.w.document.getElementById("sidebar-toggle").click();
+  requiredElement(f.w.document.getElementById("sidebar-toggle")).click();
   assert.equal(sidebarState(f.w), "shown", "disposed button must stop reacting");
   assert.equal(f.w.localStorage.getItem("media-glance.sidebar"), null);
   const event = keyboard(f.w, { ctrlKey: true });
@@ -1777,7 +1842,7 @@ function historyFixture(initial = "a.md") {
   return f;
 }
 function openedFile(f) {
-  return f.w.document.querySelector(".file-title").textContent;
+  return requiredElement(f.w.document.querySelector(".file-title")).textContent;
 }
 async function pressHistoryKey(f, key, init = {}) {
   const event = keyboard(f.w, { key, ctrlKey: true, ...init });
@@ -1940,11 +2005,11 @@ test("Ctrl+O and Ctrl+I are ignored while the finder dialog is open", async () =
       cancelable: true,
     })
   );
-  assert.equal(f.w.document.getElementById("file-finder").open, true);
+  assert.equal(requiredDialog(f.w.document.getElementById("file-finder")).open, true);
   const event = await pressHistoryKey(f, "o");
   assert.equal(openedFile(f), "b.md");
   assert.equal(event.defaultPrevented, false);
-  f.w.document.getElementById("file-finder-close").click();
+  requiredElement(f.w.document.getElementById("file-finder-close")).click();
   await pressHistoryKey(f, "o");
   assert.equal(openedFile(f), "a.md");
   app.dispose();
