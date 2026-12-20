@@ -1,16 +1,23 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { build, checkCoverage, checked, dispatch, inventory, main, release, vendor } from "../../scripts/tooling.mjs";
 import { memoryFs } from "./memory-fs.mjs";
 
 // The host every dispatch test runs on, given in full so no test reads the process.
+/** @type {{platform: NodeJS.Platform, arch: string, env: NodeJS.ProcessEnv, execPath: string}} */
 const host = { platform: "linux", arch: "x64", env: {}, execPath: "/node" };
 const ok = () => ({ status: 0, stdout: "" });
 const clock = () => 0;
 const noSubprocess = () => assert.fail("this command runs no subprocess");
 const SHA_LENGTH = 40;
-const dispatchIo = (fs, extra = {}) => ({ ...fs, host, ...extra });
+/**
+ * @template {object} T - Extra fixture overrides.
+ * @param {ReturnType<typeof memoryFs>} fs
+ * @param {T} extra
+ * @returns {Omit<ReturnType<typeof memoryFs> & {host: typeof host}, keyof T> & T} The fixture IO and host.
+ */
+const dispatchIo = (fs, extra) => ({ ...fs, host, ...extra });
 /**
  * @param {NonNullable<Parameters<typeof checked>[3]>} run
  * @param {ReturnType<typeof memoryFs>} fs
@@ -19,7 +26,7 @@ const dispatchIo = (fs, extra = {}) => ({ ...fs, host, ...extra });
  */
 const options = (run, fs, extra = {}) => ({
   run,
-  io: dispatchIo(fs),
+  io: dispatchIo(fs, {}),
   now: clock,
   ...extra,
 });
@@ -164,6 +171,7 @@ test("harness bindings are part of the JavaScript coverage inventory", () =>
   scratch((root, fs) => {
     source(fs, root);
     for (const left of [".pi/extensions/guard.js", ".opencode/plugins/session.ts"]) {
+      /** @type {Record<string, unknown>} */
       const entries = {
         total: {},
         "web/app.js": { lines: { covered: 100, total: 100 } },
@@ -314,11 +322,17 @@ test("source and release builds select targets, checksums and stop on build fail
 test("test targets run their entries in order with fresh reports and refuse a missing report", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
+    /** @type {Array<{command: string, args: string[], opts: import("node:child_process").SpawnSyncOptions}>} */
     const calls = [];
+    /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
       if (command === "unshare") return { status: 1, stdout: "" };
-      if (args.includes("-o")) fs.writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
+      if (args.includes("-o")) {
+        const output = args[args.indexOf("-o") + 1];
+        assert.ok(output, "Expected build output path");
+        fs.writeFileSync(output, "synthetic");
+      }
       if (
         (command === "go" && args.includes("-coverprofile=.coverage/go.out")) ||
         args.includes("test/lua/unit.lua") ||
@@ -332,6 +346,10 @@ test("test targets run their entries in order with fresh reports and refuse a mi
     };
     const io = dispatchIo(fs, { out: () => {} });
     dispatch("test-quick", root, run, io, clock);
+    /**
+     * @param {(call: (typeof calls)[number]) => boolean} predicate
+     * @returns {number} The matching call index.
+     */
     const at = (predicate) => calls.findIndex((call) => predicate(call));
     const quick = [
       at((call) => call.args.includes("oxlint")),
@@ -431,6 +449,7 @@ test("test targets run their entries in order with fresh reports and refuse a mi
       return join(root, ".deps");
     });
     assert.ok(installed);
+    /** @type {string[]} */
     const checks = [];
     dispatch(
       "vulncheck",
@@ -472,6 +491,7 @@ test("Go coverage merges duplicated package blocks and rejects inconsistent bloc
   }));
 test("wiring prints each finding and fails the run, and passes when none is found", () =>
   scratch((root, fs) => {
+    /** @type {string[]} */
     const lines = [];
     const finding = {
       path: "scripts/gates.mjs",
@@ -487,7 +507,10 @@ test("wiring prints each finding and fails the run, and passes when none is foun
           root,
           noSubprocess,
           dispatchIo(fs, {
-            out: (line) => lines.push(line),
+            /** @param {string} line */
+            out: (line) => {
+              lines.push(line);
+            },
             wiring: () => [finding],
           }),
           clock
@@ -505,35 +528,28 @@ test("wiring prints each finding and fails the run, and passes when none is foun
 test("build, release, and browser install dispatch their commands", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
+    /** @type {Array<{command: string, args: string[], opts: import("node:child_process").SpawnSyncOptions}>} */
     const calls = [];
+    /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
-      if (args.includes("-o")) fs.writeFileSync(args[args.indexOf("-o") + 1], "synthetic");
+      if (args.includes("-o")) {
+        const output = args[args.indexOf("-o") + 1];
+        assert.ok(output, "Expected build output path");
+        fs.writeFileSync(output, "synthetic");
+      }
       return { status: 0, stdout: "" };
     };
-    const io = dispatchIo(fs);
+    const io = dispatchIo(fs, {});
     dispatch("build", root, run, io, clock);
     dispatch("release", root, run, io, clock);
     dispatch("browser-install", root, run, io, clock);
     assert.ok(calls.some((call) => call.args.includes("-trimpath")));
     const install = calls.find((call) => call.args.includes("install"));
+    assert.ok(install?.opts.env);
     assert.equal(install.command, "pnpm");
     assert.equal(install.opts.env.PLAYWRIGHT_BROWSERS_PATH, join(root, ".deps/playwright"));
   }));
-
-function scanReaders(files) {
-  return {
-    readFileSync: (path) => {
-      if (!Object.hasOwn(files, path)) throw new Error(`no fixture for ${path}`);
-      return files[path];
-    },
-    readdirSync: (directory) =>
-      Object.keys(files)
-        .filter((path) => path.startsWith(`${directory}/`))
-        .map((path) => path.slice(directory.length + 1))
-        .filter((name) => !name.includes("/")),
-  };
-}
 
 test("hermetic-scan runs the scan over the repository and fails on a finding", () => {
   const specs = [
@@ -546,12 +562,25 @@ test("hermetic-scan runs the scan over the repository and fails on a finding", (
     "memory-host.lua",
   ];
   const lua = Object.fromEntries(specs.map((name) => [`/repo/test/lua/${name}`, ""]));
+  /** @type {string[]} */
   const lines = [];
-  const io = (files) =>
-    dispatchIo(memoryFs(), {
-      ...scanReaders(files),
-      out: (line) => lines.push(line),
+  /**
+   * @param {Record<string, string>} files
+   * @returns {ReturnType<typeof dispatchIo<{out: (line: string) => void}>>} The scan IO fixture.
+   */
+  const io = (files) => {
+    const fs = memoryFs();
+    for (const [path, content] of Object.entries(files)) {
+      fs.mkdirSync(dirname(path), { recursive: true });
+      fs.writeFileSync(path, content);
+    }
+    return dispatchIo(fs, {
+      /** @param {string} line */
+      out: (line) => {
+        lines.push(line);
+      },
     });
+  };
   assert.equal(
     dispatch(
       "hermetic-scan",
@@ -581,7 +610,9 @@ test("hermetic-scan runs the scan over the repository and fails on a finding", (
 
 test("a unit gate entry in CI fails when the unshare probe fails, and a local run only warns", () =>
   scratch((root, fs) => {
+    /** @type {string[][]} */
     const probes = [];
+    /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, argv) => {
       probes.push([command, ...argv]);
       return { status: 1, stdout: "" };
@@ -597,14 +628,15 @@ test("a unit gate entry in CI fails when the unshare probe fails, and a local ru
     );
     assert.deepEqual(probes, [["unshare", "-rn", "true"]]);
 
+    /** @type {string[]} */
     const lines = [];
+    /** @param {string} line */
+    const out = (line) => {
+      lines.push(line);
+    };
     assert.throws(
       () =>
-        dispatch("gate", root, run, dispatchIo(fs, { out: (line) => lines.push(line) }), clock, undefined, [
-          "pull-request",
-          "--entry",
-          "unit-js",
-        ]),
+        dispatch("gate", root, run, dispatchIo(fs, { out }), clock, undefined, ["pull-request", "--entry", "unit-js"]),
       /entry unit-js failed/
     );
     assert.deepEqual(lines, ["network denial not feasible on this host"]);
