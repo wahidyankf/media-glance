@@ -22,6 +22,11 @@ const nonGate = new Set([
 ]);
 const hookSurfaces = ["pre-commit", "commit-msg", "pre-push"];
 const swallowed = [/continue-on-error:\s*true/, /\|\|\s*true\b/, /\|\|\s*:(?=\s|$)/, /\bset\s+\+e\b/];
+/**
+ * @typedef {{existsSync: (path: string) => boolean,
+ *   readdirSync: (path: string, options?: {recursive?: boolean, encoding: "utf8"}) => string[],
+ *   readFileSync: (path: string, encoding: "utf8") => string}} WiringIO
+ */
 const defaultIo = { existsSync, readdirSync, readFileSync };
 
 /**
@@ -92,17 +97,26 @@ function failureScope(call) {
   return [first, last];
 }
 
+/**
+ * @param {string[]} ids
+ * @param {{path: string, text: string}[]} workflows
+ * @param {string} workflowDir
+ * @returns {ReturnType<typeof finding>[]}
+ */
 function pullRequestFindings(ids, workflows, workflowDir) {
   const findings = [];
+  /** @type {Map<string, {path: string, line: number}[]>} */
   const selections = new Map();
   for (const workflow of workflows) {
     workflow.text.split("\n").forEach((line, index) => {
       const at = { path: workflow.path, line: index + 1 };
-      for (const match of line.matchAll(/cli\.mjs\s+gate\s+pull-request\s+--entry\s+([\w-]+)/g))
-        selections.set(match[1], [...(selections.get(match[1]) ?? []), at]);
+      for (const match of line.matchAll(/cli\.mjs\s+gate\s+pull-request\s+--entry\s+([\w-]+)/g)) {
+        const selected = match[1];
+        if (selected !== undefined) selections.set(selected, [...(selections.get(selected) ?? []), at]);
+      }
       for (const match of line.matchAll(/\b(?:pnpm|npm) run ([\w:-]+)|cli\.mjs\s+([\w:-]+)/g)) {
         const name = match[1] ?? match[2];
-        if (name !== "gate" && !nonGate.has(name))
+        if (name !== undefined && name !== "gate" && !nonGate.has(name))
           findings.push(finding(at.path, at.line, "W-pull-request-entry", name, "runs a gate target directly"));
       }
     });
@@ -125,6 +139,13 @@ function pullRequestFindings(ids, workflows, workflowDir) {
 
 // Checks the registry against the hook and workflow texts that dispatch it.
 // Returns one finding per problem; an empty list means the wiring holds.
+/**
+ * @param {{registry?: {id: string, surfaces: string[]}[], localAllowed?: Record<string, string[]>, surfaces?: string[],
+ *   registryPath?: string, registryText?: string, workflowDir?: string, hooks?: {path: string, text: string}[],
+ *   workflows?: {path: string, text: string}[], pinFiles?: Record<string, string> | null,
+ *   contributing?: string | null}} options
+ * @returns {ReturnType<typeof finding>[]}
+ */
 export function checkWiring({
   registry = defaultRegistry,
   localAllowed = defaultLocalAllowed,
@@ -137,7 +158,9 @@ export function checkWiring({
   pinFiles = null,
   contributing = null,
 }) {
+  /** @param {string} surface */
   const entriesOf = (surface) => registry.filter((entry) => entry.surfaces.includes(surface));
+  /** @param {string} id */
   const registryLine = (id) => {
     const index = registryText.split("\n").findIndex((line) => new RegExp(`(id:\\s*|entry\\(\\s*)"${id}"`).test(line));
     return index < 0 ? 1 : index + 1;
@@ -159,12 +182,13 @@ export function checkWiring({
   const seen = new Set();
 
   for (const surface of surfaces) {
-    if (entriesOf(surface).length === 0) continue;
+    const [firstEntry] = entriesOf(surface);
+    if (!firstEntry) continue;
     if (calls.some((call) => call.surface === surface)) continue;
     findings.push(
       finding(
         registryPath,
-        registryLine(entriesOf(surface)[0].id),
+        registryLine(firstEntry.id),
         "W01",
         surface,
         `has entries and no hook or workflow step calls gate ${surface}`
@@ -196,7 +220,7 @@ export function checkWiring({
   for (const call of calls) {
     const [first, last] = failureScope(call);
     for (let index = first; index <= last; index += 1) {
-      if (!swallowed.some((pattern) => pattern.test(call.source.lines[index]))) continue;
+      if (!swallowed.some((pattern) => pattern.test(call.source.lines[index] ?? ""))) continue;
       const key = `${call.source.path}:${index + 1}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -207,7 +231,7 @@ export function checkWiring({
   }
 
   for (const surface of Object.keys(localAllowed)) {
-    const allowed = localAllowed[surface];
+    const allowed = localAllowed[surface] ?? [];
     for (const entry of entriesOf(surface))
       if (!allowed.includes(entry.id))
         findings.push(
@@ -247,6 +271,7 @@ const pinExtension = /\.(md|yml|yaml|json|mjs|js|txt)$/;
  * @returns {ReturnType<typeof finding>[]}
  */
 export function golangciPinFindings(files, version = golangciLint.version) {
+  /** @type {ReturnType<typeof finding>[]} */
   const findings = [];
   for (const [path, text] of Object.entries(files)) {
     if (path === pinOwner) continue;
@@ -261,21 +286,26 @@ export function golangciPinFindings(files, version = golangciLint.version) {
 }
 
 // The rows of the Gate inventory table, the one table under its heading in CONTRIBUTING.md.
+/**
+ * @param {string} markdown
+ * @returns {{id: string, surfaces: string | undefined, line: number}[]}
+ */
 export function inventoryRows(markdown) {
   const lines = markdown.split("\n");
   const start = lines.indexOf("## Gate inventory");
   if (start < 0) return [];
   const rows = [];
-  for (let index = start + 1; index < lines.length && !lines[index].startsWith("## "); index += 1) {
-    const line = lines[index];
+  for (let index = start + 1; index < lines.length && !(lines[index] ?? "").startsWith("## "); index += 1) {
+    const line = lines[index] ?? "";
     if (!line.startsWith("|")) continue;
     const cells = line
       .slice(1, -1)
       .split("|")
       .map((cell) => cell.trim());
-    if (cells[0] === "Entry" || /^:?-+:?$/.test(cells[0])) continue;
+    const first = cells[0] ?? "";
+    if (first === "Entry" || /^:?-+:?$/.test(first)) continue;
     rows.push({
-      id: cells[0].replace(/`/g, ""),
+      id: first.replace(/`/g, ""),
       surfaces: cells[1],
       line: index + 1,
     });
@@ -284,6 +314,11 @@ export function inventoryRows(markdown) {
 }
 
 // Each registry entry has one row that names its surfaces, and the table holds no other row.
+/**
+ * @param {string} markdown
+ * @param {{id: string, surfaces: string[]}[]} [entries]
+ * @returns {ReturnType<typeof finding>[]}
+ */
 export function inventoryFindings(markdown, entries = defaultRegistry) {
   const rows = inventoryRows(markdown);
   const at = "CONTRIBUTING.md";
@@ -301,10 +336,17 @@ export function inventoryFindings(markdown, entries = defaultRegistry) {
   return findings;
 }
 
+/** @param {ReturnType<typeof finding>} item @returns {string} */
 export const formatFinding = (item) => `${item.path}:${item.line} ${item.rule} ${item.field} ${item.message}`;
 
 // Reads the hook directory and the workflow directory the check names.
+/**
+ * @param {string} root
+ * @param {WiringIO} [io]
+ * @returns {{registryText: string, hooks: {path: string, text: string}[], workflows: {path: string, text: string}[]}}
+ */
 export function loadWiring(root, io = defaultIo) {
+  /** @param {string} dir @param {(name: string) => boolean} keep */
   const listed = (dir, keep) => {
     if (!io.existsSync(join(root, dir))) return [];
     return io
@@ -325,18 +367,30 @@ export function loadWiring(root, io = defaultIo) {
   };
 }
 
+/**
+ * @param {string} root
+ * @param {WiringIO} [io]
+ * @returns {ReturnType<typeof finding>[]}
+ */
 export function runWiring(root, io = defaultIo) {
   return checkWiring({ ...loadWiring(root, io), ...loadScanned(root, io) });
 }
 
 // Reads the files that could repeat the golangci-lint pin, and CONTRIBUTING.md for its gate inventory.
+/**
+ * @param {string} root
+ * @param {WiringIO} [io]
+ * @returns {{pinFiles: Record<string, string>, contributing: string}}
+ */
 export function loadScanned(root, io = defaultIo) {
+  /** @param {string} path */
   const read = (path) => io.readFileSync(join(root, path), "utf8");
+  /** @type {Record<string, string>} */
   const pinFiles = {};
   for (const name of pinTopFiles) if (io.existsSync(join(root, name))) pinFiles[name] = read(name);
   for (const dir of pinDirectories) {
     if (!io.existsSync(join(root, dir))) continue;
-    for (const name of io.readdirSync(join(root, dir), { recursive: true }))
+    for (const name of io.readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }))
       if (pinExtension.test(name)) pinFiles[`${dir}/${name}`] = read(`${dir}/${name}`);
   }
   const contributing = io.existsSync(join(root, "CONTRIBUTING.md")) ? read("CONTRIBUTING.md") : "";
