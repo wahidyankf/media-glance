@@ -14,6 +14,7 @@ import { golangciPinFindings } from "../../scripts/wiring.mjs";
 import { memoryFs } from "./memory-fs.mjs";
 
 const body = Buffer.from("synthetic archive");
+/** @type {[ReturnType<typeof downloads>[number], ReturnType<typeof downloads>[number], ReturnType<typeof downloads>[number]]} */
 const entries = [
   {
     name: "source",
@@ -52,27 +53,25 @@ function runner(fs, calls) {
   return (command, args, options) => {
     calls.push({ command, args, options });
     if (command === "curl") fs.writeFileSync(args.at(-1), body);
-    if (command === "unzip")
-      fs.writeFileSync(join(args.at(-1), "stylua"), "synthetic binary");
+    if (command === "unzip") fs.writeFileSync(join(args.at(-1), "stylua"), "synthetic binary");
     return { status: 0 };
   };
 }
 test("development tool manifests cover the four supported platforms with pinned SHA checksums", () => {
-  for (const [platform, arch] of [
+  /** @type {[string, string][]} */
+  const hosts = [
     ["linux", "x64"],
     ["linux", "arm64"],
     ["darwin", "x64"],
     ["darwin", "arm64"],
-  ])
+  ];
+  for (const [platform, arch] of hosts)
     for (const entry of downloads(platform, arch)) {
       assert.match(entry.sha, /^[a-f0-9]{64}$/);
       assert.match(entry.url, /^https:/);
     }
   assert.throws(() => downloads("win32", "x64"), /Unsupported/);
-  assert.equal(
-    sha256("a"),
-    "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
-  );
+  assert.equal(sha256("a"), "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb");
 });
 test("explicit development setup verifies bytes before extracting and always cleans its staging directory", () =>
   fixture((root, fs) => {
@@ -90,7 +89,7 @@ test("explicit development setup verifies bytes before extracting and always cle
     assert.ok(calls.some((c) => c.args.includes("--strip-components=1")));
     assert.deepEqual(
       fs.list().filter((path) => path.includes("/download-")),
-      [],
+      []
     );
   }));
 test("setup fails closed for bad downloads, extraction, spawn and unsupported hosts", () =>
@@ -104,7 +103,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           entries: [{ ...entries[0], sha: "wrong" }],
           run: runner(fs, calls),
         }),
-      /checksum/,
+      /checksum/
     );
     assert.equal(calls.length, 1);
     assert.throws(
@@ -115,7 +114,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           entries,
           run: () => ({ error: new Error("spawn failure") }),
         }),
-      /spawn failure/,
+      /spawn failure/
     );
     assert.throws(
       () =>
@@ -125,7 +124,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           entries,
           run: () => ({ status: null }),
         }),
-      /without a status/,
+      /without a status/
     );
     const success = runner(fs, []);
     assert.throws(
@@ -134,10 +133,9 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           ...host,
           io: fs,
           entries,
-          run: (command, args) =>
-            command === "tar" ? { status: 2 } : success(command, args),
+          run: (command, args) => (command === "tar" ? { status: 2 } : success(command, args)),
         }),
-      /tar exited 2/,
+      /tar exited 2/
     );
     assert.throws(
       () =>
@@ -147,14 +145,11 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           io: fs,
           run: success,
         }),
-      /Unsupported/,
+      /Unsupported/
     );
     fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
     fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
-    assert.equal(
-      installTools(root, { ...host, entries: [], io: fs, run: success }),
-      join(root, ".deps"),
-    );
+    assert.equal(installTools(root, { ...host, entries: [], io: fs, run: success }), join(root, ".deps"));
   }));
 test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the owner is exempt", () => {
   const files = {
@@ -163,10 +158,8 @@ test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the
     "docs/clean.md": "No version is stated here.",
   };
   assert.deepEqual(
-    golangciPinFindings(files).map(
-      (finding) => `${finding.path}:${finding.line} ${finding.rule}`,
-    ),
-    ["docs/planted.md:1 W-golangci-pin"],
+    golangciPinFindings(files).map((finding) => `${finding.path}:${finding.line} ${finding.rule}`),
+    ["docs/planted.md:1 W-golangci-pin"]
   );
 });
 
@@ -183,10 +176,7 @@ test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go to
       env: { PATH: "/usr/bin" },
     });
     const build = calls.find((call) => call.command === "go");
-    assert.deepEqual(build.args, [
-      "install",
-      `${golangciLint.module}@v${golangciLint.version}`,
-    ]);
+    assert.deepEqual(build.args, ["install", `${golangciLint.module}@v${golangciLint.version}`]);
     assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
     assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.12");
     assert.equal(build.options.env.PATH, "/usr/bin");
@@ -206,9 +196,7 @@ test("setup builds the pinned NilAway and govulncheck into .deps/bin with the pi
     });
     const builds = calls.filter((call) => call.command === "go");
     for (const tool of [goAnalyzers.nilaway, goAnalyzers.govulncheck]) {
-      const build = builds.find(
-        (call) => call.args[1] === `${tool.module}@v${tool.version}`,
-      );
+      const build = builds.find((call) => call.args[1] === `${tool.module}@v${tool.version}`);
       assert.ok(build, `${tool.module} is built`);
       assert.equal(build.args[0], "install");
       assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
@@ -226,7 +214,7 @@ test("vulncheck runs the pinned govulncheck with the pinned toolchain's go first
   assert.equal(goToolchain, "go1.26.12");
   assert.deepEqual(
     calls.map((call) => [call.command, ...call.args].join(" ")),
-    ["go env GOROOT", "/repo/.deps/bin/govulncheck ./..."],
+    ["go env GOROOT", "/repo/.deps/bin/govulncheck ./..."]
   );
   assert.equal(calls[0].options.env.GOTOOLCHAIN, "go1.26.12");
   assert.equal(calls[1].options.cwd, "/repo");
@@ -240,9 +228,6 @@ test("vulncheck fails when the toolchain cannot be found or govulncheck reports 
       status: command === failing ? 3 : 0,
       stdout: "/toolchains/go1.26.12\n",
     });
-    assert.throws(
-      () => vulncheck("/repo", { run, env: {} }),
-      new RegExp(`${failing} exited 3`),
-    );
+    assert.throws(() => vulncheck("/repo", { run, env: {} }), new RegExp(`${failing} exited 3`));
   }
 });
