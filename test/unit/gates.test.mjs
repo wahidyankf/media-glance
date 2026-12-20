@@ -38,6 +38,7 @@ test("every target names registry entries, and every local entry is allowed on i
   for (const [surface, ids] of Object.entries(localAllowed))
     for (const id of ids) {
       const item = registry.find((candidate) => candidate.id === id);
+      assert.ok(item);
       assert.ok(item.surfaces.includes(surface), `${id} on ${surface}`);
     }
   assert.deepEqual(
@@ -61,6 +62,7 @@ test("every entry builds steps that are commands, directories, or runtime covera
 
 test("the leak scanner runs once per pushed range with its surface set", () => {
   const leak = registry.find((item) => item.id === "leak-scan");
+  assert.ok(leak);
   const steps = leak.run.argv(ctx());
   assert.equal(steps.length, 1);
   assert.equal(steps[0].env.RHINO_GATE_SURFACE, "pre-push");
@@ -69,8 +71,10 @@ test("the leak scanner runs once per pushed range with its surface set", () => {
 
 test("the message entries demand their inputs and the Lua language server gets the captured runtime", () => {
   const message = registry.find((item) => item.id === "commit-message");
+  assert.ok(message);
   assert.throws(() => message.run.argv(ctx({ messageFile: undefined })), /--message-file is required/);
   const format = registry.find((item) => item.id === "lint-format");
+  assert.ok(format);
   const steps = format.run.argv(ctx());
   const server = steps.find((step) => step.argv && step.argv[0].endsWith("lua-language-server"));
   assert.equal(server.env(ctx()).VIMRUNTIME, "/rt");
@@ -80,14 +84,17 @@ test("the message entries demand their inputs and the Lua language server gets t
 
 test("the pull-request range entries demand a base and a head", () => {
   const messages = registry.find((item) => item.id === "commit-messages");
+  assert.ok(messages);
   assert.throws(() => messages.run.argv(ctx({ base: undefined })), /--base is required/);
   const range = registry.find((item) => item.id === "leak-scan-range");
+  assert.ok(range);
   assert.throws(() => range.run.argv(ctx({ head: undefined })), /--head is required/);
   assert.equal(range.run.argv(ctx()).length, 2);
 });
 
 test("the lint gate runs strict oxlint, oxfmt and the hermetic scan", () => {
   const item = registry.find((entry) => entry.id === "lint-format");
+  assert.ok(item);
   const commands = item.run
     .argv(ctx())
     .filter((step) => step.argv)
@@ -119,6 +126,7 @@ test("unit-lua and unit-js run their one test command under the network denial t
   const denial = ["unshare", "-rn", "--"];
   for (const id of ["unit-lua", "unit-js"]) {
     const item = registry.find((entry) => entry.id === id);
+    assert.ok(item);
     const commands = item.run
       .argv(ctx({ networkDenial: () => denial }))
       .filter((step) => step.argv)
@@ -132,6 +140,7 @@ test("unit-lua and unit-js run their one test command under the network denial t
 test("unit-go downloads its modules before the denied run, and the denied run cannot look them up", () => {
   const denial = ["unshare", "-rn", "--"];
   const item = registry.find((entry) => entry.id === "unit-go");
+  assert.ok(item);
   const steps = item.run.argv(ctx({ networkDenial: () => denial })).filter((step) => step.argv);
   const denied = steps.filter((step) => step.argv.slice(0, 3).join(" ") === denial.join(" "));
   assert.equal(denied.length, 1);
@@ -154,6 +163,7 @@ test("unit-go downloads its modules before the denied run, and the denied run ca
 test("each entry whose tests or compilation import web/vendor generates it first, from node_modules", () => {
   for (const id of ["unit-go", "unit-js", "integration-go"]) {
     const item = registry.find((entry) => entry.id === id);
+    assert.ok(item);
     assert.deepEqual(item.run.argv(ctx())[0], { argv: ["/node", "scripts/cli.mjs", "vendor"] }, id);
   }
 });
@@ -161,12 +171,14 @@ test("each entry whose tests or compilation import web/vendor generates it first
 test("each entry that runs the built binary builds it first, so web/vendor is embedded", () => {
   for (const id of ["integration-lua", "integration-js"]) {
     const item = registry.find((entry) => entry.id === id);
+    assert.ok(item);
     assert.deepEqual(item.run.argv(ctx())[0], { argv: ["/node", "scripts/cli.mjs", "build"] }, id);
   }
 });
 
 test("a host without a denial runs each unit command unchanged", () => {
   const item = registry.find((entry) => entry.id === "unit-lua");
+  assert.ok(item);
   const commands = item.run
     .argv(ctx())
     .filter((step) => step.argv)
@@ -176,6 +188,7 @@ test("a host without a denial runs each unit command unchanged", () => {
 
 test("the e2e entry runs the real installer test under nvim and no browser", () => {
   const item = registry.find((entry) => entry.id === "e2e");
+  assert.ok(item);
   const commands = item.run
     .argv(ctx())
     .filter((step) => step.argv)
@@ -185,6 +198,7 @@ test("the e2e entry runs the real installer test under nvim and no browser", () 
 
 test("integration-js builds the binary, runs the Node integration tests, then every browser journey", () => {
   const item = registry.find((entry) => entry.id === "integration-js");
+  assert.ok(item);
   const all = item.run.argv(ctx()).filter((step) => step.argv);
   assert.equal(all.length, 3);
   assert.deepEqual(all[0].argv.slice(1), ["scripts/cli.mjs", "build"]);
@@ -195,6 +209,7 @@ test("integration-js builds the binary, runs the Node integration tests, then ev
 });
 test("the lint gate runs golangci-lint from the project tool directory", () => {
   const item = registry.find((entry) => entry.id === "lint-format");
+  assert.ok(item);
   const commands = item.run
     .argv(ctx())
     .filter((step) => step.argv)
@@ -204,6 +219,7 @@ test("the lint gate runs golangci-lint from the project tool directory", () => {
 
 test("the lint gate runs NilAway over the module and its integration tests, and the vulnerability check", () => {
   const item = registry.find((entry) => entry.id === "lint-format");
+  assert.ok(item);
   const steps = item.run.argv(ctx()).filter((step) => step.argv);
   const nilaway = steps.find((step) => step.argv[0] === "/repo/.deps/bin/nilaway");
   assert.deepEqual(nilaway.argv.slice(1), [
@@ -260,6 +276,7 @@ const commandsOf = (id) =>
 
 test("the staged-path guard runs before a commit, after formatting, and on pull requests", () => {
   const guard = registry.find((item) => item.id === "staged-environment");
+  assert.ok(guard);
   assert.deepEqual(guard?.surfaces, ["pre-commit", "pull-request"]);
   assert.deepEqual(commandsOf("staged-environment"), ["bash scripts/check-tracked-paths.sh"]);
   assert.deepEqual(localAllowed["pre-commit"], ["format-staged", "staged-environment"]);
@@ -283,6 +300,7 @@ test("each harness check is a pull-request entry with its own command", () => {
   for (const [id, commands] of Object.entries(expected)) {
     assert.deepEqual(commandsOf(id), commands, id);
     const item = registry.find((candidate) => candidate.id === id);
+    assert.ok(item);
     assert.deepEqual(item.surfaces, ["pull-request"], id);
   }
   for (const id of ["repo-config", "word-budget", "harness-adapters", "remote-dispatch-refusal"])

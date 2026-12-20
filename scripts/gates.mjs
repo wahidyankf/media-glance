@@ -65,7 +65,30 @@ const goEnv = { GOTOOLCHAIN: goToolchain };
 // The unit run only reads the module cache that its download step filled. With the proxy off, a module that is
 // missing fails the run loudly instead of reaching the network from inside the denial.
 const goUnitEnv = { ...goEnv, GOFLAGS: "-mod=readonly", GOPROXY: "off" };
+/** @typedef {{base: string, head: string}} GateRange */
+/**
+ * @typedef {{root: string, execPath: string, base?: string, head?: string, messageFile?: string,
+ *   ranges: GateRange[], networkDenial: () => string[], inventory: (directory: string, suffix: RegExp) => string[],
+ *   captured: Record<string, string>, start?: number}} GateContext
+ */
+/** @typedef {Record<string, string | undefined>} GateEnv */
+/** @typedef {{env?: GateEnv | ((context: GateContext) => GateEnv), captureAs?: string, mustBeSilent?: boolean}} CommandOptions */
+/** @typedef {CommandOptions & {argv: string[], ensure?: never, remove?: never, coverage?: never}} GateCommandStep */
+/** @typedef {{argv?: never, ensure: string, remove?: never, coverage?: never} | {argv?: never, ensure?: never, remove: string, coverage?: never} | {argv?: never, ensure?: never, remove?: never, coverage: string} | GateCommandStep} GateStep */
+/**
+ * @param {string[]} argv
+ * @param {CommandOptions} [extra]
+ * @returns {GateCommandStep}
+ */
 const cmd = (argv, extra = {}) => ({ argv, ...extra });
+/**
+ * @param {string} id
+ * @param {string[]} entrySurfaces
+ * @param {string} scope
+ * @param {string} group
+ * @param {(context: GateContext) => GateStep[]} argv
+ * @returns {{group: string, id: string, run: {argv: (context: GateContext) => GateStep[]}, scope: string, surfaces: string[]}}
+ */
 const entry = (id, entrySurfaces, scope, group, argv) => ({
   group,
   id,
@@ -76,6 +99,11 @@ const entry = (id, entrySurfaces, scope, group, argv) => ({
 
 // The public-safety scanner reads its surface from the environment. An unset
 // variable is removed, so a tree scan never inherits a range from the caller.
+/**
+ * @param {string} surface
+ * @param {{base?: string, head?: string}} [range]
+ * @returns {GateEnv}
+ */
 function scan(surface, range = {}) {
   return {
     PUBLIC_SAFETY_BASE: range.base,
@@ -85,6 +113,11 @@ function scan(surface, range = {}) {
   };
 }
 
+/**
+ * @param {string | undefined} value
+ * @param {string} flag
+ * @returns {string}
+ */
 function requireValue(value, flag) {
   if (value === undefined || value === "") {
     throw new Error(`${flag} is required by this entry`);
