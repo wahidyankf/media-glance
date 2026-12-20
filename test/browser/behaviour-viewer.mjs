@@ -9,10 +9,18 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 
+/** @import { Page } from "@playwright/test" */
+
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const binary = join(repository, "build", "media-glance");
 
 // The first stdout line of the viewer is its readiness record, which carries the viewer address.
+/**
+ * @param {string} root
+ * @param {string} state
+ * @param {string} initialFile
+ * @returns The started viewer and readiness record.
+ */
 async function startViewer(root, state, initialFile) {
   const child = spawn(
     binary,
@@ -27,7 +35,7 @@ async function startViewer(root, state, initialFile) {
       "--initial-file",
       join(root, initialFile),
     ],
-    { stdio: ["pipe", "pipe", "pipe"] },
+    { stdio: ["pipe", "pipe", "pipe"] }
   );
   child.stderr.on("data", (bytes) => process.stderr.write(bytes));
   const lines = createInterface({ input: child.stdout });
@@ -40,6 +48,11 @@ async function startViewer(root, state, initialFile) {
   return { child, lines, ready: JSON.parse(line) };
 }
 
+/**
+ * @param {string} root
+ * @param {string} name
+ * @param {string | Uint8Array} content
+ */
 async function writeWorkspaceFile(root, name, content) {
   const target = join(root, name);
   await mkdir(dirname(target), { recursive: true });
@@ -55,11 +68,7 @@ export async function withBehaviourViewer({ files, initial }, journey) {
   await mkdir(state, { recursive: true });
   const names = Object.keys(files);
   for (let start = 0; start < names.length; start += 500)
-    await Promise.all(
-      names
-        .slice(start, start + 500)
-        .map((name) => writeWorkspaceFile(root, name, files[name])),
-    );
+    await Promise.all(names.slice(start, start + 500).map((name) => writeWorkspaceFile(root, name, files[name])));
   const { child, lines, ready } = await startViewer(root, state, initial);
   const viewer = {
     url: ready.url,
@@ -91,24 +100,40 @@ export async function openBehaviourFile(page, viewer, file) {
   await page.locator(".file-title", { hasText: file }).waitFor();
 }
 
+/**
+ * @param {Page} page
+ * @param {string} selector
+ * @returns {Promise<boolean>} Whether the dialog is open.
+ */
 export function dialogIsOpen(page, selector) {
-  return page.evaluate(
-    (query) => document.querySelector(query)?.open === true,
-    selector,
-  );
+  return page.evaluate((query) => document.querySelector(query)?.open === true, selector);
 }
 
 // A PNG of the given size and colour, built from raw rows so the viewer decodes a real image.
+/**
+ * @param {number} width
+ * @param {number} height
+ * @param {[number, number, number]} color
+ * @returns {Buffer} The encoded PNG image.
+ */
 export function pngBytes(width, height, [red, green, blue]) {
+  /**
+   * @param {Uint8Array} bytes
+   * @returns {number} The PNG chunk checksum.
+   */
   function checksum(bytes) {
     let crc = 0xffffffff;
     for (const byte of bytes) {
       crc ^= byte;
-      for (let bit = 0; bit < 8; bit++)
-        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
     }
     return (crc ^ 0xffffffff) >>> 0;
   }
+  /**
+   * @param {string} type
+   * @param {Uint8Array} payload
+   * @returns {Buffer} The encoded PNG chunk.
+   */
   function chunk(type, payload) {
     const content = Buffer.concat([Buffer.from(type), payload]);
     const length = Buffer.alloc(4);
@@ -138,9 +163,5 @@ export function pngBytes(width, height, [red, green, blue]) {
   ]);
 }
 
-export const pdfBytes = Buffer.from(
-  "%PDF-1.4\n%synthetic viewer fixture\n%%EOF\n",
-);
-export const binaryBytes = Buffer.from([
-  0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0x00, 0x01,
-]);
+export const pdfBytes = Buffer.from("%PDF-1.4\n%synthetic viewer fixture\n%%EOF\n");
+export const binaryBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0x00, 0x01]);
