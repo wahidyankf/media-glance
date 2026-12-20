@@ -543,3 +543,13 @@ test("a unit gate entry in CI fails when the unshare probe fails, and a local ru
     );
     assert.deepEqual(lines, ["network denial not feasible on this host"]);
   }));
+
+await test("tools dispatch uses the current host when no host override is supplied", () => {
+  /** @type {string[]} */
+  const roots = [];
+  dispatch("tools", "/fixture", undefined, undefined, undefined, (root) => {
+    roots.push(root);
+    return `${root}/.deps`;
+  });
+  assert.deepEqual(roots, ["/fixture"]);
+});

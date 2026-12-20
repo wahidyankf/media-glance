@@ -215,3 +215,16 @@ await test("The finder rejects a document without the required controls", () => 
   controller.abort();
   dom.window.close();
 });
+
+await test("A disposed finder cannot be reopened", () => {
+  const f = fixture();
+  f.finder.dispose();
+  const opener = f.window.document.querySelector("#search-files");
+  const dialog = f.window.document.querySelector("dialog");
+  assert.ok(opener);
+  assert.ok(dialog);
+  opener.dispatchEvent(new f.window.Event("click"));
+  assert.equal(dialog.open, false);
+  f.controller.abort();
+  f.dom.window.close();
+});
