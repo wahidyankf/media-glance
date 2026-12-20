@@ -9,6 +9,7 @@ when_to_use: >-
 
 - [Checkout Bootstrap](checkout-bootstrap.md)
 - [Dependency Bump Policy](dependency-bump-policy.md)
+- [Dependency Security Waiver Register](dependency-security-waivers.md)
 - [Deployment Promotion](deployment-promotion.md)
 - [Hook Verification](hook-verification.md)
 - [Implementation Stages](implementation-stages.md)

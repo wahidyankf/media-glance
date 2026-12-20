@@ -1,14 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  cpSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checked } from "./command.mjs";
 import { checkCoverage, inventory } from "./coverage.mjs";
@@ -23,81 +15,46 @@ export { checked } from "./command.mjs";
 export { checkCoverage, inventory } from "./coverage.mjs";
 
 export const version = "v0.6.0";
-export const targets = [
-  "darwin_arm64",
-  "darwin_amd64",
-  "linux_arm64",
-  "linux_amd64",
-];
+export const targets = ["darwin_arm64", "darwin_amd64", "linux_arm64", "linux_amd64"];
 
-export function vendor(
-  root,
-  io = { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync },
-) {
+export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync }) {
   const pkg = JSON.parse(io.readFileSync(join(root, "package.json"), "utf8"));
   for (const name of ["mermaid", "katex"]) {
-    const installed = JSON.parse(
-      io.readFileSync(join(root, "node_modules", name, "package.json"), "utf8"),
-    );
+    const installed = JSON.parse(io.readFileSync(join(root, "node_modules", name, "package.json"), "utf8"));
     if (installed.version !== pkg.devDependencies[name])
       throw new Error(`${name} version does not match its exact pin`);
   }
   const source = join(root, "node_modules/mermaid/dist");
   const output = join(root, "web/vendor");
-  io.writeFileSync(
-    join(root, "node_modules/go.mod"),
-    "module media-glance-vendor\ngo 1.26\n",
-  );
-  const math = io.readFileSync(
-    join(root, "node_modules/katex/dist/katex.mjs"),
-    "utf8",
-  );
+  io.writeFileSync(join(root, "node_modules/go.mod"), "module media-glance-vendor\ngo 1.26\n");
+  const math = io.readFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "utf8");
   if (!math.includes(`var version = "${pkg.devDependencies.katex}"`))
     throw new Error("Patched KaTeX version marker missing");
   const chunk = "katex-C5OPUE3Q.mjs";
   if (!io.readdirSync(join(source, "chunks/mermaid.esm.min")).includes(chunk))
-    throw new Error(
-      "Expected Mermaid math chunk changed; inspect upstream graph before updating",
-    );
+    throw new Error("Expected Mermaid math chunk changed; inspect upstream graph before updating");
   io.rmSync(output, { recursive: true, force: true });
   io.mkdirSync(output, { recursive: true });
-  io.cpSync(
-    join(source, "mermaid.esm.min.mjs"),
-    join(output, "mermaid.esm.min.mjs"),
-  );
+  io.cpSync(join(source, "mermaid.esm.min.mjs"), join(output, "mermaid.esm.min.mjs"));
   io.mkdirSync(join(output, "chunks/mermaid.esm.min"), { recursive: true });
   for (const name of io.readdirSync(join(source, "chunks/mermaid.esm.min"))) {
     if (name.endsWith(".mjs"))
-      io.cpSync(
-        join(source, "chunks/mermaid.esm.min", name),
-        join(output, "chunks/mermaid.esm.min", name),
-      );
+      io.cpSync(join(source, "chunks/mermaid.esm.min", name), join(output, "chunks/mermaid.esm.min", name));
   }
   io.writeFileSync(join(output, "chunks/mermaid.esm.min", chunk), math);
   // Mermaid 11.16.1 ER rows discard explicit class/node fill on odd stripes.
   // Only an authored fill bypasses the normal theme’s alternating backgrounds.
   const erChunk = "chunk-NLANEA3F.mjs";
-  const er = io.readFileSync(
-    join(source, "chunks/mermaid.esm.min", erChunk),
-    "utf8",
-  );
+  const er = io.readFileSync(join(source, "chunks/mermaid.esm.min", erChunk), "utf8");
   const expression = "fill:at?o:f,stroke:i";
   if (er.split(expression).length !== 2)
-    throw new Error(
-      "ER renderer compatibility input changed; inspect upstream before updating",
-    );
+    throw new Error("ER renderer compatibility input changed; inspect upstream before updating");
   io.writeFileSync(
     join(output, "chunks/mermaid.esm.min", erChunk),
-    er.replace(expression, "fill:/(^|;)fill:/.test(g)?O.fill:at?o:f,stroke:i"),
+    er.replace(expression, "fill:/(^|;)fill:/.test(g)?O.fill:at?o:f,stroke:i")
   );
 }
-export function build(
-  root,
-  run = spawnSync,
-  platform = process.platform,
-  arch = process.arch,
-  env = process.env,
-) {
+export function build(root, run = spawnSync, platform = process.platform, arch = process.arch, env = process.env) {
   checked(
     "go",
     ["build", "-trimpath", "-o", join(root, "build/media-glance"), "."],
@@ -111,15 +68,10 @@ export function build(
         GOARCH: arch === "x64" ? "amd64" : arch,
       },
     },
-    run,
+    run
   );
 }
-export function release(
-  root,
-  run = spawnSync,
-  io = { readFileSync, writeFileSync, mkdirSync },
-  env = process.env,
-) {
+export function release(root, run = spawnSync, io = { readFileSync, writeFileSync, mkdirSync }, env = process.env) {
   const destination = join(root, "dist");
   io.mkdirSync(destination, { recursive: true });
   let manifest = "";
@@ -128,14 +80,7 @@ export function release(
     const name = `media-glance_${version}_${target}`;
     checked(
       "go",
-      [
-        "build",
-        "-trimpath",
-        "-ldflags=-s -w",
-        "-o",
-        join(destination, name),
-        ".",
-      ],
+      ["build", "-trimpath", "-ldflags=-s -w", "-o", join(destination, name), "."],
       {
         cwd: root,
         env: {
@@ -146,7 +91,7 @@ export function release(
           GOARCH: arch,
         },
       },
-      run,
+      run
     );
     const digest = createHash("sha256")
       .update(io.readFileSync(join(destination, name)))
@@ -165,7 +110,7 @@ export function dispatch(
   io = { mkdirSync, rmSync },
   now = Date.now,
   tools = installTools,
-  args = [],
+  args = []
 ) {
   const host = io.host ?? {
     platform: process.platform,
@@ -183,8 +128,7 @@ export function dispatch(
     cpSync,
     ...io,
   };
-  const exec = (cmd, argv, opts = {}) =>
-    checked(cmd, argv, { cwd: root, ...opts }, run);
+  const exec = (cmd, argv, opts = {}) => checked(cmd, argv, { cwd: root, ...opts }, run);
   const out = io.out ?? console.log;
   const gateDeps = () => ({
     root,
@@ -194,10 +138,8 @@ export function dispatch(
     env: host.env,
     execPath: host.execPath,
     readStdin: () => readFileSync(0, "utf8"),
-    inventory: (base, directory, suffix) =>
-      inventory(base, directory, suffix, fsIo),
-    git: (argv) =>
-      exec("git", argv, { stdio: "pipe", encoding: "utf8" }).stdout.trim(),
+    inventory: (base, directory, suffix) => inventory(base, directory, suffix, fsIo),
+    git: (argv) => exec("git", argv, { stdio: "pipe", encoding: "utf8" }).stdout.trim(),
     networkDenial: () =>
       networkDenialPrefix({
         run,
@@ -207,8 +149,7 @@ export function dispatch(
       }),
   });
   if (command === "tools") return tools(root);
-  if (command === "setup")
-    return exec("git", ["config", "core.hooksPath", ".husky"]);
+  if (command === "setup") return exec("git", ["config", "core.hooksPath", ".husky"]);
   if (command === "vendor") return vendor(root, fsIo);
   if (command === "vulncheck") return vulncheck(root, { run, env: host.env });
   if (command === "build") {
@@ -223,8 +164,7 @@ export function dispatch(
   if (command === "wiring") {
     const findings = io.wiring ? io.wiring() : runWiring(root);
     for (const item of findings) out(formatFinding(item));
-    if (findings.length)
-      throw new Error(`wiring: ${findings.length} finding(s)`);
+    if (findings.length) throw new Error(`wiring: ${findings.length} finding(s)`);
     return findings;
   }
   if (command === "hermetic-scan") {
@@ -233,26 +173,21 @@ export function dispatch(
         readText: (path) => fsIo.readFileSync(join(root, path), "utf8"),
         listDir: (directory) => fsIo.readdirSync(join(root, directory)),
       },
-      out,
+      out
     );
     if (code !== 0) throw new Error("hermetic-scan: findings above");
     return code;
   }
   if (command === "gate") return runSurface(parseGateArgs(args), gateDeps());
-  if (Object.hasOwn(gateTargets, command))
-    return runTarget(command, gateDeps());
+  if (Object.hasOwn(gateTargets, command)) return runTarget(command, gateDeps());
   if (command === "browser-install")
-    return exec(
-      "npx",
-      ["--no-install", "playwright", "install", "--with-deps", "chromium"],
-      {
-        env: {
-          ...host.env,
-          PLAYWRIGHT_BROWSERS_PATH: join(root, ".deps/playwright"),
-          PLAYWRIGHT_SKIP_BROWSER_GC: "1",
-        },
+    return exec("pnpm", ["exec", "playwright", "install", "--with-deps", "chromium"], {
+      env: {
+        ...host.env,
+        PLAYWRIGHT_BROWSERS_PATH: join(root, ".deps/playwright"),
+        PLAYWRIGHT_SKIP_BROWSER_GC: "1",
       },
-    );
+    });
   throw new Error(`Unknown command: ${command}`);
 }
 
@@ -261,19 +196,11 @@ export function main(args, root, options = {}) {
     const [command, ...rest] = args;
     if (!command || (rest.length > 0 && command !== "gate"))
       throw new Error(
-        "Usage: node scripts/cli.mjs <setup|tools|vendor|vulncheck|build|release|browser-install|wiring|test-quick|test-integration|test-e2e|test-behaviour-coverage|gate <surface>>",
+        "Usage: node scripts/cli.mjs <setup|tools|vendor|vulncheck|build|release|browser-install|wiring|test-quick|test-integration|test-e2e|test-behaviour-coverage|gate <surface>>"
       );
     return {
       code: 0,
-      result: dispatch(
-        command,
-        resolve(root),
-        options.run,
-        options.io,
-        options.now,
-        undefined,
-        rest,
-      ),
+      result: dispatch(command, resolve(root), options.run, options.io, options.now, undefined, rest),
     };
   } catch (error) {
     return { code: 1, error: error.message };

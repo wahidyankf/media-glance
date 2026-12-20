@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -23,14 +16,7 @@ function command(name, args, cwd) {
 // ose-rules' scripts/public-safety/tests/run.sh writes. The fragments are public
 // and inert, and the marker has the public-safety scanner's canary shape.
 // The helper below keeps the marker out of any message a failing assertion prints.
-const marker = [
-  "ghp",
-  "_",
-  "8nW3cP6aB",
-  "4yL9dU2xD",
-  "7eS0qJ5rG",
-  "1tM8vK3fZ",
-].join("");
+const marker = ["ghp", "_", "8nW3cP6aB", "4yL9dU2xD", "7eS0qJ5rG", "1tM8vK3fZ"].join("");
 
 function redact(text) {
   return text.split(marker).join("<canary>");
@@ -69,15 +55,8 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
     const output = redact(rawOutput);
     assert.notEqual(leaked.status, 0, output);
     assert.match(output, /\[public-safety\] finding/);
-    assert.doesNotMatch(
-      rawOutput,
-      new RegExp(marker.slice(4, 13)),
-      "the scanner must not print the value",
-    );
-    assert.match(
-      command("git", ["ls-remote", "origin", "refs/heads/main"], repo),
-      new RegExp(`^${initial}\\s`),
-    );
+    assert.doesNotMatch(rawOutput, new RegExp(marker.slice(4, 13)), "the scanner must not print the value");
+    assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${initial}\\s`));
 
     command("git", ["reset", "--hard", initial], repo);
     writeFileSync(join(repo, "notes.txt"), "Clean notes.\n");
@@ -85,14 +64,8 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
     command("git", ["commit", "-m", "docs: add clean notes"], repo);
     command("git", ["push", "origin", "main"], repo);
     const head = command("git", ["rev-parse", "HEAD"], repo);
-    assert.match(
-      command("git", ["ls-remote", "origin", "refs/heads/main"], repo),
-      new RegExp(`^${head}\\s`),
-    );
-    assert.match(
-      readFileSync(join(repo, ".husky/pre-push"), "utf8"),
-      /set -euo pipefail/,
-    );
+    assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${head}\\s`));
+    assert.match(readFileSync(join(repo, ".husky/pre-push"), "utf8"), /set -euo pipefail/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -108,12 +81,12 @@ function runHook(hookName, { args = [], stdin = "", exit = 0 }) {
   writeFileSync(
     join(bin, "git"),
     '#!/usr/bin/env bash\nif [[ "$1" == rev-parse ]]; then printf "%s\\n" "$FIXTURE_ROOT"; else exit 2; fi\n',
-    { mode: 0o700 },
+    { mode: 0o700 }
   );
   writeFileSync(
     join(bin, "node"),
     '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FIXTURE_LOG"\ncat >> "$FIXTURE_LOG"\nexit "$FIXTURE_EXIT"\n',
-    { mode: 0o700 },
+    { mode: 0o700 }
   );
   const log = join(root, "log");
   writeFileSync(log, "");
@@ -140,15 +113,8 @@ test("every hook is a one-line caller of the gate runner", () => {
     const text = readFileSync(resolve(".husky", hook), "utf8");
     const calls = text.split("\n").filter((line) => line.includes("cli.mjs"));
     assert.equal(calls.length, 1, hook);
-    assert.match(
-      calls[0],
-      new RegExp(`^node scripts/cli.mjs gate ${hook}`),
-      hook,
-    );
-    assert.ok(
-      !text.includes("npm run"),
-      `${hook} must not run a script directly`,
-    );
+    assert.match(calls[0], new RegExp(`^node scripts/cli.mjs gate ${hook}`), hook);
+    assert.ok(!text.includes("npm run"), `${hook} must not run a script directly`);
   }
 });
 
@@ -156,10 +122,7 @@ test("pre-push hands the pushed range on standard input to the gate runner", () 
   const stdin = "refs/heads/main aaaa refs/heads/main bbbb\n";
   const ok = runHook("pre-push", { stdin });
   assert.equal(ok.status, 0);
-  assert.equal(
-    ok.dispatched,
-    `scripts/cli.mjs gate pre-push --push-updates-stdin\n${stdin}`,
-  );
+  assert.equal(ok.dispatched, `scripts/cli.mjs gate pre-push --push-updates-stdin\n${stdin}`);
   assert.equal(runHook("pre-push", { stdin, exit: 4 }).status, 4);
 });
 
@@ -174,79 +137,73 @@ test("commit-msg dispatches the message file to the gate runner and refuses fail
   const message = "/repo/.git/COMMIT_EDITMSG";
   const ok = runHook("commit-msg", { args: [message] });
   assert.equal(ok.status, 0);
-  assert.equal(
-    ok.dispatched,
-    `scripts/cli.mjs gate commit-msg --message-file ${message}\n`,
-  );
+  assert.equal(ok.dispatched, `scripts/cli.mjs gate commit-msg --message-file ${message}\n`);
   assert.equal(runHook("commit-msg", { args: [message], exit: 3 }).status, 3);
 });
 
-test("lint-staged pins husky tooling and checks staged sources with biome", () => {
+test("toolchain pins pnpm and the Oxc tools", () => {
   const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
-  for (const name of ["husky", "lint-staged", "@biomejs/biome"])
-    assert.ok(
-      pkg.devDependencies[name],
-      `${name} must be a pinned devDependency`,
-    );
-  assert.ok(!pkg.devDependencies.eslint, "eslint must be replaced by biome");
-  assert.ok(
-    pkg.devDependencies.prettier,
-    "prettier must stay pinned for documents biome cannot format",
-  );
+  assert.equal(pkg.packageManager, "pnpm@12.29.0");
+  assert.equal(pkg.engines.node, "24.24.0");
+  assert.equal(pkg.devDependencies.oxlint, "1.97.0");
+  assert.equal(pkg.devDependencies["oxlint-tsgolint"], "7.0.2009");
+  assert.equal(pkg.devDependencies.oxfmt, "0.82.0");
+  assert.equal(pkg.devDependencies.typescript, "7.0.2");
+});
+
+test("workflows install pinned tools and use frozen pnpm dependencies", () => {
+  for (const workflow of [".github/workflows/pr-quality-gate.yml", ".github/workflows/e2e.yml"]) {
+    const text = readFileSync(resolve(workflow), "utf8");
+    assert.match(text, /jdx\/mise-action@138657d3802327733c2c415677eb495ff96a46ca/);
+    assert.match(text, /version: 2026\.12\.6/);
+    assert.match(text, /pnpm install --frozen-lockfile/);
+    assert.doesNotMatch(text, /\bnpm (?:ci|install|run)\b/);
+    assert.doesNotMatch(text, /actions\/setup-node@/);
+  }
+});
+
+test("lint-staged pins Oxc tooling and formats staged sources and documents", () => {
+  const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
+  for (const name of ["husky", "lint-staged", "oxfmt", "oxlint"])
+    assert.ok(pkg.devDependencies[name], `${name} must be a pinned devDependency`);
+  for (const name of ["@biomejs/biome", "prettier", "eslint"]) assert.equal(pkg.devDependencies[name], undefined);
   const staged = pkg["lint-staged"];
   assert.ok(staged, "package.json must declare a lint-staged map");
-  assert.ok(
-    staged["*.{js,mjs,cjs,json,css,html}"].some((command) =>
-      command.includes("biome format --write"),
-    ),
-    "staged sources must be formatted with biome",
-  );
-  assert.ok(
-    staged["*.{md,yml,yaml}"].some((command) =>
-      command.includes("prettier --write"),
-    ),
-    "staged documents must be formatted with prettier",
-  );
-  for (const [pattern, commands] of Object.entries(staged)) {
-    if (pattern.includes("md") || pattern.includes("yaml")) continue;
+  for (const pattern of ["*.{js,mjs,cjs,json,css,html}", "*.{md,yml,yaml}"])
     assert.ok(
-      commands.every((command) => !command.includes("prettier")),
-      `prettier must only own documents: ${pattern}`,
+      staged[pattern].some((command) => command.includes("oxfmt")),
+      `staged ${pattern} files must be formatted with oxfmt`
     );
-  }
   assert.ok(
     staged["*.go"].some((command) => command.includes("gofmt -w")),
-    "staged go sources must be formatted with gofmt",
+    "staged go sources must be formatted with gofmt"
   );
   assert.ok(
     staged["*.sh"].some((command) => command.includes("shfmt -w")),
-    "staged shell scripts must be formatted with shfmt",
+    "staged shell scripts must be formatted with shfmt"
   );
   for (const hook of [".husky/pre-commit", ".husky/pre-push"])
     assert.ok(
       staged[hook].some((command) => command.includes("shfmt -w")),
-      `extensionless hook ${hook} must be formatted with shfmt`,
+      `extensionless hook ${hook} must be formatted with shfmt`
     );
   assert.ok(
     staged["go.mod"].some((command) => command.includes("go mod edit -fmt")),
-    "staged go module files must be formatted with go mod edit",
+    "staged go module files must be formatted with go mod edit"
   );
   assert.ok(
     staged["*.lua"].some((command) => command.includes("stylua")),
-    "staged lua sources must be formatted with stylua",
+    "staged lua sources must be formatted with stylua"
   );
 });
 
 test("commitlint pins conventional config for commit messages", () => {
   const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
   for (const name of ["@commitlint/cli", "@commitlint/config-conventional"])
-    assert.ok(
-      pkg.devDependencies[name],
-      `${name} must be a pinned devDependency`,
-    );
+    assert.ok(pkg.devDependencies[name], `${name} must be a pinned devDependency`);
   assert.match(
     readFileSync(resolve("commitlint.config.mjs"), "utf8"),
     /@commitlint\/config-conventional/,
-    "commitlint must extend the conventional config",
+    "commitlint must extend the conventional config"
   );
 });

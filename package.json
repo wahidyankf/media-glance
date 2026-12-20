@@ -5,12 +5,8 @@
   "description": "media-glance.nvim development tooling",
   "type": "module",
   "license": "MIT",
-  "volta": {
-    "node": "24.16.0",
-    "npm": "11.11.0"
-  },
   "engines": {
-    "node": "24.16.0"
+    "node": "24.24.0"
   },
   "scripts": {
     "prepare": "bash scripts/generate-local-adapters.sh",
@@ -26,7 +22,6 @@
     "browser:install": "node scripts/cli.mjs browser-install"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
     "@commitlint/cli": "21.2.3",
     "@commitlint/config-conventional": "21.2.3",
     "@playwright/test": "1.64.0",
@@ -36,7 +31,12 @@
     "katex": "0.18.3",
     "lint-staged": "17.6.0",
     "mermaid": "11.16.1",
-    "prettier": "3.6.2"
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "oxfmt": "0.82.0",
+    "typescript": "7.0.2",
+    "js-yaml": "5.4.1",
+    "@types/node": "24.19.2"
   },
   "overrides": {
     "mermaid": {
@@ -45,10 +45,10 @@
   },
   "lint-staged": {
     "*.{js,mjs,cjs,json,css,html}": [
-      "biome format --write --no-errors-on-unmatched"
+      "oxfmt --no-error-on-unmatched-pattern"
     ],
     "*.{md,yml,yaml}": [
-      "prettier --write"
+      "oxfmt --no-error-on-unmatched-pattern"
     ],
     "*.go": [
       "gofmt -w"
@@ -74,5 +74,6 @@
     ".husky/post-checkout": [
       "shfmt -w"
     ]
-  }
+  },
+  "packageManager": "pnpm@12.29.0"
 }

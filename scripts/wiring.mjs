@@ -21,12 +21,7 @@ const nonGate = new Set([
   "browser:install",
 ]);
 const hookSurfaces = ["pre-commit", "commit-msg", "pre-push"];
-const swallowed = [
-  /continue-on-error:\s*true/,
-  /\|\|\s*true\b/,
-  /\|\|\s*:(?=\s|$)/,
-  /\bset\s+\+e\b/,
-];
+const swallowed = [/continue-on-error:\s*true/, /\|\|\s*true\b/, /\|\|\s*:(?=\s|$)/, /\bset\s+\+e\b/];
 const defaultIo = { existsSync, readdirSync, readFileSync };
 
 const indentOf = (line) => line.length - line.trimStart().length;
@@ -72,24 +67,12 @@ function pullRequestFindings(ids, workflows, workflowDir) {
   for (const workflow of workflows) {
     workflow.text.split("\n").forEach((line, index) => {
       const at = { path: workflow.path, line: index + 1 };
-      for (const match of line.matchAll(
-        /cli\.mjs\s+gate\s+pull-request\s+--entry\s+([\w-]+)/g,
-      ))
+      for (const match of line.matchAll(/cli\.mjs\s+gate\s+pull-request\s+--entry\s+([\w-]+)/g))
         selections.set(match[1], [...(selections.get(match[1]) ?? []), at]);
-      for (const match of line.matchAll(
-        /\bnpm run ([\w:-]+)|cli\.mjs\s+([\w:-]+)/g,
-      )) {
+      for (const match of line.matchAll(/\b(?:pnpm|npm) run ([\w:-]+)|cli\.mjs\s+([\w:-]+)/g)) {
         const name = match[1] ?? match[2];
         if (name !== "gate" && !nonGate.has(name))
-          findings.push(
-            finding(
-              at.path,
-              at.line,
-              "W-pull-request-entry",
-              name,
-              "runs a gate target directly",
-            ),
-          );
+          findings.push(finding(at.path, at.line, "W-pull-request-entry", name, "runs a gate target directly"));
       }
     });
   }
@@ -97,37 +80,15 @@ function pullRequestFindings(ids, workflows, workflowDir) {
     const found = selections.get(id) ?? [];
     if (found.length === 0)
       findings.push(
-        finding(
-          workflowDir,
-          1,
-          "W-pull-request-entry",
-          id,
-          "is not run by any pull-request workflow step",
-        ),
+        finding(workflowDir, 1, "W-pull-request-entry", id, "is not run by any pull-request workflow step")
       );
     for (const extra of found.slice(1))
-      findings.push(
-        finding(
-          extra.path,
-          extra.line,
-          "W-pull-request-entry",
-          id,
-          "is run more than once",
-        ),
-      );
+      findings.push(finding(extra.path, extra.line, "W-pull-request-entry", id, "is run more than once"));
   }
   for (const [id, found] of selections)
     if (!ids.includes(id))
       for (const at of found)
-        findings.push(
-          finding(
-            at.path,
-            at.line,
-            "W-pull-request-entry",
-            id,
-            "selects no pull-request entry",
-          ),
-        );
+        findings.push(finding(at.path, at.line, "W-pull-request-entry", id, "selects no pull-request entry"));
   return findings;
 }
 
@@ -145,14 +106,9 @@ export function checkWiring({
   pinFiles = null,
   contributing = null,
 }) {
-  const entriesOf = (surface) =>
-    registry.filter((entry) => entry.surfaces.includes(surface));
+  const entriesOf = (surface) => registry.filter((entry) => entry.surfaces.includes(surface));
   const registryLine = (id) => {
-    const index = registryText
-      .split("\n")
-      .findIndex((line) =>
-        new RegExp(`(id:\\s*|entry\\(\\s*)"${id}"`).test(line),
-      );
+    const index = registryText.split("\n").findIndex((line) => new RegExp(`(id:\\s*|entry\\(\\s*)"${id}"`).test(line));
     return index < 0 ? 1 : index + 1;
   };
   const sources = [
@@ -180,70 +136,41 @@ export function checkWiring({
         registryLine(entriesOf(surface)[0].id),
         "W01",
         surface,
-        `has entries and no hook or workflow step calls gate ${surface}`,
-      ),
+        `has entries and no hook or workflow step calls gate ${surface}`
+      )
     );
   }
 
   for (const call of calls)
     if (!surfaces.includes(call.surface))
       findings.push(
-        finding(
-          call.source.path,
-          call.line,
-          "W02",
-          call.surface,
-          "calls a surface the registry does not declare",
-        ),
+        finding(call.source.path, call.line, "W02", call.surface, "calls a surface the registry does not declare")
       );
 
   if (
     entriesOf("pull-request").length > 0 &&
-    !calls.some(
-      (call) => call.source.workflow && call.surface === "pull-request",
-    )
+    !calls.some((call) => call.source.workflow && call.surface === "pull-request")
   )
     findings.push(
-      finding(
-        workflowDir,
-        1,
-        "W03",
-        "pull-request",
-        "has entries and no workflow step calls gate pull-request",
-      ),
+      finding(workflowDir, 1, "W03", "pull-request", "has entries and no workflow step calls gate pull-request")
     );
 
   for (const surface of hookSurfaces) {
     if (entriesOf(surface).length === 0) continue;
     const file = `.husky/${surface}`;
     if (!hooks.some((hook) => hook.path === file))
-      findings.push(
-        finding(
-          file,
-          1,
-          "W04",
-          surface,
-          "has entries and no matching hook file",
-        ),
-      );
+      findings.push(finding(file, 1, "W04", surface, "has entries and no matching hook file"));
   }
 
   for (const call of calls) {
     const [first, last] = failureScope(call);
     for (let index = first; index <= last; index += 1) {
-      if (!swallowed.some((pattern) => pattern.test(call.source.lines[index])))
-        continue;
+      if (!swallowed.some((pattern) => pattern.test(call.source.lines[index]))) continue;
       const key = `${call.source.path}:${index + 1}`;
       if (seen.has(key)) continue;
       seen.add(key);
       findings.push(
-        finding(
-          call.source.path,
-          index + 1,
-          "W05",
-          call.surface,
-          "can never fail: its gate call cannot stop the run",
-        ),
+        finding(call.source.path, index + 1, "W05", call.surface, "can never fail: its gate call cannot stop the run")
       );
     }
   }
@@ -258,8 +185,8 @@ export function checkWiring({
             registryLine(entry.id),
             "W07",
             surface,
-            `entry ${entry.id} is outside the allowed list for ${surface} (${allowed.join(", ") || "none"})`,
-          ),
+            `entry ${entry.id} is outside the allowed list for ${surface} (${allowed.join(", ") || "none"})`
+          )
         );
   }
 
@@ -267,12 +194,11 @@ export function checkWiring({
     ...pullRequestFindings(
       entriesOf("pull-request").map((entry) => entry.id),
       workflows,
-      workflowDir,
-    ),
+      workflowDir
+    )
   );
   if (pinFiles !== null) findings.push(...golangciPinFindings(pinFiles));
-  if (contributing !== null)
-    findings.push(...inventoryFindings(contributing, registry));
+  if (contributing !== null) findings.push(...inventoryFindings(contributing, registry));
   return findings;
 }
 
@@ -280,14 +206,7 @@ export function checkWiring({
 // that could repeat it; test code is not scanned, because its fixtures may quote a pin on purpose.
 const pinOwner = "scripts/tools.mjs";
 const pinDirectories = ["doc", "docs", "scripts", ".github"];
-const pinTopFiles = [
-  "AGENTS.md",
-  "CONTRIBUTING.md",
-  "README.md",
-  "package.json",
-  "repo-config.yml",
-  ".golangci.yml",
-];
+const pinTopFiles = ["AGENTS.md", "CONTRIBUTING.md", "README.md", "package.json", "repo-config.yml", ".golangci.yml"];
 const pinExtension = /\.(md|yml|yaml|json|mjs|js|txt)$/;
 
 // One finding for each line of a scanned file that states the pinned version outside its owner.
@@ -298,13 +217,7 @@ export function golangciPinFindings(files, version = golangciLint.version) {
     text.split("\n").forEach((line, index) => {
       if (line.includes(version))
         findings.push(
-          finding(
-            path,
-            index + 1,
-            "W-golangci-pin",
-            version,
-            `states the golangci-lint version outside ${pinOwner}`,
-          ),
+          finding(path, index + 1, "W-golangci-pin", version, `states the golangci-lint version outside ${pinOwner}`)
         );
     });
   }
@@ -317,11 +230,7 @@ export function inventoryRows(markdown) {
   const start = lines.indexOf("## Gate inventory");
   if (start < 0) return [];
   const rows = [];
-  for (
-    let index = start + 1;
-    index < lines.length && !lines[index].startsWith("## ");
-    index += 1
-  ) {
+  for (let index = start + 1; index < lines.length && !lines[index].startsWith("## "); index += 1) {
     const line = lines[index];
     if (!line.startsWith("|")) continue;
     const cells = line
@@ -346,43 +255,17 @@ export function inventoryFindings(markdown, entries = defaultRegistry) {
   for (const entry of entries) {
     const surfaces = entry.surfaces.join(", ");
     const row = rows.find((candidate) => candidate.id === entry.id);
-    if (row === undefined)
-      findings.push(
-        finding(
-          at,
-          1,
-          "W-inventory",
-          entry.id,
-          "has no row in the gate inventory",
-        ),
-      );
+    if (row === undefined) findings.push(finding(at, 1, "W-inventory", entry.id, "has no row in the gate inventory"));
     else if (row.surfaces !== surfaces)
-      findings.push(
-        finding(
-          at,
-          row.line,
-          "W-inventory",
-          entry.id,
-          `lists surfaces ${row.surfaces}, not ${surfaces}`,
-        ),
-      );
+      findings.push(finding(at, row.line, "W-inventory", entry.id, `lists surfaces ${row.surfaces}, not ${surfaces}`));
   }
   for (const row of rows)
     if (!entries.some((entry) => entry.id === row.id))
-      findings.push(
-        finding(
-          at,
-          row.line,
-          "W-inventory",
-          row.id,
-          "has a row the registry does not declare",
-        ),
-      );
+      findings.push(finding(at, row.line, "W-inventory", row.id, "has a row the registry does not declare"));
   return findings;
 }
 
-export const formatFinding = (item) =>
-  `${item.path}:${item.line} ${item.rule} ${item.field} ${item.message}`;
+export const formatFinding = (item) => `${item.path}:${item.line} ${item.rule} ${item.field} ${item.message}`;
 
 // Reads the hook directory and the workflow directory the check names.
 export function loadWiring(root, io = defaultIo) {
@@ -414,16 +297,12 @@ export function runWiring(root, io = defaultIo) {
 export function loadScanned(root, io = defaultIo) {
   const read = (path) => io.readFileSync(join(root, path), "utf8");
   const pinFiles = {};
-  for (const name of pinTopFiles)
-    if (io.existsSync(join(root, name))) pinFiles[name] = read(name);
+  for (const name of pinTopFiles) if (io.existsSync(join(root, name))) pinFiles[name] = read(name);
   for (const dir of pinDirectories) {
     if (!io.existsSync(join(root, dir))) continue;
     for (const name of io.readdirSync(join(root, dir), { recursive: true }))
-      if (pinExtension.test(name))
-        pinFiles[`${dir}/${name}`] = read(`${dir}/${name}`);
+      if (pinExtension.test(name)) pinFiles[`${dir}/${name}`] = read(`${dir}/${name}`);
   }
-  const contributing = io.existsSync(join(root, "CONTRIBUTING.md"))
-    ? read("CONTRIBUTING.md")
-    : "";
+  const contributing = io.existsSync(join(root, "CONTRIBUTING.md")) ? read("CONTRIBUTING.md") : "";
   return { pinFiles, contributing };
 }

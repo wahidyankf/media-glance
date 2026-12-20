@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  checkWiring,
-  formatFinding,
-  loadScanned,
-  loadWiring,
-  runWiring,
-} from "../../scripts/wiring.mjs";
+import { checkWiring, formatFinding, loadScanned, loadWiring, runWiring } from "../../scripts/wiring.mjs";
 
 const REGISTRY_TEXT = [
   "export const registry = [",
@@ -168,8 +162,7 @@ test("W05 rejects a call that is followed by a swallowing construct on its own l
 });
 
 test("W05 rejects a hook that calls the gate under set +e", () => {
-  const text =
-    "#!/usr/bin/env bash\nset +e\nnode scripts/cli.mjs gate pre-push --push-updates-stdin\n";
+  const text = "#!/usr/bin/env bash\nset +e\nnode scripts/cli.mjs gate pre-push --push-updates-stdin\n";
   const findings = checkWiring({
     ...base,
     hooks: [{ path: ".husky/pre-push", text }],
@@ -182,10 +175,7 @@ test("W05 rejects a hook that calls the gate under set +e", () => {
 test("W05 does not reject a hook without a gate call that swallows another command", () => {
   const findings = checkWiring({
     ...base,
-    hooks: [
-      ...hooks,
-      { path: ".husky/post-merge", text: "set +e\nnpm run noop || true\n" },
-    ],
+    hooks: [...hooks, { path: ".husky/post-merge", text: "set +e\nnpm run noop || true\n" }],
   });
   assert.deepEqual(only(findings, "W05"), []);
 });
@@ -193,17 +183,13 @@ test("W05 does not reject a hook without a gate call that swallows another comma
 test("W07 names a pre-push entry outside the default allowed list", () => {
   const findings = checkWiring({
     ...base,
-    registry: [
-      ...registry,
-      { id: "unit", surfaces: ["pre-push"] },
-      { id: "fast", surfaces: ["pre-push"] },
-    ],
+    registry: [...registry, { id: "unit", surfaces: ["pre-push"] }, { id: "fast", surfaces: ["pre-push"] }],
     registryText: `${REGISTRY_TEXT}\n  { id: "unit", surfaces: ["pre-push"] },\n  { id: "fast", surfaces: ["pre-push"] },`,
   });
   const w07 = only(findings, "W07");
   assert.deepEqual(
     w07.map((f) => f.field),
-    ["pre-push", "pre-push"],
+    ["pre-push", "pre-push"]
   );
   assert.match(w07[0].message, /unit/);
   assert.match(w07[1].message, /fast/);
@@ -258,7 +244,8 @@ test("W-pull-request-entry flags a gate target run as a raw command, but not set
     "jobs:",
     "  quality:",
     "    steps:",
-    "      - run: npm run setup",
+    "      - run: pnpm run setup",
+    "      - run: pnpm run test:quick",
     "      - run: npm run test:quick",
     "      - run: node scripts/cli.mjs unit",
     "      - run: node scripts/cli.mjs gate pull-request --entry lint-format",
@@ -272,8 +259,9 @@ test("W-pull-request-entry flags a gate target run as a raw command, but not set
     only(findings, "W-pull-request-entry").map((f) => [f.line, f.field]),
     [
       [5, "test:quick"],
-      [6, "unit"],
-    ],
+      [6, "test:quick"],
+      [7, "unit"],
+    ]
   );
 });
 
@@ -295,7 +283,7 @@ test("formatFinding prints path, line, rule and field on one line", () => {
       field: "pre-push",
       message: "entry unit",
     }),
-    "scripts/gates.mjs:4 W07 pre-push entry unit",
+    "scripts/gates.mjs:4 W07 pre-push entry unit"
   );
 });
 
@@ -307,10 +295,7 @@ test("loadWiring reads hook and workflow files and skips documentation", () => {
   ]);
   const io = {
     existsSync: (path) => path !== "/r/.github/workflows-missing",
-    readdirSync: (dir) =>
-      dir.endsWith(".husky")
-        ? ["README.md", "pre-push"]
-        : ["check.yml", "notes.txt"],
+    readdirSync: (dir) => (dir.endsWith(".husky") ? ["README.md", "pre-push"] : ["check.yml", "notes.txt"]),
     readFileSync: (path) => files.get(path) ?? "",
   };
   assert.deepEqual(loadWiring("/r", io), {
@@ -359,8 +344,5 @@ test("loadScanned reads the files that could repeat the pin, and CONTRIBUTING.md
     },
     contributing: "contributing",
   });
-  assert.equal(
-    loadScanned("/r", { ...io, existsSync: () => false }).contributing,
-    "",
-  );
+  assert.equal(loadScanned("/r", { ...io, existsSync: () => false }).contributing, "");
 });

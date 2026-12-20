@@ -13,11 +13,9 @@ This standard is canonical for authored JavaScript: scripts, tools, and modules 
 including inside a TypeScript project. It holds the choices the language leaves open; a JavaScript skill defers here per
 rule. TypeScript code follows [TypeScript Standards][c1] instead.
 
-It implements [Explicit Over Implicit][c2],
-[Fail Closed](../../../principles/fail-closed.md), and
-[Automation Over Manual][c3]. The runtime version, lockfile, and every tool
-below follow [Native-First Toolchain](../../workflow/native-first-toolchain.md) and
-[Reproducibility][c4].
+It implements [Explicit Over Implicit][c2], [Fail Closed](../../../principles/fail-closed.md), and [Automation Over
+Manual][c3]. The runtime version, lockfile, and every tool below follow
+[Native-First Toolchain](../../workflow/native-first-toolchain.md) and [Reproducibility][c4].
 
 ## Gates
 
@@ -25,11 +23,9 @@ below follow [Native-First Toolchain](../../workflow/native-first-toolchain.md) 
   `checkJs`, or per file through `// @ts-check`
   ([JS projects](https://www.typescriptlang.org/docs/handbook/intro-to-js-ts.html)). The configuration enables `strict`
   and `noUncheckedIndexedAccess`.
-- **Lint:** a linter over a committed flat configuration. Where it runs type-aware rules, the lockfile pins a compiler
-  in the linter's supported range. Example: ESLint with typescript-eslint.
-- **Format:** one formatter; a shared configuration disables overlapping lint rules instead of running the formatter as
-  a lint rule. Example: Prettier with `eslint-config-prettier`
-  ([integrating with linters](https://prettier.io/docs/integrating-with-linters)).
+- **Lint:** oxlint runs type-aware rules using a pinned compiler in its supported range. The
+  [JavaScript Toolchain](../../../conventions/structure/javascript-toolchain.md) sets the strict profile.
+- **Format:** oxfmt formats the files covered by the JavaScript Toolchain convention.
 
 Findings fail at the [Lint Strictness](../checks/lint-strictness.md) threshold.
 
@@ -61,21 +57,20 @@ JSDoc annotations are JavaScript's static types under [Type and Boundary Safety]
 
 Tests follow [Test Boundaries and Gates](../testing/test-boundaries-and-gates.md): a test intercepting network requests
 in process is a unit test, never integration evidence. A gate relies only on a coverage instrument its runtime or runner
-marks stable, measuring branches where it can, per [Meaningful Coverage][c6]. Example:
-Vitest with V8 coverage ([coverage](https://vitest.dev/guide/coverage)). Any floor above the minimum is recorded under
-[Layers and Adapters][c7].
+marks stable, measuring branches where it can, per [Meaningful Coverage][c6]. Example: Vitest with V8 coverage
+([coverage](https://vitest.dev/guide/coverage)). Any floor above the minimum is recorded under [Layers and
+Adapters][c7].
 
 ## Hermetic Unit Tests
 
-Plain JavaScript unit-test files take the restricted-import mechanism of
-[TypeScript Standards][c8]: a lint override scoped to unit-test globs, with
-`no-restricted-imports` for file, process, and network modules and `no-restricted-globals` for `fetch` and `process`.
+Plain JavaScript unit-test files take the restricted-import mechanism of [TypeScript Standards][c8]: a lint override
+scoped to unit-test globs, with `no-restricted-imports` for file, process, and network modules and
+`no-restricted-globals` for `fetch` and `process`.
 
 ## Documentation
 
 An exported function's JSDoc is both its type and its reference documentation, so it states behaviour and thrown errors
-as well as types. An observable behaviour change updates it per
-[Specification Maintenance][c9] and
+as well as types. An observable behaviour change updates it per [Specification Maintenance][c9] and
 [Public Contract](../architecture/public-contract.md).
 
 ## Adopter Decisions
@@ -95,12 +90,21 @@ choice records how an unmarked file is found.
 The compiler, linter, and formatter enforce the gates in the adopter's pull-request gate. Review applies boundary
 validation and the promise and error rules no linter fully sees.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/typescript-standards.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[c3]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
-[c4]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
-[c5]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
-[c6]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage.md
-[c7]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
-[c8]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/typescript-standards.md#hermetic-unit-tests
-[c9]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/specification-maintenance.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/typescript-standards.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[c3]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
+[c4]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
+[c5]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
+[c6]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage.md
+[c7]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
+[c8]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/typescript-standards.md#hermetic-unit-tests
+[c9]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/specification-maintenance.md
