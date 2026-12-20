@@ -212,6 +212,9 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       .first();
     await image.getByRole("button", { name: /^Zoom in / }).click();
     const zoom = await image.locator("output").textContent();
+    if (zoom === null) {
+      throw new Error("Expected image zoom text");
+    }
     await page.evaluate(() => {
       const panel = globalThis.document.querySelector("#panel");
       const nav = globalThis.document.querySelector("nav");
@@ -273,6 +276,9 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       .first();
     await diagram.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).click();
     const diagramZoom = await diagram.locator("output").textContent();
+    if (diagramZoom === null) {
+      throw new Error("Expected diagram zoom text");
+    }
     await diagram.getByRole("button", { name: "Expand Mermaid diagram", exact: true }).click();
     await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/ })).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -520,6 +526,10 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
         svgs.map((svg) => {
           const node = svg.querySelector("g.node");
           if (!node) return { labels: [], rows: [], odd: [], even: [] };
+          /**
+           * @param {string} selector
+           * @returns {string[]} The matched fills.
+           */
           const painted = (selector) =>
             [...node.querySelectorAll(selector)]
               .filter((path) => path.getAttribute("fill") !== "none")
@@ -536,14 +546,28 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
       await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
       await expect.poll(() => page.locator(".mermaid svg").count()).toBe(5);
       const expectedLabel = mode === "light" ? "rgb(36, 41, 47)" : "rgb(224, 232, 242)";
+      const releaseRender = () =>
+        page.evaluate(() => {
+          if (!globalThis.releaseERRender) {
+            throw new Error("Expected render release");
+          }
+          globalThis.releaseERRender();
+        });
       if (mode === "light") {
         await page.waitForFunction(() => globalThis.initialEROpenQueued);
-        await page.evaluate(() => globalThis.releaseInitialEROpen());
+        await page.evaluate(() => {
+          if (!globalThis.releaseInitialEROpen) {
+            throw new Error("Expected initial event release");
+          }
+          globalThis.releaseInitialEROpen();
+        });
         await page.waitForFunction(() => globalThis.pendingERRender === 6);
         expect(await page.locator(".mermaid svg").count()).toBe(0);
       }
       const fills = ["rgb(1, 115, 178)", "rgb(40, 100, 60)", "rgb(96, 64, 128)"];
+      /** @type {Awaited<ReturnType<typeof colors>> | undefined} */
       let samples;
+      /** @type {number[]} */
       const observedCounts = [];
       let settled = false;
       const readiness = expect
@@ -582,19 +606,26 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
       if (mode === "light") {
         await expect.poll(() => observedCounts.includes(0)).toBe(true);
         expect(settled).toBe(false);
-        await page.evaluate(() => globalThis.releaseERRender());
+        await releaseRender();
         await page.waitForFunction(() => globalThis.pendingERRender === 10);
         await expect.poll(() => observedCounts.includes(4)).toBe(true);
         expect(settled).toBe(false);
-        await page.evaluate(() => globalThis.releaseERRender());
+        await releaseRender();
       }
       expect(await readiness).toBeNull();
       // Assert the successful poll's snapshot; a fresh read can race another redraw.
+      if (!samples) {
+        throw new Error("Expected the completed diagram snapshot");
+      }
       for (const [index, fill] of fills.entries()) {
-        expect(samples[index].rows.length).toBeGreaterThan(0);
-        expect(samples[index].labels.length).toBeGreaterThan(0);
-        expect(samples[index].rows.every((value) => value === fill)).toBe(true);
-        expect(samples[index].labels.every((value) => value === "rgb(255, 255, 255)")).toBe(true);
+        const sample = samples[index];
+        if (!sample) {
+          throw new Error(`Expected diagram snapshot ${index}`);
+        }
+        expect(sample.rows.length).toBeGreaterThan(0);
+        expect(sample.labels.length).toBeGreaterThan(0);
+        expect(sample.rows.every((value) => value === fill)).toBe(true);
+        expect(sample.labels.every((value) => value === "rgb(255, 255, 255)")).toBe(true);
       }
       for (const sample of samples.slice(3)) {
         expect(sample.labels.length).toBeGreaterThan(0);
@@ -810,12 +841,17 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
     expect(renderedStyles).toMatch(/\.nodeLabel[^}]*font-weight:600/);
     await expect
       .poll(() =>
-        defaultLabel.evaluate((label) => ({
-          color: getComputedStyle(label).color,
-          weight: getComputedStyle(label).fontWeight,
-          height: label.getBoundingClientRect().height,
-          text: label.innerText,
-        }))
+        defaultLabel.evaluate((label) => {
+          if (!(label instanceof HTMLElement)) {
+            throw new TypeError("Expected HTML diagram label");
+          }
+          return {
+            color: getComputedStyle(label).color,
+            weight: getComputedStyle(label).fontWeight,
+            height: label.getBoundingClientRect().height,
+            text: label.innerText,
+          };
+        })
       )
       .toEqual({
         color: "rgb(224, 232, 242)",
@@ -826,7 +862,11 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
     expect(
       await defaultLabel.evaluate((label) => {
         const box = label.getBoundingClientRect();
-        const container = label.closest("foreignObject").getBoundingClientRect();
+        const foreign = label.closest("foreignObject");
+        if (!foreign) {
+          throw new Error("Expected diagram label container");
+        }
+        const container = foreign.getBoundingClientRect();
         return {
           height: box.height,
           fits: box.top >= container.top - 1 && box.bottom <= container.bottom + 1,
@@ -886,9 +926,14 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
       'GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n'
     );
     const placement = await page.locator("pre").evaluate((pre) => {
-      const parent = pre.getBoundingClientRect(),
-        control = pre.querySelector("button").getBoundingClientRect(),
-        code = pre.querySelector("code").getBoundingClientRect();
+      const copyControl = pre.querySelector("button");
+      const codeElement = pre.querySelector("code");
+      if (!copyControl || !codeElement) {
+        throw new Error("Expected code and copy control");
+      }
+      const parent = pre.getBoundingClientRect();
+      const control = copyControl.getBoundingClientRect();
+      const code = codeElement.getBoundingClientRect();
       return {
         topRight: control.top < code.top && control.right <= parent.right,
         clear: control.bottom <= code.top,
@@ -907,11 +952,15 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
     // computed colors.
     await page.waitForFunction((block) => !block.isConnected, lightBlock);
     const darkPlacement = await page.evaluate(() => {
-      const pre = document.querySelector("pre"),
-        button = pre.querySelector("button"),
-        control = button.getBoundingClientRect(),
-        code = pre.querySelector("code").getBoundingClientRect();
-      const style = globalThis.getComputedStyle(button);
+      const pre = document.querySelector("pre");
+      const copyControl = pre?.querySelector("button");
+      const codeElement = pre?.querySelector("code");
+      if (!copyControl || !codeElement) {
+        throw new Error("Expected code and copy control");
+      }
+      const control = copyControl.getBoundingClientRect();
+      const code = codeElement.getBoundingClientRect();
+      const style = globalThis.getComputedStyle(copyControl);
       return {
         clear: control.bottom <= code.top,
         readable: style.color !== style.backgroundColor,
@@ -969,31 +1018,41 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
     });
     expect(fonts).toEqual(Array(7).fill(true));
     const familiesHandle = await page.waitForFunction(() => {
-      if (
-        !globalThis.document.querySelector(".mermaid .media-viewer math") ||
-        !globalThis.document.querySelector(".mermaid .nodeLabel")
-      )
-        return false;
+      const prose = globalThis.document.querySelector("article");
+      const ui = globalThis.document.querySelector("#theme-toggle");
+      const diagramMath = globalThis.document.querySelector(".mermaid .media-viewer math");
+      const math = globalThis.document.querySelector("math");
+      const diagram = globalThis.document.querySelector(".mermaid .nodeLabel");
+      if (!prose || !ui || !math || !diagram || !diagramMath) return false;
       return {
-        prose: globalThis.getComputedStyle(globalThis.document.querySelector("article")).fontFamily,
-        ui: globalThis.getComputedStyle(globalThis.document.querySelector("#theme-toggle")).fontFamily,
-        math: globalThis.getComputedStyle(globalThis.document.querySelector("math")).fontFamily,
-        diagram: globalThis.getComputedStyle(globalThis.document.querySelector(".mermaid .nodeLabel")).fontFamily,
+        prose: globalThis.getComputedStyle(prose).fontFamily,
+        ui: globalThis.getComputedStyle(ui).fontFamily,
+        math: globalThis.getComputedStyle(math).fontFamily,
+        diagram: globalThis.getComputedStyle(diagram).fontFamily,
       };
     });
     const families = await familiesHandle.jsonValue();
     await familiesHandle.dispose();
+    if (!families) {
+      throw new Error("Expected loaded font families");
+    }
     expect(families.prose).toContain("Source Serif 4");
     expect(families.ui).toContain("Source Sans 3");
     expect(families.math).toContain("STIX Two Math");
     expect(families.diagram).toContain("Source Sans 3");
+    /**
+     * @param {string} selector
+     * @returns {Promise<{viewBox: string | null, labels: Array<{family: string, width: number}>, math: string[]}>} The rendered diagram geometry.
+     */
     const geometry = (selector) =>
       page.locator(selector).evaluate((svg) => ({
         viewBox: svg.getAttribute("viewBox"),
-        labels: [...svg.querySelectorAll(".nodeLabel")].map((label) => ({
-          family: globalThis.getComputedStyle(label).fontFamily,
-          width: label.offsetWidth,
-        })),
+        labels: [...svg.querySelectorAll(".nodeLabel")].map((label) => {
+          if (!(label instanceof HTMLElement)) {
+            throw new TypeError("Expected HTML diagram label");
+          }
+          return { family: globalThis.getComputedStyle(label).fontFamily, width: label.offsetWidth };
+        }),
         math: [...svg.querySelectorAll("math")].map((node) => globalThis.getComputedStyle(node).fontFamily),
       }));
     const ordinary = await geometry(".mermaid svg");
@@ -1007,7 +1066,11 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
     expect(expanded.math.every((family) => family.includes("STIX Two Math"))).toBe(true);
     // Expansion must retain label metrics, not just a font name declaration.
     for (const [index, label] of expanded.labels.entries()) {
-      expect(label.width).toBeCloseTo(ordinary.labels[index].width, 1);
+      const original = ordinary.labels[index];
+      if (!original) {
+        throw new Error(`Expected original diagram label ${index}`);
+      }
+      expect(label.width).toBeCloseTo(original.width, 1);
     }
     await expect(page.locator(".media-dialog [data-theme-control]")).toHaveCount(0);
     await page.getByRole("button", { name: "Close expanded view", exact: true }).click();
