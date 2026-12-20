@@ -34,11 +34,14 @@ const zoomReadout = (page, index = 0) => page.locator(".media-viewer").nth(index
 async function clickUntilLimit(page, label, times) {
   // A disabled button ignores the click, as it does for a person, so the loop may pass the limit safely.
   await page.evaluate(
-    ([name, count]) => {
+    ({ name, count }) => {
       const button = document.querySelector(`[aria-label="${name}"]`);
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new TypeError("Expected media control button");
+      }
       for (let press = 0; press < count; press += 1) button.click();
     },
-    [label, times]
+    { count: times, name: label }
   );
 }
 
@@ -54,6 +57,10 @@ async function imageSize(page, name) {
   }));
 }
 
+/**
+ * @param {(viewer: import("./behaviour-viewer.mjs").BehaviourViewer) => Promise<void>} journey
+ * @returns {Promise<void>} The media journey.
+ */
 async function withMedia(journey) {
   return withBehaviourViewer({ files: mediaFiles, initial: "image.png" }, journey);
 }
@@ -67,7 +74,15 @@ export const media = {
         await openBehaviourFile(page, viewer, name);
         const image = page.locator(`img[alt="${name}"]`);
         await image.waitFor();
-        assert.ok((await image.evaluate((element) => element.naturalWidth)) > 0, name);
+        assert.ok(
+          (await image.evaluate((element) => {
+            if (!(element instanceof HTMLImageElement)) {
+              throw new TypeError("Expected an image");
+            }
+            return element.naturalWidth;
+          })) > 0,
+          name
+        );
       }
     });
   },
@@ -191,6 +206,7 @@ export const media = {
         height: "300px",
       });
       const box = await page.locator('img[alt="image.png"]').boundingBox();
+      assert.ok(box, "Expected image bounds");
       assert.equal(Math.round(box.width), 400);
     });
   },
@@ -219,7 +235,7 @@ export const media = {
         await page.locator(".media-dialog").waitFor({ state: "detached" });
         assert.equal(await page.locator("#panel .media-viewer").count(), 1, action);
         assert.equal(
-          await page.evaluate(() => document.activeElement.getAttribute("aria-label")),
+          await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
           "Expand image.png",
           action
         );
@@ -265,7 +281,7 @@ export const media = {
       const beside = await page.evaluate(() => {
         const player = document.querySelector("video");
         const link = [...document.querySelectorAll("a")].find((anchor) => anchor.textContent === "Download file");
-        return Boolean(link) && Boolean(player.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return Boolean(player && link && player.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING);
       });
       assert.equal(beside, true);
     });
