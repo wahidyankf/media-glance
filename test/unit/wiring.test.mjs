@@ -190,6 +190,28 @@ await test("W05 rejects a hook that calls the gate under set +e", () => {
   assert.equal(w05.line, swallowedHookLine);
 });
 
+await test("W05 reports one shared failure-swallowing line for multiple hook gate calls", () => {
+  const text = [
+    "#!/usr/bin/env bash",
+    "set +e",
+    "node scripts/cli.mjs gate pre-push --push-updates-stdin",
+    "node scripts/cli.mjs gate pre-push --push-updates-stdin",
+    "",
+  ].join("\n");
+  const findings = checkWiring({
+    ...base,
+    hooks: [{ path: ".husky/pre-push", text }],
+  });
+  const matches = only(findings, "W05");
+  assert.equal(matches.length, 1);
+  const [finding] = matches;
+  assert.ok(finding);
+  assert.equal(finding.path, ".husky/pre-push");
+  const swallowedHookLine = 2;
+  assert.equal(finding.line, swallowedHookLine);
+  assert.equal(finding.field, "pre-push");
+});
+
 await test("W05 does not reject a hook without a gate call that swallows another command", () => {
   const findings = checkWiring({
     ...base,
