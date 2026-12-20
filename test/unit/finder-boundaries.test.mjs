@@ -30,6 +30,9 @@ function fixture() {
   let calls = 0;
   /** @type {unknown} */
   let body = { entries: [{ name: "bad.md", path: "bad.md" }] };
+  let shouldReject = false;
+  /** @type {unknown} */
+  let rejection;
   /** @type {unknown[]} */
   const reported = [];
   const failure = new Error("navigation failed");
@@ -44,6 +47,9 @@ function fixture() {
     document,
     fetch: async () => {
       calls++;
+      if (shouldReject) {
+        throw rejection;
+      }
       return Response.json(body);
     },
     navigate: async () => {
@@ -60,6 +66,11 @@ function fixture() {
   function setBody(value) {
     body = value;
   }
+  /** @param {unknown} value */
+  function rejectFetch(value) {
+    shouldReject = true;
+    rejection = value;
+  }
   return {
     body: setBody,
     calls: () => calls,
@@ -68,6 +79,7 @@ function fixture() {
     failure,
     finder,
     input,
+    rejectFetch,
     reported,
     results,
     run: () => {
@@ -101,6 +113,34 @@ await test("The finder counts Unicode code points at the query limit", async () 
   );
 });
 
+await test("A non-Error search rejection gets the generic error message", async () => {
+  const f = fixture();
+  f.rejectFetch("offline");
+  f.input.value = "file";
+  f.input.dispatchEvent(new f.window.Event("input"));
+  f.run();
+  await settle();
+  assert.equal(f.status.textContent, "File search failed.");
+  assert.ok(f.status.classList.contains("error"));
+  f.finder.dispose();
+  f.controller.abort();
+  f.dom.window.close();
+});
+
+await test("An aborted search does not show an error", async () => {
+  const f = fixture();
+  f.rejectFetch({ name: "AbortError" });
+  f.input.value = "file";
+  f.input.dispatchEvent(new f.window.Event("input"));
+  f.run();
+  await settle();
+  assert.equal(f.status.textContent, "Searching…");
+  assert.equal(f.status.classList.contains("error"), false);
+  f.finder.dispose();
+  f.controller.abort();
+  f.dom.window.close();
+});
+
 await test("The finder rejects a malformed search entry", async () => {
   const f = fixture();
   f.body({ entries: [{ name: 17, path: "doc.md" }] });
@@ -127,6 +167,51 @@ await test("The finder reports a rejected result navigation", async () => {
   await settle();
   assert.deepEqual(f.reported, [f.failure]);
   f.finder.dispose();
+  f.finder.dispose();
   f.controller.abort();
   f.dom.window.close();
+});
+
+await test("The finder schedules an observable error when reportError is unavailable", async () => {
+  const f = fixture();
+  Reflect.deleteProperty(f.window, "reportError");
+  f.input.value = "bad";
+  f.input.dispatchEvent(new f.window.Event("input"));
+  f.run();
+  await settle();
+  const option = f.results.querySelector("button");
+  assert.ok(option);
+  option.click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.throws(
+    () => f.run(),
+    (error) => error === f.failure
+  );
+  f.finder.dispose();
+  f.controller.abort();
+  f.dom.window.close();
+});
+
+await test("The finder rejects a document without the required controls", () => {
+  const dom = new JSDOM("");
+  const { window } = dom;
+  const controller = new window.AbortController();
+  assert.throws(
+    () =>
+      createFileFinder({
+        AbortController: window.AbortController,
+        clearTimeout: window.clearTimeout.bind(window),
+        document: window.document,
+        fetch: async () => Response.json({}),
+        navigate: async () => {
+          throw new Error("unexpected navigation");
+        },
+        setTimeout: () => 0,
+        signal: controller.signal,
+      }),
+    /requires its document controls/u
+  );
+  controller.abort();
+  dom.window.close();
 });

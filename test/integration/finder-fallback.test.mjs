@@ -24,7 +24,11 @@ await test("The finder fallback surfaces a navigation failure asynchronously", (
       document: window.document,
       fetch: async () => Response.json({entries: [{name: "bad", path: "bad"}]}),
       navigate: async () => { throw failure; },
-      setTimeout: (handler) => { scheduled = handler; return 1; },
+      setTimeout: (handler, delay) => {
+        if (delay === 0) setTimeout(handler, 0);
+        else scheduled = handler;
+        return 1;
+      },
       clearTimeout: () => {}, AbortController: window.AbortController, signal: controller.signal,
     });
     window.document.querySelector("#search-files").click();

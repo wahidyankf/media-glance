@@ -123,7 +123,7 @@ export function createFileFinder({ document, fetch, navigate, setTimeout, clearT
       browserView.reportError(error);
       return;
     }
-    globalThis.setTimeout(() => {
+    setTimeout(() => {
       throw error;
     }, 0);
   }
