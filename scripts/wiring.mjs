@@ -24,8 +24,24 @@ const hookSurfaces = ["pre-commit", "commit-msg", "pre-push"];
 const swallowed = [/continue-on-error:\s*true/, /\|\|\s*true\b/, /\|\|\s*:(?=\s|$)/, /\bset\s+\+e\b/];
 const defaultIo = { existsSync, readdirSync, readFileSync };
 
+/**
+ * @param {string} line
+ * @returns {number}
+ */
 const indentOf = (line) => line.length - line.trimStart().length;
-const isStepStart = (line) => /^\s*-\s/.test(line);
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
+const isStepStart = (line) => /^\s*-\s/u.test(line);
+/**
+ * @param {string} path
+ * @param {number} line
+ * @param {string} rule
+ * @param {string} field
+ * @param {string} message
+ * @returns {{path: string, line: number, rule: string, field: string, message: string}}
+ */
 const finding = (path, line, rule, field, message) => ({
   path,
   line,
@@ -34,27 +50,42 @@ const finding = (path, line, rule, field, message) => ({
   message,
 });
 
+/** @typedef {{path: string, text: string, lines: string[], workflow: boolean}} WiringSource */
+/** @typedef {{surface: string, line: number, source: WiringSource}} WiringCall */
+/**
+ * @param {WiringSource} source
+ * @returns {WiringCall[]}
+ */
 function callsIn(source) {
+  /** @type {WiringCall[]} */
   const calls = [];
-  source.lines.forEach((line, index) => {
-    for (const match of line.matchAll(/cli\.mjs\s+gate\s+([a-z-]+)/g))
-      calls.push({ surface: match[1], line: index + 1, source });
-  });
+  for (const [index, line] of source.lines.entries()) {
+    for (const match of line.matchAll(/cli\.mjs\s+gate\s+(?<surface>[a-z-]+)/gu)) {
+      const { surface } = match.groups ?? {};
+      if (surface !== undefined) {
+        calls.push({ line: index + 1, source, surface });
+      }
+    }
+  }
   return calls;
 }
 
 // The lines a gate call can fail through: its whole hook file, or the workflow
 // step that holds it.
+/**
+ * @param {WiringCall} call
+ * @returns {[number, number]}
+ */
 function failureScope(call) {
   const { lines, workflow } = call.source;
   if (!workflow) return [0, lines.length - 1];
   const index = call.line - 1;
   let first = index;
-  while (first > 0 && !isStepStart(lines[first])) first -= 1;
-  const stepIndent = indentOf(lines[first]);
+  while (first > 0 && !isStepStart(lines[first] ?? "")) first -= 1;
+  const stepIndent = indentOf(lines[first] ?? "");
   let last = index;
   while (last + 1 < lines.length) {
-    const next = lines[last + 1];
+    const next = lines[last + 1] ?? "";
     if (next.trim() !== "" && indentOf(next) <= stepIndent) break;
     last += 1;
   }
@@ -210,6 +241,11 @@ const pinTopFiles = ["AGENTS.md", "CONTRIBUTING.md", "README.md", "package.json"
 const pinExtension = /\.(md|yml|yaml|json|mjs|js|txt)$/;
 
 // One finding for each line of a scanned file that states the pinned version outside its owner.
+/**
+ * @param {Record<string, string>} files
+ * @param {string} [version]
+ * @returns {ReturnType<typeof finding>[]}
+ */
 export function golangciPinFindings(files, version = golangciLint.version) {
   const findings = [];
   for (const [path, text] of Object.entries(files)) {
