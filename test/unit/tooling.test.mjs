@@ -239,6 +239,23 @@ test("vendor stages only the selected Mermaid graph with patched exact KaTeX", (
       assert.throws(() => vendor(root, fs), /chunk changed/);
     }
   ));
+await test("vendor rejects missing or non-string package versions", () =>
+  scratch((root, fs) => {
+    vendorFixture(fs, root);
+    const manifest = join(root, "package.json");
+    for (const invalid of [null, {}, { devDependencies: null }, { devDependencies: {} }]) {
+      fs.writeFileSync(manifest, JSON.stringify(invalid));
+      assert.throws(() => vendor(root, fs), /invalid vendor dependency pins/iu);
+    }
+    fs.writeFileSync(manifest, JSON.stringify({ devDependencies: { katex: "0.18.3", mermaid: false } }));
+    fs.writeFileSync(join(root, "node_modules/mermaid/package.json"), JSON.stringify({ version: false }));
+    assert.throws(() => vendor(root, fs), /invalid vendor dependency pins/iu);
+    fs.writeFileSync(manifest, JSON.stringify({ devDependencies: { katex: "0.18.3", mermaid: "11.16.1" } }));
+    for (const invalid of [null, {}, { version: false }, { version: "wrong" }]) {
+      fs.writeFileSync(join(root, "node_modules/mermaid/package.json"), JSON.stringify(invalid));
+      assert.throws(() => vendor(root, fs), /exact pin/u);
+    }
+  }));
 test("ER compatibility staging preserves explicit fill and refuses missing or drifted renderer input", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);

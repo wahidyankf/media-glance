@@ -18,6 +18,28 @@ export const version = "v0.6.0";
 export const targets = ["darwin_arm64", "darwin_amd64", "linux_arm64", "linux_amd64"];
 
 /**
+ * @param {unknown} pkg
+ * @returns {{katex: string, mermaid: string}} The exact vendor pins.
+ */
+function vendorPins(pkg) {
+  if (typeof pkg !== "object" || pkg === null || !("devDependencies" in pkg)) {
+    throw new Error("Invalid vendor dependency pins");
+  }
+  const dependencies = pkg.devDependencies;
+  if (
+    typeof dependencies !== "object" ||
+    dependencies === null ||
+    !("mermaid" in dependencies) ||
+    !("katex" in dependencies) ||
+    typeof dependencies.mermaid !== "string" ||
+    typeof dependencies.katex !== "string"
+  ) {
+    throw new Error("Invalid vendor dependency pins");
+  }
+  return { katex: dependencies.katex, mermaid: dependencies.mermaid };
+}
+
+/**
  * @param {string} root
  * @param {{readFileSync: (path: string, encoding: "utf8") => string,
  *   writeFileSync: (path: string, data: string) => void,
@@ -28,18 +50,26 @@ export const targets = ["darwin_arm64", "darwin_amd64", "linux_arm64", "linux_am
  * @returns {void}
  */
 export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync }) {
+  /** @type {unknown} */
   const pkg = JSON.parse(io.readFileSync(join(root, "package.json"), "utf8"));
-  for (const name of ["mermaid", "katex"]) {
+  const versions = vendorPins(pkg);
+  /** @type {Array<[string, string]>} */
+  const pins = [
+    ["mermaid", versions.mermaid],
+    ["katex", versions.katex],
+  ];
+  for (const [name, pin] of pins) {
+    /** @type {unknown} */
     const installed = JSON.parse(io.readFileSync(join(root, "node_modules", name, "package.json"), "utf8"));
-    if (installed.version !== pkg.devDependencies[name])
+    if (typeof installed !== "object" || installed === null || !("version" in installed) || installed.version !== pin) {
       throw new Error(`${name} version does not match its exact pin`);
+    }
   }
   const source = join(root, "node_modules/mermaid/dist");
   const output = join(root, "web/vendor");
   io.writeFileSync(join(root, "node_modules/go.mod"), "module media-glance-vendor\ngo 1.26\n");
   const math = io.readFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "utf8");
-  if (!math.includes(`var version = "${pkg.devDependencies.katex}"`))
-    throw new Error("Patched KaTeX version marker missing");
+  if (!math.includes(`var version = "${versions.katex}"`)) throw new Error("Patched KaTeX version marker missing");
   const chunk = "katex-C5OPUE3Q.mjs";
   if (!io.readdirSync(join(source, "chunks/mermaid.esm.min")).includes(chunk))
     throw new Error("Expected Mermaid math chunk changed; inspect upstream graph before updating");
@@ -65,6 +95,13 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
     er.replace(expression, "fill:/(^|;)fill:/.test(g)?O.fill:at?o:f,stroke:i")
   );
 }
+/**
+ * @param {string} root
+ * @param {Parameters<typeof checked>[3]} [run]
+ * @param {NodeJS.Platform} [platform]
+ * @param {string} [arch]
+ * @param {NodeJS.ProcessEnv} [env]
+ */
 export function build(root, run = spawnSync, platform = process.platform, arch = process.arch, env = process.env) {
   checked(
     "go",
@@ -82,6 +119,13 @@ export function build(root, run = spawnSync, platform = process.platform, arch =
     run
   );
 }
+/**
+ * @param {string} root
+ * @param {Parameters<typeof checked>[3]} [run]
+ * @param {{readFileSync: (path: string) => Buffer, writeFileSync: (path: string, data: string) => void,
+ *   mkdirSync: (path: string, options: {recursive: boolean}) => unknown}} [io]
+ * @param {NodeJS.ProcessEnv} [env]
+ */
 export function release(root, run = spawnSync, io = { readFileSync, writeFileSync, mkdirSync }, env = process.env) {
   const destination = join(root, "dist");
   io.mkdirSync(destination, { recursive: true });
