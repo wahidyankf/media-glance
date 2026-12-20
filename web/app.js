@@ -3,6 +3,14 @@ import { createFileFinder } from "./finder.js";
 import { mediaViewers } from "./media.js";
 import { clampWidth, nextWidth, parseSavedWidth, SIDEBAR_WIDTH_KEY, widthLimits } from "./sidebar-width.js";
 
+/** @import { Mermaid, RenderResult } from "mermaid" */
+
+/**
+ * @typedef {Readonly<Pick<Mermaid, "initialize"> & {
+ *   render: (id: string, text: string) => Promise<Pick<RenderResult, "svg">>
+ * }>} MermaidPort
+ */
+
 /**
  * @param {unknown} error
  * @returns {string}
@@ -32,7 +40,7 @@ function errorMessage(error) {
  *   matchMedia: (query: string) => {matches: boolean},
  *   CSS: Pick<typeof CSS, "escape">,
  *   EventSource: new (url: string) => {addEventListener: (type: string, listener: (event: MessageEvent) => void) => void, close: () => void},
- *   loadMermaid?: () => Promise<typeof import("mermaid")>
+ *   loadMermaid?: () => Promise<{default: MermaidPort}>
  * } & ({mediaViewers: typeof mediaViewers, ResizeObserver?: typeof ResizeObserver} |
  *      {mediaViewers?: undefined, ResizeObserver: typeof ResizeObserver})} AppHost
  * @param {AppHost} host
@@ -149,7 +157,7 @@ export async function boot(host) {
   let source;
   let subscription = "";
   let generation = 0;
-  /** @type {typeof import("mermaid").default | undefined} */
+  /** @type {MermaidPort | undefined} */
   let mermaid;
   let refreshing = false;
   let refreshAgain = false;
