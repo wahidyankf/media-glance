@@ -9,6 +9,29 @@ import { createFixture } from "./process.mjs";
 
 const behaviourCurrent = "zz-selected/nested/current.md";
 
+// These journeys keep the initial stream refresh from changing their observed scroll state.
+function suppressInitialOpen() {
+  const Source = globalThis.EventSource;
+  globalThis.EventSource = class extends Source {
+    /**
+     * @param {string} type
+     * @param {unknown} listener
+     * @param {boolean | AddEventListenerOptions} [options]
+     */
+    addEventListener(type, listener, options) {
+      if (type === "open") {
+        return;
+      }
+      /** @type {unknown} */
+      const add = Reflect.get(Source.prototype, "addEventListener");
+      if (typeof add !== "function") {
+        throw new TypeError("Expected native event registration");
+      }
+      Reflect.apply(add, this, [type, listener, options]);
+    }
+  };
+}
+
 /**
  * @param {APIRequestContext} request
  * @returns {Promise<{viewer: URL, close: () => Promise<void>}>} The owned browser session.
@@ -181,15 +204,7 @@ test("behaviour viewer shell: the status reads Connecting before the stream open
   try {
     const held = await browser.newContext();
     const heldPage = await held.newPage();
-    await heldPage.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          if (type === "open") return;
-          super.addEventListener(type, listener, options);
-        }
-      };
-    });
+    await heldPage.addInitScript(suppressInitialOpen);
     await heldPage.goto(behaviourAt(session, behaviourCurrent));
     await expect(heldPage.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await expect(heldPage.locator("#status")).toHaveText("Connecting…");
@@ -266,6 +281,9 @@ test("behaviour viewer shell: a file view ends with a Download file link that fe
     const last = page.locator("#panel .document > :last-child");
     await expect(last).toHaveText("Download file");
     const href = await last.getAttribute("href");
+    if (href === null) {
+      throw new Error("Expected download link address");
+    }
     const response = await request.get(new URL(href, page.url()).href);
     expect(response.status()).toBe(200);
     expect(response.headers()["content-disposition"]).toMatch(/^attachment/);
@@ -306,21 +324,16 @@ test("behaviour viewer shell: a page address opens its file and scrolls the pane
     // The live refresh that runs when the stream opens can restore an older
     // document scroll after the anchor, so this journey leaves the stream's
     // open listener out, as the sidebar journey in viewer.spec.mjs does.
-    await anchored.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          if (type === "open") return;
-          super.addEventListener(type, listener, options);
-        }
-      };
-    });
+    await anchored.addInitScript(suppressInitialOpen);
     await anchored.goto(behaviourAt(session, behaviourCurrent, `#${id}`));
     await expect(anchored.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     const target = anchored.locator(`[id="${id}"]`);
     await expect.poll(() => anchored.locator("#panel").evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
     const panel = await anchored.locator("#panel").boundingBox();
     const targetBox = await target.boundingBox();
+    if (panel === null || targetBox === null) {
+      throw new Error("Expected visible panel and target");
+    }
     expect(targetBox.y).toBeGreaterThanOrEqual(panel.y - 1);
     expect(targetBox.y).toBeLessThan(panel.y + panel.height);
   } finally {
@@ -334,6 +347,7 @@ test("behaviour viewer shell: every font face the page uses is served from the v
   request,
 }) => {
   const session = await behaviourSession(request);
+  /** @type {import("@playwright/test").Response[]} */
   const faces = [];
   page.on("response", (response) => {
     if (response.url().endsWith(".woff2")) faces.push(response);
@@ -374,8 +388,13 @@ test("behaviour viewer shell: the document column is at most 123 characters wide
         globalThis.document.body.append(probe);
         const ch = probe.getBoundingClientRect().width / 100;
         probe.remove();
-        const column = globalThis.document.querySelector("#panel .document").getBoundingClientRect().width;
-        const text = globalThis.getComputedStyle(globalThis.document.querySelector("#panel article p")).fontSize;
+        const documentColumn = globalThis.document.querySelector("#panel .document");
+        const paragraph = globalThis.document.querySelector("#panel article p");
+        if (!documentColumn || !paragraph) {
+          throw new Error("Expected document column and paragraph");
+        }
+        const column = documentColumn.getBoundingClientRect().width;
+        const text = globalThis.getComputedStyle(paragraph).fontSize;
         return { column, ch, text };
       });
     await page.setViewportSize({ width: 1600, height: 900 });
@@ -400,10 +419,8 @@ test("behaviour viewer shell: media fitting and diagram drawing wait until the f
   request,
 }) => {
   const session = await behaviourSession(request);
-  let release;
-  const gate = new Promise((resolveGate) => {
-    release = resolveGate;
-  });
+  /** @type {PromiseWithResolvers<void>} */
+  const { promise: gate, resolve: release } = Promise.withResolvers();
   try {
     await page.route("**/*.woff2", async (route) => {
       await gate;
@@ -417,7 +434,7 @@ test("behaviour viewer shell: media fitting and diagram drawing wait until the f
     await expect(page.locator("#panel .media-viewer")).toHaveCount(0);
     await expect(page.locator("#panel .mermaid svg")).toHaveCount(0);
     release();
-    await expect.poll(() => page.evaluate(mediaFitReady)).toBeTruthy();
+    await expect.poll(() => page.evaluate(mediaFitReady, {})).toBeTruthy();
     await expect(page.locator("#panel .mermaid svg")).not.toHaveCount(0);
   } finally {
     release();
@@ -479,7 +496,7 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
       .poll(async () => {
         const nav = await page.locator("#sidebar").boundingBox();
         const box = await current.boundingBox();
-        return box !== null && box.y >= nav.y && box.y + box.height <= nav.y + nav.height;
+        return nav !== null && box !== null && box.y >= nav.y && box.y + box.height <= nav.y + nav.height;
       })
       .toBe(true);
   } finally {
@@ -542,7 +559,13 @@ test("behaviour explorer sidebar: the shortcut leaves the sidebar shown in the f
     });
     await page.keyboard.press("Control+b");
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
-    await page.evaluate(() => globalThis.document.getElementById("behaviour-typing").remove());
+    await page.evaluate(() => {
+      const input = globalThis.document.getElementById("behaviour-typing");
+      if (!input) {
+        throw new Error("Expected typing fixture");
+      }
+      input.remove();
+    });
     await page.locator("#panel").click();
     await page.keyboard.press("Control+Alt+b");
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
@@ -852,34 +875,50 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-    await expect.poll(() => page.evaluate(mediaFitReady)).toBeTruthy();
+    await expect.poll(() => page.evaluate(mediaFitReady, {})).toBeTruthy();
     const image = page
       .locator(".media-viewer")
       .filter({ has: page.locator("img") })
       .first();
     await image.getByRole("button", { name: /^Zoom in / }).click();
     const zoom = await image.locator("output").textContent();
+    if (zoom === null) {
+      throw new Error("Expected image zoom text");
+    }
     const viewport = image.locator(".media-viewport");
     await viewport.evaluate((element) => {
       element.scrollLeft = 30;
       element.scrollTop = 20;
     });
     await page.evaluate(() => {
-      globalThis.document.querySelector("#panel").scrollTop = 120;
-      globalThis.document.querySelector("nav").scrollTop = 80;
+      const panel = globalThis.document.querySelector("#panel");
+      const nav = globalThis.document.querySelector("nav");
+      if (!panel || !nav) {
+        throw new Error("Expected panel and navigation");
+      }
+      panel.scrollTop = 120;
+      nav.scrollTop = 80;
     });
     const positions = () =>
-      page.evaluate(() => ({
-        panel: globalThis.document.querySelector("#panel").scrollTop,
-        explorer: globalThis.document.querySelector("nav").scrollTop,
-        left: globalThis.document.querySelector(".media-viewport").scrollLeft,
-        top: globalThis.document.querySelector(".media-viewport").scrollTop,
-      }));
+      page.evaluate(() => {
+        const panel = globalThis.document.querySelector("#panel");
+        const nav = globalThis.document.querySelector("nav");
+        const mediaViewport = globalThis.document.querySelector(".media-viewport");
+        if (!panel || !nav || !mediaViewport) {
+          throw new Error("Expected panel, navigation, and viewport");
+        }
+        return {
+          panel: panel.scrollTop,
+          explorer: nav.scrollTop,
+          left: mediaViewport.scrollLeft,
+          top: mediaViewport.scrollTop,
+        };
+      });
     const before = await positions();
     const address = page.url();
     await page.locator("#theme-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect.poll(() => page.evaluate(mediaFitReady)).toBeTruthy();
+    await expect.poll(() => page.evaluate(mediaFitReady, {})).toBeTruthy();
     expect(page.url()).toBe(address);
     await expect(image.locator("output")).toHaveText(zoom);
     expect(await positions()).toEqual(before);
@@ -920,12 +959,22 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
   request,
 }) => {
   const session = await behaviourSession(request);
+  /**
+   * @param {import("@playwright/test").Locator} locator
+   * @returns {Promise<number[]>} The image pixel RGB channels.
+   */
   const pixel = (locator) =>
     locator.evaluate((image) => {
+      if (!(image instanceof HTMLImageElement)) {
+        throw new TypeError("Expected an image");
+      }
       const canvas = globalThis.document.createElement("canvas");
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       const context = canvas.getContext("2d");
+      if (!context) {
+        throw new Error("Expected a 2D canvas context");
+      }
       context.drawImage(image, 0, 0);
       return Array.from(context.getImageData(10, 10, 1, 1).data.slice(0, 3));
     });
@@ -933,12 +982,16 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(behaviourAt(session, behaviourCurrent));
     const image = page.locator('#panel img[alt="Wide PNG"]');
-    await expect.poll(() => image.evaluate((element) => element.complete)).toBe(true);
+    await expect
+      .poll(() => image.evaluate((element) => element instanceof HTMLImageElement && element.complete))
+      .toBe(true);
     const before = await pixel(image);
     await page.locator("#theme-toggle").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const after = page.locator('#panel img[alt="Wide PNG"]');
-    await expect.poll(() => after.evaluate((element) => element.complete)).toBe(true);
+    await expect
+      .poll(() => after.evaluate((element) => element instanceof HTMLImageElement && element.complete))
+      .toBe(true);
     expect(await after.evaluate((element) => getComputedStyle(element).filter)).toBe("none");
     expect(await pixel(after)).toEqual(before);
     expect(before).toEqual([35, 112, 187]);
