@@ -4,7 +4,7 @@
 //   { argv, env?, captureAs?, mustBeSilent? }  a command, run in the repository root
 //   { ensure } or { remove }                   a directory made, or a path cleared
 //   { coverage: "go" | "lua" | "js" }          that runtime's 99% floor
-import { join } from "node:path";
+import path from "node:path";
 import { goToolchain } from "./tools.mjs";
 
 export const surfaces = ["pre-commit", "commit-msg", "pre-push", "pull-request", "scheduled"];
@@ -12,14 +12,17 @@ export const surfaces = ["pre-commit", "commit-msg", "pre-push", "pull-request",
 // The entry IDs each local surface may hold (contract C6). A local surface never
 // holds an entry outside its list; the wiring check enforces it (rule W07).
 export const localAllowed = {
-  "pre-commit": ["format-staged", "staged-environment"],
   "commit-msg": ["commit-message"],
+  "pre-commit": ["format-staged", "staged-environment"],
   "pre-push": ["leak-scan"],
 };
 
 // Runner subcommands that run a fixed, ordered list of entries. Each one backs
 // one package.json test target, with no alias and no no-op (contract C14).
 export const targets = {
+  "test-behaviour-coverage": ["behaviour-coverage"],
+  "test-e2e": ["e2e"],
+  "test-integration": ["integration-go", "integration-lua", "integration-js", "harness-tests"],
   "test-quick": [
     "lint-format",
     "unit-go",
@@ -31,9 +34,6 @@ export const targets = {
     "harness-adapters",
     "remote-dispatch-refusal",
   ],
-  "test-integration": ["integration-go", "integration-lua", "integration-js", "harness-tests"],
-  "test-e2e": ["e2e"],
-  "test-behaviour-coverage": ["behaviour-coverage"],
 };
 
 // Every shell file the repository ships, checked by bash -n, shellcheck, and
@@ -67,26 +67,28 @@ const goEnv = { GOTOOLCHAIN: goToolchain };
 const goUnitEnv = { ...goEnv, GOFLAGS: "-mod=readonly", GOPROXY: "off" };
 const cmd = (argv, extra = {}) => ({ argv, ...extra });
 const entry = (id, entrySurfaces, scope, group, argv) => ({
-  id,
-  surfaces: entrySurfaces,
-  scope,
   group,
+  id,
   run: { argv },
+  scope,
+  surfaces: entrySurfaces,
 });
 
 // The public-safety scanner reads its surface from the environment. An unset
 // variable is removed, so a tree scan never inherits a range from the caller.
 function scan(surface, range = {}) {
   return {
-    RHINO_GATE_SURFACE: surface,
     PUBLIC_SAFETY_BASE: range.base,
     PUBLIC_SAFETY_HEAD: range.head,
     PUBLIC_SAFETY_MESSAGE: undefined,
+    RHINO_GATE_SURFACE: surface,
   };
 }
 
 function requireValue(value, flag) {
-  if (value === undefined || value === "") throw new Error(`${flag} is required by this entry`);
+  if (value === undefined || value === "") {
+    throw new Error(`${flag} is required by this entry`);
+  }
   return value;
 }
 
@@ -105,16 +107,15 @@ export const registry = [
     cmd(["pnpm", "exec", "tsc", "--noEmit"]),
     cmd(["pnpm", "audit", "--audit-level", "low"]),
     cmd([ctx.execPath, "scripts/check-js-toolchain.mjs"]),
-    ...ctx
-      .inventory("web", /\.js$/)
-      .concat(ctx.inventory("scripts", /\.mjs$/))
-      .map((file) => cmd([ctx.execPath, "--check", file])),
+    ...[...ctx.inventory("web", /\.js$/u), ...ctx.inventory("scripts", /\.mjs$/u)].map((file) =>
+      cmd([ctx.execPath, "--check", file])
+    ),
     cmd([ctx.execPath, "scripts/cli.mjs", "hermetic-scan"]),
     cmd(["go", "vet", "./..."], { env: goEnv }),
-    cmd([join(ctx.root, ".deps/bin/golangci-lint"), "run"], { env: goEnv }),
+    cmd([path.join(ctx.root, ".deps/bin/golangci-lint"), "run"], { env: goEnv }),
     cmd(
       [
-        join(ctx.root, ".deps/bin/nilaway"),
+        path.join(ctx.root, ".deps/bin/nilaway"),
         "-include-pkgs=github.com/wahidyankf/media-glance",
         "-tags=integration,e2e",
         "./...",
@@ -123,20 +124,22 @@ export const registry = [
     ),
     cmd([ctx.execPath, "scripts/cli.mjs", "vulncheck"]),
     cmd(["gofmt", "-l", "."], { mustBeSilent: true }),
-    cmd([join(ctx.root, ".deps/bin/stylua"), "--check", "lua", "test/lua"]),
+    cmd([path.join(ctx.root, ".deps/bin/stylua"), "--check", "lua", "test/lua"]),
     { ensure: ".coverage" },
     cmd(["nvim", "--headless", "-u", "NONE", "-c", "lua io.write(vim.env.VIMRUNTIME)", "-c", "qa"], {
       captureAs: "VIMRUNTIME",
     }),
     cmd(
       [
-        join(ctx.root, ".deps/lua-language-server/bin/lua-language-server"),
+        path.join(ctx.root, ".deps/lua-language-server/bin/lua-language-server"),
         "--check=.",
         "--configpath=.luarc.json",
         "--checklevel=Warning",
         "--logpath=.coverage/luals",
       ],
-      { env: (live) => ({ VIMRUNTIME: live.captured.VIMRUNTIME }) }
+      {
+        env: (live) => ({ VIMRUNTIME: live.captured.VIMRUNTIME }),
+      }
     ),
     cmd(["bash", ".muse/hooks/run-policy-hook.test.sh"]),
     cmd(["bash", "-n", ...shellFiles]),
@@ -241,7 +244,7 @@ export const registry = [
     cmd([ctx.execPath, "--test", "--test-concurrency=2", "test/integration/*.test.mjs"]),
     cmd(["pnpm", "exec", "playwright", "test", "--workers=1"], {
       env: {
-        PLAYWRIGHT_BROWSERS_PATH: join(ctx.root, ".deps/playwright"),
+        PLAYWRIGHT_BROWSERS_PATH: path.join(ctx.root, ".deps/playwright"),
         PLAYWRIGHT_SKIP_BROWSER_GC: "1",
       },
     }),
@@ -268,7 +271,7 @@ export const registry = [
     cmd(["pnpm", "exec", "oxfmt", "."]),
     cmd(["gofmt", "-w", "."]),
     cmd(["go", "mod", "edit", "-fmt"], { env: goEnv }),
-    cmd([join(ctx.root, ".deps/bin/stylua"), "lua", "test/lua"]),
+    cmd([path.join(ctx.root, ".deps/bin/stylua"), "lua", "test/lua"]),
     cmd(["shfmt", "-w", ...shellFiles]),
     cmd(["git", "diff", "--exit-code"]),
   ]),
