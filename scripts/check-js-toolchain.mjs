@@ -9,7 +9,7 @@ import path from "node:path";
 import { load } from "js-yaml";
 import { registry } from "./gates.mjs";
 
-const root = path.resolve(import.meta.dirname, "..");
+const projectRoot = path.resolve(import.meta.dirname, "..");
 const PNPM_PIN = /^pnpm@\d+\.\d+\.\d+$/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/u;
 const NODE_PIN = /^node\s*=\s*"(?<version>\d+\.\d+\.\d+)"\s*$/mu;
@@ -39,130 +39,12 @@ const MAX_COLUMNS = 120;
 // The line above a reason comment: a second comment line there means the reason runs past one line.
 const REASON_GAP = 2;
 
-/** @type {string[]} */
-const failures = [];
-
-/**
- * @param {string} rule
- * @param {string} message
- */
-function fail(rule, message) {
-  failures.push(`rule ${rule}: ${message}`);
-}
-
-/**
- * @returns {string[]}
- */
-function tracked() {
-  const out = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
-  return out.split("\0").filter((name) => name !== "");
-}
-
-/**
- * @param {string} name
- * @returns {string}
- */
-function read(name) {
-  return readFileSync(path.join(root, name), "utf8");
-}
-
 /**
  * @param {unknown} value
  * @returns {value is Readonly<Record<string, unknown>>}
  */
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * @param {unknown} value
- * @returns {Readonly<Record<string, unknown>>}
- */
-function recordOf(value) {
-  return isRecord(value) ? value : {};
-}
-
-/**
- * @param {string} text
- * @returns {Readonly<Record<string, unknown>>}
- */
-function parseRecord(text) {
-  /** @type {unknown} */
-  const value = JSON.parse(text);
-  return recordOf(value);
-}
-
-/**
- * @param {readonly string[]} files
- * @param {Readonly<Record<string, unknown>>} pkg
- */
-function checkPackage(files, pkg) {
-  if (typeof pkg.packageManager !== "string" || !PNPM_PIN.test(pkg.packageManager)) {
-    fail("1", "package.json packageManager must name one exact pnpm version");
-  }
-  if (!files.includes("pnpm-lock.yaml")) {
-    fail("2", "pnpm-lock.yaml is not tracked");
-  }
-  for (const other of ["package-lock.json", "yarn.lock", "npm-shrinkwrap.json"]) {
-    if (files.includes(other)) {
-      fail("2", `${other} is tracked`);
-    }
-  }
-  const workspace = files.includes("pnpm-workspace.yaml") ? read("pnpm-workspace.yaml") : "";
-  if (!MIN_RELEASE_AGE.test(workspace)) {
-    fail("3", "pnpm-workspace.yaml must set minimumReleaseAge to 10080");
-  }
-  if ("volta" in pkg) {
-    fail("6", "package.json has a volta field");
-  }
-  for (const name of [".nvmrc", ".node-version"]) {
-    if (files.includes(name)) {
-      fail("6", `${name} is tracked`);
-    }
-  }
-  const { lint } = recordOf(pkg.scripts);
-  if (typeof lint !== "string" || !lint.includes("--type-aware") || !lint.includes("--deny-warnings")) {
-    fail("7", "the lint script must pass --type-aware and --deny-warnings");
-  }
-  const devDependencies = recordOf(pkg.devDependencies);
-  for (const name of Object.keys(devDependencies)) {
-    if (FORMATTER_PACKAGE.test(name)) {
-      fail("9", `devDependencies names ${name}, a formatter or linter the convention retires`);
-    }
-  }
-  const { typescript } = devDependencies;
-  if (typeof typescript !== "string" || !EXACT_VERSION.test(typescript)) {
-    fail("15", "devDependencies must pin typescript to one exact version for the type-check gate");
-  }
-}
-
-/**
- * @param {readonly string[]} files
- * @param {Readonly<Record<string, unknown>>} pkg
- * @returns {string | null}
- */
-function checkMise(files, pkg) {
-  if (!files.includes(".mise.toml")) {
-    fail("6", ".mise.toml is not tracked");
-    return null;
-  }
-  const text = read(".mise.toml");
-  const match = NODE_PIN.exec(text);
-  if (!match?.groups?.version) {
-    fail("6", ".mise.toml must pin node to one exact version");
-    return null;
-  }
-  const pnpm = MISE_PNPM_PIN.exec(text)?.groups?.version;
-  const packageManager = typeof pkg.packageManager === "string" ? pkg.packageManager : "";
-  if (pnpm === undefined || `pnpm@${pnpm}` !== packageManager) {
-    fail("6", ".mise.toml pins pnpm to a version other than packageManager in package.json");
-  }
-  for (const [index, line] of text.split("\n").entries()) {
-    if (line.length > MAX_COLUMNS) {
-      fail("6", `.mise.toml:${index + 1} runs past ${MAX_COLUMNS} columns`);
-    }
-  }
-  return match.groups.version;
 }
 
 /**
@@ -187,53 +69,6 @@ function isTypeGate(value) {
  */
 function isArgvStep(value) {
   return typeof value === "object" && value !== null && "argv" in value && Array.isArray(value.argv);
-}
-
-/**
- * @param {readonly string[]} files
- */
-function checkTypeCheck(files) {
-  if (!files.includes("tsconfig.json")) {
-    fail("15", "tsconfig.json is not tracked");
-    return;
-  }
-  const options = recordOf(parseRecord(read("tsconfig.json")).compilerOptions);
-  for (const key of ["allowJs", "checkJs", "strict", "noUncheckedIndexedAccess"]) {
-    if (options[key] !== true) {
-      fail("15", `tsconfig.json must set compilerOptions.${key} to true`);
-    }
-  }
-  /** @type {unknown} */
-  const rawRegistry = registry;
-  if (!Array.isArray(rawRegistry)) {
-    fail("15", "the pull-request lint-format entry has no js-typecheck command");
-    return;
-  }
-  /** @type {unknown[]} */
-  const entries = rawRegistry;
-  const gate = entries.find((entry) => isTypeGate(entry));
-  if (!files.includes("scripts/gates.mjs") || !gate) {
-    fail("15", "the pull-request lint-format entry has no js-typecheck command");
-    return;
-  }
-  const result = gate.run.argv({ execPath: process.execPath, inventory: () => [], root });
-  if (!Array.isArray(result)) {
-    fail("15", "the pull-request lint-format entry has no js-typecheck command");
-    return;
-  }
-  /** @type {unknown[]} */
-  const steps = result;
-  const expected = ["pnpm", "exec", "tsc", "--noEmit"];
-  const hasTypecheck = steps.some((step) => {
-    if (!isArgvStep(step)) {
-      return false;
-    }
-    const { argv } = step;
-    return argv.length === expected.length && argv.every((value, index) => value === expected[index]);
-  });
-  if (!hasTypecheck) {
-    fail("15", "the pull-request lint-format entry has no js-typecheck command");
-  }
 }
 
 /**
@@ -263,34 +98,6 @@ function shellCommands(command) {
   return parts;
 }
 
-/** @param {string} command
- * @param {string} where
- */
-function checkInstallCommand(command, where) {
-  for (const part of shellCommands(command)) {
-    let index = 1;
-    const selectorWidth = 2;
-    while (/^(?:--dir(?:=.+)?|--filter(?:=.+)?|-C.*)$/u.test(part[index] ?? "")) {
-      index += ["--dir", "-C", "--filter"].includes(part[index] ?? "") ? selectorWidth : 1;
-    }
-    const install = part[0] === "pnpm" && ["install", "i"].includes(part[index] ?? "");
-    let frozen = false;
-    for (const option of part.slice(index + 1)) {
-      if (["--frozen-lockfile", "--frozen-lockfile=true"].includes(option)) {
-        frozen = true;
-      } else if (["--no-frozen-lockfile", "--frozen-lockfile=false"].includes(option)) {
-        frozen = false;
-      }
-    }
-    if (install && !frozen) {
-      fail("4", `${where} installs without --frozen-lockfile`);
-    }
-    if ((part[0] === "npm" && ["ci", "install", "i"].includes(part[1] ?? "")) || part[0] === "yarn") {
-      fail("4", `${where} runs npm or yarn`);
-    }
-  }
-}
-
 /** @param {unknown} value
  * @returns {Record<string, unknown>} Mapping or an empty mapping.
  */
@@ -298,105 +105,6 @@ function mapping(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
     : {};
-}
-
-/** @param {unknown} inputs
- * @param {string} name
- */
-function checkNodeInput(inputs, name) {
-  if (Object.hasOwn(mapping(inputs), "node-version")) {
-    fail("6", `${name} sets a Node.js version outside mise`);
-  }
-}
-
-/**
- * @param {readonly string[]} files
- */
-function checkWorkflows(files) {
-  for (const name of files.filter((file) => WORKFLOW.test(file))) {
-    /** @type {unknown} */
-    let document;
-    try {
-      document = load(read(name));
-    } catch {
-      fail("4", `${name} has invalid YAML`);
-      continue;
-    }
-    const workflow = mapping(document);
-    const jobs = mapping(workflow.jobs);
-    const entries = name.startsWith(".github/actions/")
-      ? [mapping(workflow.runs)]
-      : Object.values(jobs).map((job) => mapping(job));
-    for (const entry of entries) {
-      checkNodeInput(entry.with, name);
-      if (!Array.isArray(entry.steps)) {
-        continue;
-      }
-      for (const item of Object.values(entry.steps)) {
-        const step = mapping(item);
-        if (typeof step.run === "string") {
-          checkInstallCommand(step.run, name);
-        }
-        checkNodeInput(step.with, name);
-      }
-    }
-  }
-}
-
-/**
- * @param {readonly string[]} files
- * @param {string | null} nodeVersion
- */
-function checkDockerfiles(files, nodeVersion) {
-  for (const name of files.filter((file) => DOCKERFILE.test(file))) {
-    const lines = read(name)
-      .replaceAll(/\\\r?\n/gu, " ")
-      .split("\n");
-    for (const [index, line] of lines.entries()) {
-      const run = /^\s*RUN\s+(?<command>.*)$/iu.exec(line);
-      for (const part of shellCommands(run?.groups?.command ?? "")) {
-        const command = part.join(" ");
-        if (/^apt(?:-get)?\s+(?:-[^\s]+\s+)*install\b.*?\snodejs(?=\s|[=:]|$)/iu.test(command)) {
-          fail("14", `${name}:${index + 1} installs Node.js through apt`);
-        }
-        if (
-          /^(?:curl|wget)\b.*https?:\/\/nodejs\.org\/dist\/[^\s]+\/node-v[^\s]+\.(?:tar\.(?:xz|gz)|zip|msi|exe)/iu.test(
-            command
-          ) ||
-          /^(?:(?:mise|volta)\s+install\s+node(?:@|\s|$)|nvm\s+install\s+(?:node|v?\d))/iu.test(command)
-        ) {
-          fail("14", `${name}:${index + 1} installs Node.js outside the official image`);
-        }
-      }
-      const image = FROM_IMAGE.exec(line)?.groups?.image;
-      if (image === undefined || !image.startsWith("node:")) {
-        continue;
-      }
-      const [reference] = image.split("@");
-      if (nodeVersion === null || reference !== `node:${nodeVersion}`) {
-        fail("14", `${name}:${index + 1} names ${reference}, not the .mise.toml node version`);
-      }
-    }
-  }
-}
-
-/**
- * @param {readonly string[]} files
- */
-function checkSources(files) {
-  for (const name of files) {
-    if (SUPPRESSION_FILE.test(name)) {
-      fail("8", `${name} is a bulk suppression or baseline file`);
-    }
-    if (!SOURCE.test(name)) {
-      continue;
-    }
-    for (const [index, line] of read(name).split("\n").entries()) {
-      if (DIRECTIVE.test(line) && !DIRECTIVE_FORM.test(line)) {
-        fail("8", `${name}:${index + 1} is a disable directive without one rule and a reason`);
-      }
-    }
-  }
 }
 
 /**
@@ -428,85 +136,398 @@ function headingAbove(lines, index) {
 }
 
 /**
- * @param {readonly string[]} lines
- * @param {number} index
- * @param {string} where
+ * @param {unknown} value
+ * @returns {Readonly<Record<string, unknown>>}
  */
-function checkReason(lines, index, where) {
-  const reason = lines[index - 1] ?? "";
-  if (!COMMENT.test(reason) || LABEL_HEADING.test(reason)) {
-    fail("13", `${where} has no one-line reason directly above it`);
-    return;
-  }
-  const before = lines[index - REASON_GAP] ?? "";
-  if (COMMENT.test(before) && !LABEL_HEADING.test(before)) {
-    fail("13", `${where} has a reason that runs past one line`);
-  }
+function recordOf(value) {
+  return isRecord(value) ? value : {};
 }
 
 /**
- * @param {readonly string[]} files
+ * @param {string} text
+ * @returns {Readonly<Record<string, unknown>>}
  */
-function checkOxlintConfig(files) {
-  if (!files.includes(".oxlintrc.json")) {
-    fail("7", ".oxlintrc.json is not tracked");
-    return;
+function parseRecord(text) {
+  /** @type {unknown} */
+  const value = JSON.parse(text);
+  return recordOf(value);
+}
+
+/** @param {{root: string, files: readonly string[], readText: (name: string) => string, registry: unknown}} options
+ * @returns {{failures: string[], fileCount: number}}
+ */
+export function inspectToolchain({ root, files: trackedFiles, readText, registry: suppliedRegistry }) {
+  /** @type {string[]} */
+  const failures = [];
+
+  /** @param {string} rule
+   * @param {string} message
+   */
+  function fail(rule, message) {
+    failures.push(`rule ${rule}: ${message}`);
   }
-  const lines = read(".oxlintrc.json").split("\n");
-  const categories = /"categories":\s*\{(?<body>[^}]*)\}/u.exec(lines.join("\n"))?.groups?.body ?? "";
-  for (const category of CATEGORIES) {
-    if (!new RegExp(`"${category}":\\s*"error"`, "u").test(categories)) {
-      fail("7", `the oxlint category ${category} is not error`);
+
+  /** @param {string} name
+   * @returns {string}
+   */
+  function read(name) {
+    return readText(name);
+  }
+
+  /**
+   * @param {readonly string[]} files
+   * @param {Readonly<Record<string, unknown>>} pkg
+   */
+  function checkPackage(files, pkg) {
+    if (typeof pkg.packageManager !== "string" || !PNPM_PIN.test(pkg.packageManager)) {
+      fail("1", "package.json packageManager must name one exact pnpm version");
+    }
+    if (!files.includes("pnpm-lock.yaml")) {
+      fail("2", "pnpm-lock.yaml is not tracked");
+    }
+    for (const other of ["package-lock.json", "yarn.lock", "npm-shrinkwrap.json"]) {
+      if (files.includes(other)) {
+        fail("2", `${other} is tracked`);
+      }
+    }
+    const workspace = files.includes("pnpm-workspace.yaml") ? read("pnpm-workspace.yaml") : "";
+    if (!MIN_RELEASE_AGE.test(workspace)) {
+      fail("3", "pnpm-workspace.yaml must set minimumReleaseAge to 10080");
+    }
+    if ("volta" in pkg) {
+      fail("6", "package.json has a volta field");
+    }
+    for (const name of [".nvmrc", ".node-version"]) {
+      if (files.includes(name)) {
+        fail("6", `${name} is tracked`);
+      }
+    }
+    const { lint } = recordOf(pkg.scripts);
+    if (typeof lint !== "string" || !lint.includes("--type-aware") || !lint.includes("--deny-warnings")) {
+      fail("7", "the lint script must pass --type-aware and --deny-warnings");
+    }
+    const devDependencies = recordOf(pkg.devDependencies);
+    for (const name of Object.keys(devDependencies)) {
+      if (FORMATTER_PACKAGE.test(name)) {
+        fail("9", `devDependencies names ${name}, a formatter or linter the convention retires`);
+      }
+    }
+    const { typescript } = devDependencies;
+    if (typeof typescript !== "string" || !EXACT_VERSION.test(typescript)) {
+      fail("15", "devDependencies must pin typescript to one exact version for the type-check gate");
     }
   }
-  const overridesAt = lines.findIndex((text) => /^\s*"overrides"\s*:/u.test(text));
-  for (const [index, line] of lines.entries()) {
-    const label = LABEL_HEADING.exec(line);
-    if (label !== null && !CLASS_HEADING.test(line)) {
-      fail("13", `.oxlintrc.json:${index + 1} opens a heading that is not one of the classes (a) to (e)`);
+
+  /**
+   * @param {readonly string[]} files
+   * @param {Readonly<Record<string, unknown>>} pkg
+   * @returns {string | null}
+   */
+  function checkMise(files, pkg) {
+    if (!files.includes(".mise.toml")) {
+      fail("6", ".mise.toml is not tracked");
+      return null;
     }
-    if ([...line.matchAll(OFF_RULE)].length === 0) {
-      continue;
+    const text = read(".mise.toml");
+    const match = NODE_PIN.exec(text);
+    if (!match?.groups?.version) {
+      fail("6", ".mise.toml must pin node to one exact version");
+      return null;
     }
-    const where = `.oxlintrc.json:${index + 1}`;
-    const letter = headingAbove(lines, index);
-    if (letter === null) {
-      fail("13", `${where} turns a rule off with no class heading above it`);
-      continue;
+    const pnpm = MISE_PNPM_PIN.exec(text)?.groups?.version;
+    const packageManager = typeof pkg.packageManager === "string" ? pkg.packageManager : "";
+    if (pnpm === undefined || `pnpm@${pnpm}` !== packageManager) {
+      fail("6", ".mise.toml pins pnpm to a version other than packageManager in package.json");
     }
-    checkReason(lines, index, where);
-    if (letter === "c") {
-      const scoped =
-        overridesAt !== -1 &&
-        index > overridesAt &&
-        lines.slice(overridesAt, index).some((text) => /"files"\s*:/u.test(text));
-      if (!scoped) {
-        fail("13", `${where} is a class (c) rule outside a scoped override`);
+    for (const [index, line] of text.split("\n").entries()) {
+      if (line.length > MAX_COLUMNS) {
+        fail("6", `.mise.toml:${index + 1} runs past ${MAX_COLUMNS} columns`);
+      }
+    }
+    return match.groups.version;
+  }
+
+  /**
+   * @param {readonly string[]} files
+   */
+  function checkTypeCheck(files) {
+    if (!files.includes("tsconfig.json")) {
+      fail("15", "tsconfig.json is not tracked");
+      return;
+    }
+    const options = recordOf(parseRecord(read("tsconfig.json")).compilerOptions);
+    for (const key of ["allowJs", "checkJs", "strict", "noUncheckedIndexedAccess"]) {
+      if (options[key] !== true) {
+        fail("15", `tsconfig.json must set compilerOptions.${key} to true`);
+      }
+    }
+    /** @type {unknown} */
+    const rawRegistry = suppliedRegistry;
+    if (!Array.isArray(rawRegistry)) {
+      fail("15", "the pull-request lint-format entry has no js-typecheck command");
+      return;
+    }
+    /** @type {unknown[]} */
+    const entries = rawRegistry;
+    const gate = entries.find((entry) => isTypeGate(entry));
+    if (!files.includes("scripts/gates.mjs") || !gate) {
+      fail("15", "the pull-request lint-format entry has no js-typecheck command");
+      return;
+    }
+    const result = gate.run.argv({ execPath: process.execPath, inventory: () => [], root });
+    if (!Array.isArray(result)) {
+      fail("15", "the pull-request lint-format entry has no js-typecheck command");
+      return;
+    }
+    /** @type {unknown[]} */
+    const steps = result;
+    const expected = ["pnpm", "exec", "tsc", "--noEmit"];
+    const hasTypecheck = steps.some((step) => {
+      if (!isArgvStep(step)) {
+        return false;
+      }
+      const { argv } = step;
+      return argv.length === expected.length && argv.every((value, index) => value === expected[index]);
+    });
+    if (!hasTypecheck) {
+      fail("15", "the pull-request lint-format entry has no js-typecheck command");
+    }
+  }
+
+  /** @param {string} command
+   * @param {string} where
+   */
+  function checkInstallCommand(command, where) {
+    for (const part of shellCommands(command)) {
+      let index = 1;
+      const selectorWidth = 2;
+      while (/^(?:--dir(?:=.+)?|--filter(?:=.+)?|-C.*)$/u.test(part[index] ?? "")) {
+        index += ["--dir", "-C", "--filter"].includes(part[index] ?? "") ? selectorWidth : 1;
+      }
+      const install = part[0] === "pnpm" && ["install", "i"].includes(part[index] ?? "");
+      let frozen = false;
+      for (const option of part.slice(index + 1)) {
+        if (["--frozen-lockfile", "--frozen-lockfile=true"].includes(option)) {
+          frozen = true;
+        } else if (["--no-frozen-lockfile", "--frozen-lockfile=false"].includes(option)) {
+          frozen = false;
+        }
+      }
+      if (install && !frozen) {
+        fail("4", `${where} installs without --frozen-lockfile`);
+      }
+      if ((part[0] === "npm" && ["ci", "install", "i"].includes(part[1] ?? "")) || part[0] === "yarn") {
+        fail("4", `${where} runs npm or yarn`);
       }
     }
   }
-}
 
-const files = tracked();
-const pkg = parseRecord(read("package.json"));
-checkPackage(files, pkg);
-const nodeVersion = checkMise(files, pkg);
-checkWorkflows(files);
-checkDockerfiles(files, nodeVersion);
-checkSources(files);
-checkOxlintConfig(files);
-checkTypeCheck(files);
-for (const name of files.filter((file) => FORMATTER_FILE.test(file))) {
-  fail("9", `${name} configures a formatter or linter the convention retires`);
-}
-
-if (failures.length > 0) {
-  for (const failure of failures) {
-    process.stderr.write(`${failure}\n`);
+  /** @param {unknown} inputs
+   * @param {string} name
+   */
+  function checkNodeInput(inputs, name) {
+    if (Object.hasOwn(mapping(inputs), "node-version")) {
+      fail("6", `${name} sets a Node.js version outside mise`);
+    }
   }
-  process.exitCode = 1;
-} else {
-  process.stdout.write(
-    `js-toolchain: rules 1-4, 6-9, 14, and 15 hold, and rule 13's heading, reason, and scope checks hold, over ${files.length} tracked files\n`
+
+  /**
+   * @param {readonly string[]} files
+   */
+  function checkWorkflows(files) {
+    for (const name of files.filter((file) => WORKFLOW.test(file))) {
+      /** @type {unknown} */
+      let document;
+      try {
+        document = load(read(name));
+      } catch {
+        fail("4", `${name} has invalid YAML`);
+        continue;
+      }
+      const workflow = mapping(document);
+      const jobs = mapping(workflow.jobs);
+      const entries = name.startsWith(".github/actions/")
+        ? [mapping(workflow.runs)]
+        : Object.values(jobs).map((job) => mapping(job));
+      for (const entry of entries) {
+        checkNodeInput(entry.with, name);
+        if (!Array.isArray(entry.steps)) {
+          continue;
+        }
+        for (const item of Object.values(entry.steps)) {
+          const step = mapping(item);
+          if (typeof step.run === "string") {
+            checkInstallCommand(step.run, name);
+          }
+          checkNodeInput(step.with, name);
+        }
+      }
+    }
+  }
+
+  /**
+   * @param {readonly string[]} files
+   * @param {string | null} nodeVersion
+   */
+  function checkDockerfiles(files, nodeVersion) {
+    for (const name of files.filter((file) => DOCKERFILE.test(file))) {
+      const lines = read(name)
+        .replaceAll(/\\\r?\n/gu, " ")
+        .split("\n");
+      for (const [index, line] of lines.entries()) {
+        const run = /^\s*RUN\s+(?<command>.*)$/iu.exec(line);
+        for (const part of shellCommands(run?.groups?.command ?? "")) {
+          const command = part.join(" ");
+          if (/^apt(?:-get)?\s+(?:-[^\s]+\s+)*install\b.*?\snodejs(?=\s|[=:]|$)/iu.test(command)) {
+            fail("14", `${name}:${index + 1} installs Node.js through apt`);
+          }
+          if (
+            /^(?:curl|wget)\b.*https?:\/\/nodejs\.org\/dist\/[^\s]+\/node-v[^\s]+\.(?:tar\.(?:xz|gz)|zip|msi|exe)/iu.test(
+              command
+            ) ||
+            /^(?:(?:mise|volta)\s+install\s+node(?:@|\s|$)|nvm\s+install\s+(?:node|v?\d))/iu.test(command)
+          ) {
+            fail("14", `${name}:${index + 1} installs Node.js outside the official image`);
+          }
+        }
+        const image = FROM_IMAGE.exec(line)?.groups?.image;
+        if (image === undefined || !image.startsWith("node:")) {
+          continue;
+        }
+        const [reference] = image.split("@");
+        if (nodeVersion === null || reference !== `node:${nodeVersion}`) {
+          fail("14", `${name}:${index + 1} names ${reference}, not the .mise.toml node version`);
+        }
+      }
+    }
+  }
+
+  /**
+   * @param {readonly string[]} files
+   */
+  function checkSources(files) {
+    for (const name of files) {
+      if (SUPPRESSION_FILE.test(name)) {
+        fail("8", `${name} is a bulk suppression or baseline file`);
+      }
+      if (!SOURCE.test(name)) {
+        continue;
+      }
+      for (const [index, line] of read(name).split("\n").entries()) {
+        if (DIRECTIVE.test(line) && !DIRECTIVE_FORM.test(line)) {
+          fail("8", `${name}:${index + 1} is a disable directive without one rule and a reason`);
+        }
+      }
+    }
+  }
+
+  /**
+   * @param {readonly string[]} lines
+   * @param {number} index
+   * @param {string} where
+   */
+  function checkReason(lines, index, where) {
+    const reason = lines[index - 1] ?? "";
+    if (!COMMENT.test(reason) || LABEL_HEADING.test(reason)) {
+      fail("13", `${where} has no one-line reason directly above it`);
+      return;
+    }
+    const before = lines[index - REASON_GAP] ?? "";
+    if (COMMENT.test(before) && !LABEL_HEADING.test(before)) {
+      fail("13", `${where} has a reason that runs past one line`);
+    }
+  }
+
+  /**
+   * @param {readonly string[]} files
+   */
+  function checkOxlintConfig(files) {
+    if (!files.includes(".oxlintrc.json")) {
+      fail("7", ".oxlintrc.json is not tracked");
+      return;
+    }
+    const lines = read(".oxlintrc.json").split("\n");
+    const categories = /"categories":\s*\{(?<body>[^}]*)\}/u.exec(lines.join("\n"))?.groups?.body ?? "";
+    for (const category of CATEGORIES) {
+      if (!new RegExp(`"${category}":\\s*"error"`, "u").test(categories)) {
+        fail("7", `the oxlint category ${category} is not error`);
+      }
+    }
+    const overridesAt = lines.findIndex((text) => /^\s*"overrides"\s*:/u.test(text));
+    for (const [index, line] of lines.entries()) {
+      const label = LABEL_HEADING.exec(line);
+      if (label !== null && !CLASS_HEADING.test(line)) {
+        fail("13", `.oxlintrc.json:${index + 1} opens a heading that is not one of the classes (a) to (e)`);
+      }
+      if ([...line.matchAll(OFF_RULE)].length === 0) {
+        continue;
+      }
+      const where = `.oxlintrc.json:${index + 1}`;
+      const letter = headingAbove(lines, index);
+      if (letter === null) {
+        fail("13", `${where} turns a rule off with no class heading above it`);
+        continue;
+      }
+      checkReason(lines, index, where);
+      if (letter === "c") {
+        const scoped =
+          overridesAt !== -1 &&
+          index > overridesAt &&
+          lines.slice(overridesAt, index).some((text) => /"files"\s*:/u.test(text));
+        if (!scoped) {
+          fail("13", `${where} is a class (c) rule outside a scoped override`);
+        }
+      }
+    }
+  }
+
+  const pkg = parseRecord(read("package.json"));
+  checkPackage(trackedFiles, pkg);
+  const nodeVersion = checkMise(trackedFiles, pkg);
+  checkWorkflows(trackedFiles);
+  checkDockerfiles(trackedFiles, nodeVersion);
+  checkSources(trackedFiles);
+  checkOxlintConfig(trackedFiles);
+  checkTypeCheck(trackedFiles);
+  for (const name of trackedFiles.filter((file) => FORMATTER_FILE.test(file))) {
+    fail("9", `${name} configures a formatter or linter the convention retires`);
+  }
+
+  return { failures, fileCount: trackedFiles.length };
+}
+
+/** @param {{root: string, files: readonly string[], readText: (name: string) => string, registry: unknown,
+ *   out: (text: string) => void, err: (text: string) => void}} options
+ * @returns {number}
+ */
+export function runToolchain({ root, files, readText, registry: suppliedRegistry, out, err }) {
+  const { failures, fileCount } = inspectToolchain({ files, readText, registry: suppliedRegistry, root });
+  if (failures.length > 0) {
+    for (const failure of failures) {
+      err(`${failure}\n`);
+    }
+    return 1;
+  }
+  out(
+    `js-toolchain: rules 1-4, 6-9, 14, and 15 hold, and rule 13's heading, reason, and scope checks hold, over ${fileCount} tracked files\n`
   );
+  return 0;
+}
+
+const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === import.meta.filename;
+if (isMain) {
+  const output = execFileSync("git", ["ls-files", "-z"], { cwd: projectRoot, encoding: "utf8" });
+  const files = output.split("\0").filter((name) => name !== "");
+  process.exitCode = runToolchain({
+    err: (text) => {
+      process.stderr.write(text);
+    },
+    files,
+    out: (text) => {
+      process.stdout.write(text);
+    },
+    readText: (name) => readFileSync(path.join(projectRoot, name), "utf8"),
+    registry,
+    root: projectRoot,
+  });
 }

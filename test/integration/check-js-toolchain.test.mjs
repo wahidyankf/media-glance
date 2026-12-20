@@ -18,7 +18,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 const ARCHIVE_BUFFER_BYTES = 134_217_728;
-const root = path.resolve(import.meta.dirname, "..");
+const root = path.resolve(import.meta.dirname, "../..");
 
 /** @param {string} fixture
  * @param {NodeJS.ProcessEnv} env

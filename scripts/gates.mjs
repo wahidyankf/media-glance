@@ -105,7 +105,6 @@ export const registry = [
     cmd(["pnpm", "exec", "tsc", "--noEmit"]),
     cmd(["pnpm", "audit", "--audit-level", "low"]),
     cmd([ctx.execPath, "scripts/check-js-toolchain.mjs"]),
-    cmd([ctx.execPath, "--test", "scripts/check-js-toolchain.test.mjs"]),
     ...ctx
       .inventory("web", /\.js$/)
       .concat(ctx.inventory("scripts", /\.mjs$/))
@@ -224,6 +223,9 @@ export const registry = [
       "scripts/check-remote-dispatch-refusal.test.sh",
     ].map((script) => cmd(["bash", script]))
   ),
+  entry("checker-integration", ["pull-request"], "global", "integration", (ctx) => [
+    cmd([ctx.execPath, "--test", "test/integration/check-js-toolchain.test.mjs"]),
+  ]),
   entry("integration-go", ["pull-request"], "affected", "integration", (ctx) => [
     cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),
     cmd(["go", "test", "-count=1", "-parallel=2", "-race", "-tags=integration", "./..."], {

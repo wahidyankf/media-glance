@@ -99,7 +99,20 @@ test("the lint gate runs strict oxlint, oxfmt and the hermetic scan", () => {
   assert.ok(commands.includes("pnpm exec tsc --noEmit"));
   assert.ok(commands.includes("pnpm audit --audit-level low"));
   assert.ok(commands.includes("/node scripts/check-js-toolchain.mjs"));
-  assert.ok(commands.includes("/node --test scripts/check-js-toolchain.test.mjs"));
+  assert.ok(!commands.some((command) => command.includes("check-js-toolchain.test.mjs")));
+});
+
+test("checker integration runs globally outside the fast gate", () => {
+  const item = registry.find((entry) => entry.id === "checker-integration");
+  assert.ok(item);
+  assert.equal(item.scope, "global");
+  assert.equal(item.group, "integration");
+  assert.deepEqual(item.surfaces, ["pull-request"]);
+  assert.deepEqual(
+    item.run.argv(ctx()).map((step) => step.argv),
+    [["/node", "--test", "test/integration/check-js-toolchain.test.mjs"]]
+  );
+  assert.ok(!targets["test-quick"].includes("checker-integration"));
 });
 
 test("unit-lua and unit-js run their one test command under the network denial the host gives them", () => {

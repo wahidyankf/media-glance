@@ -304,6 +304,21 @@ jobs:
       - name: Run harness-tests
         run: node scripts/cli.mjs gate pull-request --entry harness-tests
 
+  checker-integration:
+    name: checker-integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+      - run: pnpm install --frozen-lockfile
+      - name: Run checker-integration
+        run: node scripts/cli.mjs gate pull-request --entry checker-integration
+
   integration-go:
     name: integration-go (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -567,6 +582,7 @@ jobs:
       - harness-adapters
       - remote-dispatch-refusal
       - harness-tests
+      - checker-integration
       - integration-go
       - integration-lua
       - integration-js
