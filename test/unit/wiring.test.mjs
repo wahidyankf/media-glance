@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkWiring, formatFinding, loadScanned, loadWiring, runWiring } from "../../scripts/wiring.mjs";
+import { checkWiring, formatFinding, loadScanned, loadWiring, runWiring } from "#scripts/wiring.mjs";
 
 const REGISTRY_TEXT = [
   "export const registry = [",
@@ -40,7 +40,7 @@ const hooks = [
   },
 ];
 const workflows = [{ path: ".github/workflows/check.yml", text: WORKFLOW }];
-const base = { registry, registryText: REGISTRY_TEXT, hooks, workflows };
+const base = { hooks, registry, registryText: REGISTRY_TEXT, workflows };
 /**
  * @param {ReturnType<typeof checkWiring>} findings
  * @returns {string[]}
@@ -53,11 +53,11 @@ const rulesOf = (findings) => findings.map((finding) => finding.rule);
  */
 const only = (findings, rule) => findings.filter((f) => f.rule === rule);
 
-test("a tree where every rule holds has no findings", () => {
+await test("a tree where every rule holds has no findings", () => {
   assert.deepEqual(checkWiring(base), []);
 });
 
-test("W01 names a surface with entries that no hook or workflow step calls", () => {
+await test("W01 names a surface with entries that no hook or workflow step calls", () => {
   const findings = checkWiring({
     ...base,
     hooks: hooks.filter((hook) => hook.path !== ".husky/pre-push"),
@@ -66,11 +66,12 @@ test("W01 names a surface with entries that no hook or workflow step calls", () 
   assert.ok(w01);
   assert.equal(w01.field, "pre-push");
   assert.equal(w01.path, "scripts/gates.mjs");
-  assert.equal(w01.line, 4);
+  const prePushRegistryLine = 4;
+  assert.equal(w01.line, prePushRegistryLine);
   assert.deepEqual(only(findings, "W01").length, 1);
 });
 
-test("W01 is satisfied by a workflow step that calls the surface", () => {
+await test("W01 is satisfied by a workflow step that calls the surface", () => {
   const scheduled = [...registry, { id: "e2e", surfaces: ["scheduled"] }];
   const findings = checkWiring({
     ...base,
@@ -86,7 +87,7 @@ test("W01 is satisfied by a workflow step that calls the surface", () => {
   assert.deepEqual(only(findings, "W01"), []);
 });
 
-test("W02 names a hook or workflow step that calls an undeclared surface", () => {
+await test("W02 names a hook or workflow step that calls an undeclared surface", () => {
   const findings = checkWiring({
     ...base,
     hooks: [
@@ -104,7 +105,7 @@ test("W02 names a hook or workflow step that calls an undeclared surface", () =>
   assert.equal(w02.field, "nightly");
 });
 
-test("W03 names a pull-request surface with entries and no workflow step", () => {
+await test("W03 names a pull-request surface with entries and no workflow step", () => {
   const findings = checkWiring({
     ...base,
     workflows: [
@@ -121,7 +122,7 @@ test("W03 names a pull-request surface with entries and no workflow step", () =>
   assert.deepEqual(only(checkWiring(base), "W03"), []);
 });
 
-test("W04 names a local surface with entries and no matching hook file", () => {
+await test("W04 names a local surface with entries and no matching hook file", () => {
   const findings = checkWiring({
     ...base,
     hooks: hooks.filter((hook) => hook.path !== ".husky/commit-msg"),
@@ -132,16 +133,16 @@ test("W04 names a local surface with entries and no matching hook file", () => {
   assert.equal(w04.field, "commit-msg");
 });
 
-test("W04 ignores a local surface that holds no entries", () => {
+await test("W04 ignores a local surface that holds no entries", () => {
   const findings = checkWiring({
     ...base,
-    registry: registry.filter((entry) => entry.id !== "commit-message"),
     hooks: hooks.filter((hook) => hook.path !== ".husky/commit-msg"),
+    registry: registry.filter((entry) => entry.id !== "commit-message"),
   });
   assert.deepEqual(only(findings, "W04"), []);
 });
 
-test("W05 rejects a workflow step that calls the gate and cannot fail", () => {
+await test("W05 rejects a workflow step that calls the gate and cannot fail", () => {
   const text = [
     "jobs:",
     "  quality:",
@@ -160,11 +161,12 @@ test("W05 rejects a workflow step that calls the gate and cannot fail", () => {
   const [w05] = only(findings, "W05");
   assert.ok(w05);
   assert.equal(only(findings, "W05").length, 1);
-  assert.equal(w05.line, 5);
+  const swallowedWorkflowLine = 5;
+  assert.equal(w05.line, swallowedWorkflowLine);
   assert.equal(w05.field, "pull-request");
 });
 
-test("W05 rejects a call that is followed by a swallowing construct on its own line", () => {
+await test("W05 rejects a call that is followed by a swallowing construct on its own line", () => {
   for (const tail of ["|| true", "|| :"]) {
     const text = `jobs:\n  quality:\n    steps:\n      - run: node scripts/cli.mjs gate pull-request --entry lint-format ${tail}\n`;
     const findings = checkWiring({
@@ -175,7 +177,7 @@ test("W05 rejects a call that is followed by a swallowing construct on its own l
   }
 });
 
-test("W05 rejects a hook that calls the gate under set +e", () => {
+await test("W05 rejects a hook that calls the gate under set +e", () => {
   const text = "#!/usr/bin/env bash\nset +e\nnode scripts/cli.mjs gate pre-push --push-updates-stdin\n";
   const findings = checkWiring({
     ...base,
@@ -184,10 +186,11 @@ test("W05 rejects a hook that calls the gate under set +e", () => {
   const [w05] = only(findings, "W05");
   assert.ok(w05);
   assert.equal(w05.path, ".husky/pre-push");
-  assert.equal(w05.line, 2);
+  const swallowedHookLine = 2;
+  assert.equal(w05.line, swallowedHookLine);
 });
 
-test("W05 does not reject a hook without a gate call that swallows another command", () => {
+await test("W05 does not reject a hook without a gate call that swallows another command", () => {
   const findings = checkWiring({
     ...base,
     hooks: [...hooks, { path: ".husky/post-merge", text: "set +e\nnpm run noop || true\n" }],
@@ -195,7 +198,7 @@ test("W05 does not reject a hook without a gate call that swallows another comma
   assert.deepEqual(only(findings, "W05"), []);
 });
 
-test("W07 names a pre-push entry outside the default allowed list", () => {
+await test("W07 names a pre-push entry outside the default allowed list", () => {
   const findings = checkWiring({
     ...base,
     registry: [...registry, { id: "unit", surfaces: ["pre-push"] }, { id: "fast", surfaces: ["pre-push"] }],
@@ -208,21 +211,22 @@ test("W07 names a pre-push entry outside the default allowed list", () => {
   );
   assert.ok(w07[0]);
   assert.ok(w07[1]);
-  assert.match(w07[0].message, /unit/);
-  assert.match(w07[1].message, /fast/);
-  assert.equal(w07[0].line, 7);
+  assert.match(w07[0].message, /unit/u);
+  assert.match(w07[1].message, /fast/u);
+  const unitRegistryLine = 7;
+  assert.equal(w07[0].line, unitRegistryLine);
 });
 
-test("W07 uses a declared per-surface allowed list in place of the default", () => {
+await test("W07 uses a declared per-surface allowed list in place of the default", () => {
   const findings = checkWiring({
     ...base,
-    registry: [...registry, { id: "unit", surfaces: ["pre-push"] }],
     localAllowed: { "pre-push": ["leak-scan", "unit"] },
+    registry: [...registry, { id: "unit", surfaces: ["pre-push"] }],
   });
   assert.deepEqual(only(findings, "W07"), []);
 });
 
-test("W-pull-request-entry flags a pull-request entry that no step selects", () => {
+await test("W-pull-request-entry flags a pull-request entry that no step selects", () => {
   const findings = checkWiring({
     ...base,
     registry: [...registry, { id: "wiring", surfaces: ["pull-request"] }],
@@ -231,10 +235,10 @@ test("W-pull-request-entry flags a pull-request entry that no step selects", () 
   assert.ok(finding);
   assert.equal(finding.field, "wiring");
   assert.equal(finding.path, ".github/workflows");
-  assert.match(finding.message, /not run/);
+  assert.match(finding.message, /not run/u);
 });
 
-test("W-pull-request-entry flags an entry selected in two steps", () => {
+await test("W-pull-request-entry flags an entry selected in two steps", () => {
   const text = `${WORKFLOW}      - run: node scripts/cli.mjs gate pull-request --entry lint-format\n`;
   const findings = checkWiring({
     ...base,
@@ -243,11 +247,12 @@ test("W-pull-request-entry flags an entry selected in two steps", () => {
   const [finding] = only(findings, "W-pull-request-entry");
   assert.ok(finding);
   assert.equal(finding.field, "lint-format");
-  assert.equal(finding.line, 7);
-  assert.match(finding.message, /more than once/);
+  const secondSelectionLine = 7;
+  assert.equal(finding.line, secondSelectionLine);
+  assert.match(finding.message, /more than once/u);
 });
 
-test("W-pull-request-entry flags a selector that names no pull-request entry", () => {
+await test("W-pull-request-entry flags a selector that names no pull-request entry", () => {
   const text = `${WORKFLOW}      - run: node scripts/cli.mjs gate pull-request --entry ghost\n`;
   const findings = checkWiring({
     ...base,
@@ -256,10 +261,10 @@ test("W-pull-request-entry flags a selector that names no pull-request entry", (
   const [finding] = only(findings, "W-pull-request-entry");
   assert.ok(finding);
   assert.equal(finding.field, "ghost");
-  assert.match(finding.message, /selects no pull-request entry/);
+  assert.match(finding.message, /selects no pull-request entry/u);
 });
 
-test("W-pull-request-entry flags a gate target run as a raw command, but not setup", () => {
+await test("W-pull-request-entry flags a gate target run as a raw command, but not setup", () => {
   const text = [
     "jobs:",
     "  quality:",
@@ -275,17 +280,20 @@ test("W-pull-request-entry flags a gate target run as a raw command, but not set
     ...base,
     workflows: [{ path: ".github/workflows/check.yml", text }],
   });
+  const pnpmQuickLine = 5;
+  const npmQuickLine = 6;
+  const unitCommandLine = 7;
   assert.deepEqual(
     only(findings, "W-pull-request-entry").map((f) => [f.line, f.field]),
     [
-      [5, "test:quick"],
-      [6, "test:quick"],
-      [7, "unit"],
+      [pnpmQuickLine, "test:quick"],
+      [npmQuickLine, "test:quick"],
+      [unitCommandLine, "unit"],
     ]
   );
 });
 
-test("W-pull-request-entry ignores a registry without pull-request entries", () => {
+await test("W-pull-request-entry ignores a registry without pull-request entries", () => {
   const findings = checkWiring({
     ...base,
     registry: registry.filter((entry) => entry.id !== "lint-format"),
@@ -294,20 +302,20 @@ test("W-pull-request-entry ignores a registry without pull-request entries", () 
   assert.deepEqual(only(findings, "W-pull-request-entry"), []);
 });
 
-test("formatFinding prints path, line, rule and field on one line", () => {
+await test("formatFinding prints path, line, rule and field on one line", () => {
   assert.equal(
     formatFinding({
-      path: "scripts/gates.mjs",
-      line: 4,
-      rule: "W07",
       field: "pre-push",
+      line: 4,
       message: "entry unit",
+      path: "scripts/gates.mjs",
+      rule: "W07",
     }),
     "scripts/gates.mjs:4 W07 pre-push entry unit"
   );
 });
 
-test("loadWiring reads hook and workflow files and skips documentation", () => {
+await test("loadWiring reads hook and workflow files and skips documentation", () => {
   const files = new Map([
     ["/r/scripts/gates.mjs", "registry"],
     ["/r/.husky/pre-push", "hook"],
@@ -316,12 +324,12 @@ test("loadWiring reads hook and workflow files and skips documentation", () => {
   /** @type {import("../../scripts/wiring.mjs").WiringIO} */
   const io = {
     existsSync: (path) => path !== "/r/.github/workflows-missing",
-    readdirSync: (dir) => (dir.endsWith(".husky") ? ["README.md", "pre-push"] : ["check.yml", "notes.txt"]),
     readFileSync: (path) => files.get(path) ?? "",
+    readdirSync: (dir) => (dir.endsWith(".husky") ? ["README.md", "pre-push"] : ["check.yml", "notes.txt"]),
   };
   assert.deepEqual(loadWiring("/r", io), {
-    registryText: "registry",
     hooks: [{ path: ".husky/pre-push", text: "hook" }],
+    registryText: "registry",
     workflows: [{ path: ".github/workflows/check.yml", text: "workflow" }],
   });
   const gone = loadWiring("/r", { ...io, existsSync: () => false });
@@ -329,16 +337,16 @@ test("loadWiring reads hook and workflow files and skips documentation", () => {
   assert.deepEqual(gone.workflows, []);
 });
 
-test("runWiring checks the loaded files and reports W01 when no hook exists", () => {
+await test("runWiring checks the loaded files and reports W01 when no hook exists", () => {
   /** @type {import("../../scripts/wiring.mjs").WiringIO} */
   const io = {
     existsSync: () => false,
-    readdirSync: () => [],
     readFileSync: () => "",
+    readdirSync: () => [],
   };
   assert.ok(rulesOf(runWiring("/r", io)).includes("W01"));
 });
-test("loadScanned reads the files that could repeat the pin, and CONTRIBUTING.md", () => {
+await test("loadScanned reads the files that could repeat the pin, and CONTRIBUTING.md", () => {
   const files = new Map([
     ["/r/CONTRIBUTING.md", "contributing"],
     ["/r/AGENTS.md", "agents"],
@@ -348,25 +356,42 @@ test("loadScanned reads the files that could repeat the pin, and CONTRIBUTING.md
   ]);
   /** @type {Record<string, string[]>} */
   const listing = {
+    "/r/.github": ["workflows/check.yml"],
     "/r/docs": ["guide.md", "picture.png"],
     "/r/scripts": ["tool.mjs"],
-    "/r/.github": ["workflows/check.yml"],
   };
   /** @type {import("../../scripts/wiring.mjs").WiringIO} */
   const io = {
     existsSync: (path) => files.has(path) || path in listing,
-    readdirSync: (dir) => listing[dir] ?? [],
     readFileSync: (path) => files.get(path) ?? "",
+    readdirSync: (dir) => listing[dir] ?? [],
   };
   assert.deepEqual(loadScanned("/r", io), {
+    contributing: "contributing",
     pinFiles: {
+      ".github/workflows/check.yml": "workflow",
       "AGENTS.md": "agents",
       "CONTRIBUTING.md": "contributing",
       "docs/guide.md": "guide",
       "scripts/tool.mjs": "tool",
-      ".github/workflows/check.yml": "workflow",
     },
-    contributing: "contributing",
   });
   assert.equal(loadScanned("/r", { ...io, existsSync: () => false }).contributing, "");
+});
+
+await test("registry finding lines match literal IDs containing regex characters", () => {
+  const ids = ["a.b", "odd[abc", "x*y", "a(b)", "dollar$", String.raw`back\slash`];
+  for (const id of ids) {
+    const findings = checkWiring({
+      hooks: [],
+      registry: [{ id, surfaces: ["pre-push"] }],
+      registryText: `entry("aXb")\nentry("${id}")`,
+      surfaces: ["pre-push"],
+      workflows: [],
+    });
+    const item = findings.find((entry) => entry.rule === "W01");
+    assert.ok(item);
+    const literalEntryLine = 2;
+    assert.equal(item.line, literalEntryLine);
+  }
 });
