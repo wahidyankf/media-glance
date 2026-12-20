@@ -99,6 +99,7 @@ export const registry = [
     ctx.ranges.map((range) => cmd([scanner], { env: scan("pre-push", range) }))
   ),
   entry("lint-format", ["pull-request"], "global", "lint", (ctx) => [
+    cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),
     cmd(["pnpm", "exec", "oxlint", "-c", ".oxlintrc.json", "--deny-warnings", "--type-aware", "."]),
     cmd(["pnpm", "exec", "oxfmt", "--check", "."]),
     cmd(["pnpm", "exec", "tsc", "--noEmit"]),

@@ -122,6 +122,7 @@ await test("the toolchain checker accepts supported headings and rejects class f
     const alteredGates = [
       gatesOriginal.replace(realCommand, `// ${realCommand}`),
       gatesOriginal.replace(realCommand, `'${realCommand}'`),
+      gatesOriginal.replace(realCommand, '({argv:{toJSON(){return ["pnpm", "exec", "tsc", "--noEmit"]}}})'),
       gatesOriginal.replace('entry("lint-format", ["pull-request"]', 'entry("lint-format", ["scheduled"]'),
     ];
     for (const altered of alteredGates) {
@@ -133,7 +134,7 @@ await test("the toolchain checker accepts supported headings and rejects class f
         env,
       });
       assert.equal(missingTypeGate.status, 1, missingTypeGate.stderr);
-      assert.match(missingTypeGate.stderr, /js-typecheck/);
+      assert.match(missingTypeGate.stderr, /js-typecheck/u);
     }
     writeFileSync(gates, gatesOriginal);
     const config = path.join(fixture, ".oxlintrc.json");

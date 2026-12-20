@@ -92,6 +92,7 @@ test("the lint gate runs strict oxlint, oxfmt and the hermetic scan", () => {
     .argv(ctx())
     .filter((step) => step.argv)
     .map((step) => step.argv.join(" "));
+  assert.equal(commands[0], "/node scripts/cli.mjs vendor");
   assert.ok(commands.includes("/node scripts/cli.mjs hermetic-scan"));
   assert.ok(commands.includes("pnpm exec oxlint -c .oxlintrc.json --deny-warnings --type-aware ."));
   assert.ok(commands.includes("pnpm exec oxfmt --check ."));

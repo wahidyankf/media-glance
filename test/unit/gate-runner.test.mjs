@@ -149,7 +149,7 @@ test("a surface stops at its first failing entry and names it", () => {
   });
   assert.throws(
     () => runSurface({ surface: "pull-request" }, deps),
-    /gate pull-request: entry lint-format failed: pnpm exited 1/
+    /gate pull-request: entry lint-format failed: \/node exited 1/
   );
   assert.equal(commandsOf(deps).length, 1);
 });

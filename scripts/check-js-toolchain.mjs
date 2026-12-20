@@ -166,6 +166,30 @@ function checkMise(files, pkg) {
 }
 
 /**
+ * @param {unknown} value
+ * @returns {value is {id: string, surfaces: unknown[], run: {argv: (context: {execPath: string, inventory: () => string[], root: string}) => unknown}}}
+ */
+function isTypeGate(value) {
+  if (typeof value !== "object" || value === null || !("id" in value) || !("surfaces" in value) || !("run" in value)) {
+    return false;
+  }
+  if (value.id !== "lint-format" || !Array.isArray(value.surfaces) || !value.surfaces.includes("pull-request")) {
+    return false;
+  }
+  return (
+    typeof value.run === "object" && value.run !== null && "argv" in value.run && typeof value.run.argv === "function"
+  );
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is {argv: unknown[]}}
+ */
+function isArgvStep(value) {
+  return typeof value === "object" && value !== null && "argv" in value && Array.isArray(value.argv);
+}
+
+/**
  * @param {readonly string[]} files
  */
 function checkTypeCheck(files) {
@@ -179,13 +203,35 @@ function checkTypeCheck(files) {
       fail("15", `tsconfig.json must set compilerOptions.${key} to true`);
     }
   }
-  const gate = registry.find((entry) => entry.id === "lint-format" && entry.surfaces.includes("pull-request"));
-  const steps = gate?.run.argv({ root, execPath: process.execPath, inventory: () => [] }) ?? [];
+  /** @type {unknown} */
+  const rawRegistry = registry;
+  if (!Array.isArray(rawRegistry)) {
+    fail("15", "the pull-request lint-format entry has no js-typecheck command");
+    return;
+  }
+  /** @type {unknown[]} */
+  const entries = rawRegistry;
+  const gate = entries.find((entry) => isTypeGate(entry));
+  if (!files.includes("scripts/gates.mjs") || !gate) {
+    fail("15", "the pull-request lint-format entry has no js-typecheck command");
+    return;
+  }
+  const result = gate.run.argv({ execPath: process.execPath, inventory: () => [], root });
+  if (!Array.isArray(result)) {
+    fail("15", "the pull-request lint-format entry has no js-typecheck command");
+    return;
+  }
+  /** @type {unknown[]} */
+  const steps = result;
   const expected = ["pnpm", "exec", "tsc", "--noEmit"];
-  const hasTypecheck = steps.some(
-    (step) => Array.isArray(step?.argv) && JSON.stringify(step.argv) === JSON.stringify(expected)
-  );
-  if (!files.includes("scripts/gates.mjs") || !hasTypecheck) {
+  const hasTypecheck = steps.some((step) => {
+    if (!isArgvStep(step)) {
+      return false;
+    }
+    const { argv } = step;
+    return argv.length === expected.length && argv.every((value, index) => value === expected[index]);
+  });
+  if (!hasTypecheck) {
     fail("15", "the pull-request lint-format entry has no js-typecheck command");
   }
 }
