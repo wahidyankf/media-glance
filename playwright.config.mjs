@@ -1,8 +1,9 @@
 import { defineConfig } from "@playwright/test";
+
 export default defineConfig({
   testDir: "./test/browser",
   testMatch: ["*.spec.mjs"],
-  workers: 1,
-  timeout: 120000,
+  timeout: 120_000,
   use: { browserName: "chromium", headless: true },
+  workers: 1,
 });
