@@ -86,9 +86,9 @@ test("parseGateArgs reads the surface and each selector flag", () => {
 });
 
 test("parseGateArgs refuses an unknown option and a flag without a value", () => {
-  assert.throws(() => parseGateArgs(["pre-push", "--nope"]), /Unknown gate option: --nope/);
-  assert.throws(() => parseGateArgs(["pre-push", "--entry"]), /--entry needs a value/);
-  assert.throws(() => parseGateArgs(["pre-push", "--entry", "--base", SHA_A]), /--entry needs a value/);
+  assert.throws(() => parseGateArgs(["pre-push", "--nope"]), /Unknown gate option: --nope/u);
+  assert.throws(() => parseGateArgs(["pre-push", "--entry"]), /--entry needs a value/u);
+  assert.throws(() => parseGateArgs(["pre-push", "--entry", "--base", SHA_A]), /--entry needs a value/u);
 });
 
 test("pushRanges scans an update from its remote commit to its local commit", () => {
@@ -121,8 +121,8 @@ test("pushRanges adds no range for a deleted ref and refuses an empty or malform
       .length,
     2
   );
-  assert.throws(() => pushRanges(" \n ", unused), /no pushed range/);
-  assert.throws(() => pushRanges("only two", unused), /malformed update line/);
+  assert.throws(() => pushRanges(" \n ", unused), /no pushed range/u);
+  assert.throws(() => pushRanges("only two", unused), /malformed update line/u);
 });
 
 test("a hook surface runs its one entry and names the command it runs", () => {
@@ -138,7 +138,7 @@ test("a hook surface runs its one entry and names the command it runs", () => {
 test("commit-msg needs the message file and lints exactly that file", () => {
   assert.throws(
     () => runSurface({ surface: "commit-msg" }, fakeDeps()),
-    /gate commit-msg: entry commit-message failed: --message-file is required/
+    /gate commit-msg: entry commit-message failed: --message-file is required/u
   );
   const deps = fakeDeps();
   runSurface({ surface: "commit-msg", messageFile: "/repo/.git/MSG" }, deps);
@@ -148,7 +148,7 @@ test("commit-msg needs the message file and lints exactly that file", () => {
 });
 
 test("pre-push scans each pushed range with the public-safety scanner", () => {
-  assert.throws(() => runSurface({ surface: "pre-push" }, fakeDeps()), /pre-push needs --push-updates-stdin/);
+  assert.throws(() => runSurface({ surface: "pre-push" }, fakeDeps()), /pre-push needs --push-updates-stdin/u);
   const deps = fakeDeps({
     readStdin: () => `refs/heads/x ${SHA_A} refs/heads/x ${SHA_B}\n`,
   });
@@ -177,10 +177,10 @@ test("pre-push with a new branch scans from the merge base the git reader return
 });
 
 test("an unknown surface or entry is refused by name", () => {
-  assert.throws(() => runSurface({ surface: "nightly" }, fakeDeps()), /Unknown gate surface: nightly/);
+  assert.throws(() => runSurface({ surface: "nightly" }, fakeDeps()), /Unknown gate surface: nightly/u);
   assert.throws(
     () => runSurface({ surface: "pull-request", entry: "ghost" }, fakeDeps()),
-    /pull-request has no entry ghost/
+    /pull-request has no entry ghost/u
   );
 });
 
@@ -193,7 +193,7 @@ test("a surface stops at its first failing entry and names it", () => {
   });
   assert.throws(
     () => runSurface({ surface: "pull-request" }, deps),
-    /gate pull-request: entry lint-format failed: \/node exited 1/
+    /gate pull-request: entry lint-format failed: \/node exited 1/u
   );
   assert.equal(commandsOf(deps).length, 1);
 });
@@ -234,7 +234,7 @@ test("lint-format refuses a Neovim runtime that prints nothing", () => {
           run: () => ({ status: 0, stdout: "" }),
         })
       ),
-    /nvim printed no VIMRUNTIME/
+    /nvim printed no VIMRUNTIME/u
   );
 });
 
@@ -242,7 +242,7 @@ test("a coverage entry clears its own report, then checks it", () => {
   const deps = fakeDeps();
   assert.throws(
     () => runSurface({ surface: "pull-request", entry: "unit-go" }, deps),
-    /gate pull-request: entry unit-go failed/
+    /gate pull-request: entry unit-go failed/u
   );
   assert.ok(deps.calls.some((call) => call.mkdir === "/repo/.coverage"));
   assert.ok(deps.calls.some((call) => call.remove === "/repo/.coverage/go.out"));
@@ -251,11 +251,11 @@ test("a coverage entry clears its own report, then checks it", () => {
 test("commit-messages and leak-scan-range need the declared base and head", () => {
   assert.throws(
     () => runSurface({ surface: "pull-request", entry: "commit-messages" }, fakeDeps()),
-    /--base is required/
+    /--base is required/u
   );
   assert.throws(
     () => runSurface({ surface: "pull-request", entry: "leak-scan-range", base: SHA_A }, fakeDeps()),
-    /--head is required/
+    /--head is required/u
   );
 });
 
