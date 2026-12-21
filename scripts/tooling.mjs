@@ -290,6 +290,12 @@ export function dispatch(
   throw new Error(`Unknown command: ${command}`);
 }
 
+/**
+ * @param {string[]} args
+ * @param {string} root
+ * @param {{run?: NonNullable<Parameters<typeof checked>[3]>, io?: DispatchIo, now?: () => number}} [options]
+ * @returns {{code: number, result?: ReturnType<typeof dispatch>, error?: unknown}} The command outcome.
+ */
 export function main(args, root, options = {}) {
   try {
     const [command, ...rest] = args;
@@ -302,6 +308,15 @@ export function main(args, root, options = {}) {
       result: dispatch(command, resolve(root), options.run, options.io, options.now, undefined, rest),
     };
   } catch (error) {
-    return { code: 1, error: error.message };
+    let message = "Unexpected error";
+    try {
+      if (error !== null && (typeof error === "object" || typeof error === "function") && "message" in error) {
+        const { message: candidate } = error;
+        message = typeof candidate === "string" ? candidate : message;
+      }
+    } catch {
+      // A thrown value may expose a message property that cannot be read.
+    }
+    return { code: 1, error: message };
   }
 }

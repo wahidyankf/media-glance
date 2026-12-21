@@ -468,6 +468,30 @@ test("test targets run their entries in order with fresh reports and refuse a mi
     assert.equal(main(["setup"], root, options(run, fs)).code, 0);
   }));
 
+await test("main reports errors and safely handles unexpected thrown values", () =>
+  scratch((root, fs) => {
+    for (const [thrown, message] of [
+      [new Error("native failure"), "native failure"],
+      [{ message: "structural failure" }, "structural failure"],
+      [null, "Unexpected error"],
+      [{ message: { toString: () => assert.fail("must not convert") } }, "Unexpected error"],
+      [
+        {
+          get message() {
+            throw new Error("getter failure");
+          },
+        },
+        "Unexpected error",
+      ],
+    ]) {
+      const run = () => {
+        AbortSignal.abort(thrown).throwIfAborted();
+        return ok();
+      };
+      assert.deepEqual(main(["setup"], root, options(run, fs)), { code: 1, error: message });
+    }
+  }));
+
 test("Go coverage merges duplicated package blocks and rejects inconsistent blocks or unexpected sources", () =>
   scratch((root, fs) => {
     source(fs, root);
