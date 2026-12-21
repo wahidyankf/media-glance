@@ -66,8 +66,11 @@ function runner(fs, calls) {
     if (command === "curl" || command === "unzip") {
       const output = args.at(-1);
       assert.ok(output, "Expected archive output path");
-      if (command === "curl") fs.writeFileSync(output, body);
-      else fs.writeFileSync(join(output, "stylua"), "synthetic binary");
+      if (command === "curl") {
+        fs.writeFileSync(output, body);
+      } else {
+        fs.writeFileSync(join(output, "stylua"), "synthetic binary");
+      }
     }
     return { status: 0 };
   };
@@ -80,11 +83,12 @@ test("development tool manifests cover the four supported platforms with pinned 
     ["darwin", "x64"],
     ["darwin", "arm64"],
   ];
-  for (const [platform, arch] of hosts)
+  for (const [platform, arch] of hosts) {
     for (const entry of downloads(platform, arch)) {
       assert.match(entry.sha, /^[a-f0-9]{64}$/);
       assert.match(entry.url, /^https:/);
     }
+  }
   assert.throws(() => downloads("win32", "x64"), /Unsupported/);
   assert.equal(sha256("a"), "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb");
 });

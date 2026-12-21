@@ -56,8 +56,9 @@ function source(fs, root) {
     "test/lua",
     ".pi/extensions",
     ".opencode/plugins",
-  ])
+  ]) {
     fs.mkdirSync(join(root, dir), { recursive: true });
+  }
   fs.writeFileSync(join(root, "web/app.js"), "");
   fs.writeFileSync(join(root, "scripts/tool.mjs"), "");
   fs.writeFileSync(join(root, ".pi/extensions/guard.js"), "");
@@ -327,7 +328,9 @@ test("test targets run their entries in order with fresh reports and refuse a mi
     /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, args, opts) => {
       calls.push({ command, args, opts });
-      if (command === "unshare") return { status: 1, stdout: "" };
+      if (command === "unshare") {
+        return { status: 1, stdout: "" };
+      }
       if (args.includes("-o")) {
         const output = args[args.indexOf("-o") + 1];
         assert.ok(output, "Expected build output path");
@@ -337,8 +340,9 @@ test("test targets run their entries in order with fresh reports and refuse a mi
         (command === "go" && args.includes("-coverprofile=.coverage/go.out")) ||
         args.includes("test/lua/unit.lua") ||
         args.includes("c8")
-      )
+      ) {
         reports(fs, root);
+      }
       return {
         status: 0,
         stdout: command === "nvim" ? "/synthetic/runtime" : "",
@@ -373,8 +377,9 @@ test("test targets run their entries in order with fresh reports and refuse a mi
     assert.ok(calls.some((call) => call.args.includes("-race")));
     assert.ok(calls.some((call) => call.args.includes("playwright")));
     assert.equal(calls.filter((call) => call.args.includes("test/lua/e2e.lua")).length, 1);
-    for (const call of calls.filter((item) => item.command === "go" && item.args[0] === "test"))
+    for (const call of calls.filter((item) => item.command === "go" && item.args[0] === "test")) {
       assert.ok(call.args.includes("-count=1"), call.args.join(" "));
+    }
     assert.ok(
       calls.some((call) => call.command === "pnpm" && call.args.includes("oxfmt") && call.args.includes("--check")),
       "lint-format must check formatting with oxfmt"
@@ -413,8 +418,9 @@ test("test targets run their entries in order with fresh reports and refuse a mi
           "test-quick",
           root,
           (command, args) => {
-            if (args.includes("-coverprofile=.coverage/go.out") || args.includes("test/lua/unit.lua"))
+            if (args.includes("-coverprofile=.coverage/go.out") || args.includes("test/lua/unit.lua")) {
               reports(fs, root);
+            }
             return {
               status: args.includes("c8") ? 1 : 0,
               stdout: command === "nvim" ? "/synthetic/runtime" : "",
