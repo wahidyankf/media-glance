@@ -482,7 +482,9 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
       let holdOpen = true;
       globalThis.releaseInitialEROpen = () => {
         holdOpen = false;
-        for (const callback of pending.splice(0)) callback();
+        for (const callback of pending.splice(0)) {
+          callback();
+        }
       };
       globalThis.EventSource = class extends Source {
         /**
@@ -502,7 +504,9 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
             if (holdOpen) {
               pending.push(apply);
               globalThis.initialEROpenQueued = true;
-            } else apply();
+            } else {
+              apply();
+            }
           };
           const wrapped = type === "open" ? onOpen : listener;
           /** @type {unknown} */
@@ -542,7 +546,9 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
       page.locator(".mermaid svg").evaluateAll((svgs) =>
         svgs.map((svg) => {
           const node = svg.querySelector("g.node");
-          if (!node) return { labels: [], rows: [], odd: [], even: [] };
+          if (!node) {
+            return { labels: [], rows: [], odd: [], even: [] };
+          }
           /**
            * @param {string} selector
            * @returns {string[]} The matched fills.
@@ -651,7 +657,9 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
         expect(sample.odd[0]).not.toBe(sample.even[0]);
         expect(sample.labels.every((value) => value === expectedLabel)).toBe(true);
       }
-      if (mode === "light") await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+      if (mode === "light") {
+        await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+      }
     }
   } finally {
     const stopped = await fixture.stop();
@@ -687,7 +695,9 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
         page.evaluate(() => {
           const current = document.querySelector("#panel pre > code");
           const pre = current?.parentElement;
-          if (!current?.isConnected || !pre?.isConnected) return null;
+          if (!current?.isConnected || !pre?.isConnected) {
+            return null;
+          }
           const codeStyle = getComputedStyle(current);
           const preStyle = getComputedStyle(pre);
           return {
@@ -1004,7 +1014,9 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
   const outbound = [];
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.hostname === "127.0.0.1") return route.continue();
+    if (url.hostname === "127.0.0.1") {
+      return route.continue();
+    }
     outbound.push(url.hostname);
     return route.abort();
   });
@@ -1041,7 +1053,9 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
       const diagramMath = globalThis.document.querySelector(".mermaid .media-viewer math");
       const math = globalThis.document.querySelector("math");
       const diagram = globalThis.document.querySelector(".mermaid .nodeLabel");
-      if (!prose || !ui || !math || !diagram || !diagramMath) return false;
+      if (!prose || !ui || !math || !diagram || !diagramMath) {
+        return false;
+      }
       return {
         prose: globalThis.getComputedStyle(prose).fontFamily,
         ui: globalThis.getComputedStyle(ui).fontFamily,
@@ -1113,7 +1127,9 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
       let holdOpen = true;
       globalThis.releaseInitialOpen = () => {
         holdOpen = false;
-        for (const callback of pending.splice(0)) callback();
+        for (const callback of pending.splice(0)) {
+          callback();
+        }
       };
       globalThis.EventSource = class extends Source {
         /**
@@ -1133,7 +1149,9 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
             if (holdOpen) {
               pending.push(apply);
               globalThis.initialOpenQueued = true;
-            } else apply();
+            } else {
+              apply();
+            }
           };
           const wrapped = type === "open" ? onOpen : listener;
           /** @type {unknown} */
@@ -1215,7 +1233,9 @@ test("downloaded images are not ready until their fit callbacks have applied", a
       globalThis.holdImageFits = () => {
         globalThis.releaseImageFits = () => {
           globalThis.releaseImageFits = undefined;
-          for (const callback of queued.splice(0)) callback();
+          for (const callback of queued.splice(0)) {
+            callback();
+          }
         };
       };
       globalThis.holdImageFits();
@@ -1225,9 +1245,11 @@ test("downloaded images are not ready until their fit callbacks have applied", a
         constructor(callback) {
           super((entries, observer) => {
             const apply = () => callback(entries, observer);
-            if (globalThis.releaseImageFits && entries.some((entry) => entry.target.querySelector("img")))
+            if (globalThis.releaseImageFits && entries.some((entry) => entry.target.querySelector("img"))) {
               queued.push(apply);
-            else apply();
+            } else {
+              apply();
+            }
           });
         }
       };
@@ -1251,8 +1273,11 @@ test("downloaded images are not ready until their fit callbacks have applied", a
             }
             Reflect.apply(listener, this, [event]);
           };
-          if (globalThis.releaseImageFits) queued.push(apply);
-          else apply();
+          if (globalThis.releaseImageFits) {
+            queued.push(apply);
+          } else {
+            apply();
+          }
         };
         const wrapped = type === "load" ? onLoad : listener;
         Reflect.apply(add, this, [type, wrapped, options]);
@@ -1316,8 +1341,9 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     await releaseFits();
     await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10000 });
     const before = baseline.imageWidth;
-    for (let index = 0; index < 5; index++)
+    for (let index = 0; index < 5; index++) {
       await page.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).click();
+    }
     expect(
       await page
         .locator("img")
