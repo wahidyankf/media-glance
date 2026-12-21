@@ -10,5 +10,5 @@ The Go server is laid out as ports and adapters around a small domain:
 - `testkit/` holds in-memory doubles for unit tests.
 
 The [Go server architecture](../docs/reference/architecture.md) page describes the import rules and the checks that
-enforce them. These packages are internal implementation details. The supported interfaces are the Neovim plugin and
-the CLI.
+enforce them. These packages are internal implementation details. The supported interfaces are the Neovim plugin and the
+CLI.
