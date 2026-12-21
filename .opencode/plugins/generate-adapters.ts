@@ -3,28 +3,25 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const script = fileURLToPath(
-  new URL("../../scripts/generate-local-adapters.sh", import.meta.url),
-);
+const script = fileURLToPath(new URL("../../scripts/generate-local-adapters.sh", import.meta.url));
 
 type Events = {
-  readonly subscribe: (filter: {
-    readonly types: readonly string[];
-  }) => AsyncIterable<unknown>;
+  readonly subscribe: (filter: { readonly types: readonly string[] }) => AsyncIterable<unknown>;
 };
 
 // OpenCode needs only the first argument; a unit test passes its own process runner and warning sink.
 type Host = {
-  readonly run?: typeof execFile;
+  readonly run?: (
+    command: string,
+    args: readonly string[],
+    callback: (error: Error | null, stdout: string, stderr: string) => void
+  ) => unknown;
   readonly warn?: (message: string) => void;
 };
 
 export default {
   id: "generate-adapters",
-  setup: async (
-    { event }: { readonly event: Events },
-    host?: Host,
-  ): Promise<void> => {
+  setup: async ({ event }: { readonly event: Events }, host?: Host): Promise<void> => {
     const run = host?.run ?? execFile;
     const warn = host?.warn ?? console.warn;
     let running = false;
@@ -44,8 +41,6 @@ export default {
         types: ["session.created"],
       }))
         generate();
-    })().catch((error: unknown) =>
-      warn(`warning: adapter generation stopped watching: ${error}`),
-    );
+    })().catch((error: unknown) => warn(`warning: adapter generation stopped watching: ${error}`));
   },
 };

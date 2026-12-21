@@ -7,16 +7,47 @@ import piGeneration from "../../.pi/extensions/generate-adapters.js";
 const generator = /\/scripts\/generate-local-adapters\.sh$/;
 const refused = "Repository secret policy could not judge this call; tool refused.";
 
-// Register a Pi extension on a host double and hand back its handlers.
-function pi(extension, ...overrides) {
-  const handlers = new Map();
-  extension({ on: (event, handler) => handlers.set(event, handler) }, ...overrides);
-  return handlers;
+/**
+ * @param {import("../../.pi/extensions/generate-adapters.js").StartRunner} run - Synthetic process runner.
+ * @returns {(event: unknown, context: import("../../.pi/extensions/generate-adapters.js").StartContext) => Promise<void>} The session callback.
+ */
+function sessionHandler(run) {
+  /** @type {((event: unknown, context: import("../../.pi/extensions/generate-adapters.js").StartContext) => Promise<void>) | undefined} */
+  let handler;
+  piGeneration(
+    {
+      on: (_event, registered) => {
+        handler = registered;
+      },
+    },
+    run
+  );
+  assert.ok(handler);
+  return handler;
+}
+
+/**
+ * @param {(url: string) => Promise<import("../../.pi/extensions/agent-policy.js").GuardModule>} [moduleLoader] - Synthetic module loader.
+ * @returns {(event: import("../../.pi/extensions/agent-policy.js").ToolCall, context: import("../../.pi/extensions/agent-policy.js").ToolContext) => Promise<import("../../.pi/extensions/agent-policy.js").ToolDecision>} The tool callback.
+ */
+function toolHandler(moduleLoader) {
+  /** @type {((event: import("../../.pi/extensions/agent-policy.js").ToolCall, context: import("../../.pi/extensions/agent-policy.js").ToolContext) => Promise<import("../../.pi/extensions/agent-policy.js").ToolDecision>) | undefined} */
+  let handler;
+  piGuard(
+    {
+      on: (_event, registered) => {
+        handler = registered;
+      },
+    },
+    moduleLoader
+  );
+  assert.ok(handler);
+  return handler;
 }
 
 /** @typedef {(error: Error | null, stdout: string, stderr: string) => void} Completion */
-/** @typedef {{command: string, args: string[], options: {timeout: number} | undefined, done: Completion}} ExecutionCall */
-/** @typedef {(command: string, args: string[], optionsOrDone: {timeout: number} | Completion, callback?: Completion) => void} FixtureRunner */
+/** @typedef {{command: string, args: readonly string[], options: {timeout: number} | undefined, done: Completion}} ExecutionCall */
+/** @typedef {(command: string, args: readonly string[], optionsOrDone: {timeout: number} | Completion, callback?: Completion) => void} FixtureRunner */
 // A process double that answers each run with what the case gives it.
 /**
  * @param {[Error | null, string, string] | null} [answer]
@@ -27,7 +58,7 @@ function runner(answer = [null, "", ""]) {
   const calls = [];
   /**
    * @param {string} command
-   * @param {string[]} args
+   * @param {readonly string[]} args
    * @param {{timeout: number} | ((error: Error | null, stdout: string, stderr: string) => void)} optionsOrDone
    * @param {(error: Error | null, stdout: string, stderr: string) => void} [callback]
    */
@@ -56,7 +87,7 @@ async function startPi(answer, hasUI) {
   const notes = [];
   /** @type {{notify: (message: string, level: string) => number}} */
   const ui = { notify: (message, level) => notes.push([message, level]) };
-  await pi(piGeneration, run).get("session_start")({}, { hasUI, ui });
+  await sessionHandler(run)({}, { hasUI, ui });
   return { calls, notes };
 }
 
@@ -79,19 +110,19 @@ test("a Pi session start shows the generator's warning only with a UI", async ()
 });
 
 // Judge one call through the guard, with the given module loader.
-/** @typedef {(root: string, cwd: string, tool: string, input: {path: string}) => string} Judge */
+/** @typedef {(root: string, cwd: string, tool: string, input: Record<string, unknown>) => string} Judge */
 /**
  * @param {(url: string) => Promise<{judge?: Judge}>} load
  * @param {{toolName: string, input: {path: string}}} [event]
  * @returns {Promise<{block: boolean, reason: string} | undefined>} The guard decision.
  */
 function judged(load, event = { toolName: "read", input: { path: "a" } }) {
-  return pi(piGuard, load).get("tool_call")(event, { cwd: "/work" });
+  return toolHandler(load)(event, { cwd: "/work" });
 }
 
 test("the Pi guard asks the judgement about the call and obeys it", async () => {
   let loaded = "";
-  /** @type {[string, string, string, {path: string}][]} */
+  /** @type {[string, string, string, Record<string, unknown>][]} */
   const calls = [];
   /**
    * @param {string} reason
@@ -104,7 +135,7 @@ test("the Pi guard asks the judgement about the call and obeys it", async () => 
        * @param {string} root
        * @param {string} cwd
        * @param {string} tool
-       * @param {{path: string}} input
+       * @param {Record<string, unknown>} input
        * @returns {string} The requested reason.
        */
       judge: (root, cwd, tool, input) => {
@@ -143,11 +174,9 @@ test("the Pi guard refuses a call it cannot judge", async () => {
 
 test("by default the Pi guard loads the repository's judgement", async () => {
   // An undeclared argument is refused before the judgement reads anything.
-  const handlers = pi(piGuard);
-  const answer = await handlers.get("tool_call")(
-    { toolName: "read", input: { path: "a", cwd: "/" } },
-    { cwd: "/work" }
-  );
+  const handler = toolHandler();
+  const answer = await handler({ toolName: "read", input: { path: "a", cwd: "/" } }, { cwd: "/work" });
+  assert.ok(answer);
   assert.equal(answer.block, true);
   assert.match(answer.reason, /read tool does not declare: cwd/);
 });

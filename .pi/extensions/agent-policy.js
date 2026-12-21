@@ -13,7 +13,7 @@ const guard = new URL("../../scripts/pi-guard.mjs", import.meta.url);
  * @typedef {{cwd: string}} ToolContext
  * @typedef {{block: true, reason: string} | undefined} ToolDecision
  * @typedef {{on: (event: "tool_call", handler: (event: ToolCall, context: ToolContext) => Promise<ToolDecision>) => unknown}} PiToolPort
- * @typedef {{judge: (root: string, cwd: string, tool: string, input: Record<string, unknown>) => string}} GuardModule
+ * @typedef {{judge?: (root: string, cwd: string, tool: string, input: Record<string, unknown>) => string}} GuardModule
  */
 /**
  * @param {PiToolPort} pi - Pi tool-call event port.
@@ -25,6 +25,9 @@ export default function (pi, load = (url) => import(url)) {
     let reason;
     try {
       const { judge } = await load(guard.href);
+      if (typeof judge !== "function") {
+        throw new TypeError("Guard module has no judge");
+      }
       reason = judge(root, ctx.cwd, event.toolName, event.input);
     } catch {
       reason = "Repository secret policy could not judge this call; tool refused.";
