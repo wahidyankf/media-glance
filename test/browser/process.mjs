@@ -11,10 +11,10 @@ export function createFixture(
   binary,
   {
     script = fileURLToPath(new URL("./fixture.mjs", import.meta.url)),
-    timeout = 10000,
+    timeout = 10_000,
     termWait = 5000,
-    killWait = 10000,
-    deadline = 15000,
+    killWait = 10_000,
+    deadline = 15_000,
   } = {}
 ) {
   const child = spawn(process.execPath, [script, "--binary", binary], {

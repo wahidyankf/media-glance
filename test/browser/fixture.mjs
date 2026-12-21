@@ -22,12 +22,12 @@ if (args.length !== 2 || args[0] !== "--binary" || args[1] === undefined || !isA
  * @returns {number} The CRC-32 checksum.
  */
 function checksum(bytes) {
-  let crc = 0xffffffff;
+  let crc = 0xffff_ffff;
   for (const byte of bytes) {
     crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb8_8320 : 0);
   }
-  return (crc ^ 0xffffffff) >>> 0;
+  return (crc ^ 0xffff_ffff) >>> 0;
 }
 
 /**
@@ -198,7 +198,7 @@ async function run(binary) {
           const record = parseRenderReadiness(line);
           /** @type {unknown} */
           const port = Reflect.get(record, "port");
-          if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
+          if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65_535) {
             throw new Error("Invalid viewer readiness port");
           }
           return { ...record, port };

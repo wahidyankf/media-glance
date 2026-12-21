@@ -173,12 +173,12 @@ export function pngBytes(width, height, [red, green, blue]) {
    * @returns {number} The PNG chunk checksum.
    */
   function checksum(bytes) {
-    let crc = 0xffffffff;
+    let crc = 0xffff_ffff;
     for (const byte of bytes) {
       crc ^= byte;
-      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb8_8320 : 0);
     }
-    return (crc ^ 0xffffffff) >>> 0;
+    return (crc ^ 0xffff_ffff) >>> 0;
   }
   /**
    * @param {string} type

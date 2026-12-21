@@ -78,7 +78,7 @@ test("fixture information requires a loopback viewer URL", async ({ page }) => {
 
 test("focused workspace media, external saves, zoom and lifecycle", async ({ page }) => {
   const fixture = createFixture(resolve("build/media-glance"));
-  const watchdog = setTimeout(() => fixture.child.kill("SIGTERM"), 115000);
+  const watchdog = setTimeout(() => fixture.child.kill("SIGTERM"), 115_000);
   try {
     const ready = await fixture.ready;
     await page.goto(ready.fixtureUrl);
@@ -1190,7 +1190,7 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
     await page.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).waitFor();
     await requireNativeMathML(page);
     await page.waitForFunction(() => globalThis.initialOpenQueued, undefined, {
-      timeout: 10000,
+      timeout: 10_000,
     });
     await page.evaluate(() => {
       if (!globalThis.releaseInitialOpen) {
@@ -1199,7 +1199,7 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
       globalThis.releaseInitialOpen();
     });
     await page.waitForFunction(() => typeof globalThis.releaseSecondMathRender === "function", undefined, {
-      timeout: 10000,
+      timeout: 10_000,
     });
     expect(await page.locator(".mermaid math").count()).toBe(0);
     const outcome = requireNativeMathML(page).then(
@@ -1309,7 +1309,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
         globalThis.releaseImageFits();
       });
     await releaseFits();
-    await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10000 });
+    await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10_000 });
     let refreshed = false;
     // Force a real redraw after polling returns, while the replacement images await fitting.
     const baseline = await captureMediaSnapshot(page, {
@@ -1339,7 +1339,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     expect(baseline.imageFit).toBe("100%");
     expect(baseline.imageStyle).not.toBe("");
     await releaseFits();
-    await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10000 });
+    await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10_000 });
     const before = baseline.imageWidth;
     for (let index = 0; index < 5; index++) {
       await page.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).click();

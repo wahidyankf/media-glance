@@ -125,11 +125,11 @@ test("behaviour watch: a watcher failure shows its message and the page reconnec
     // so the next reconciliation of the watched root fails, and the reconnection attempts fail too.
     await chmod(join(viewer.root, "notes.md"), 0o600);
     await chmod(viewer.scratch, 0);
-    await expect(status).toHaveText("Live update watcher failed; reconnecting", { timeout: 15000 });
+    await expect(status).toHaveText("Live update watcher failed; reconnecting", { timeout: 15_000 });
     const attempts = watchCount(sent, "api/events");
-    await expect.poll(() => watchCount(sent, "api/events"), { timeout: 15000 }).toBeGreaterThan(attempts);
+    await expect.poll(() => watchCount(sent, "api/events"), { timeout: 15_000 }).toBeGreaterThan(attempts);
     await chmod(viewer.scratch, 0o700);
-    await expect(status).toHaveText("Live", { timeout: 20000 });
+    await expect(status).toHaveText("Live", { timeout: 20_000 });
   } finally {
     await viewer.stop();
   }
@@ -170,7 +170,7 @@ test("behaviour watch: reconnections wait 1, 2, 4, 5 and 5 seconds after failure
   const killed = Date.now();
   viewer.child.kill("SIGKILL");
   await once(viewer.child, "exit");
-  await expect.poll(() => watchCount(sent, "api/events"), { timeout: 60000 }).toBeGreaterThanOrEqual(before + 5);
+  await expect.poll(() => watchCount(sent, "api/events"), { timeout: 60_000 }).toBeGreaterThanOrEqual(before + 5);
   const attempts = sent
     .filter((request) => request.url.includes("api/events"))
     .slice(before)
@@ -219,7 +219,7 @@ test("behaviour watch: changes during a held refresh cause exactly one more refr
     expect(treeRequests).toBe(base + 1);
     holding = false;
     release();
-    await expect.poll(() => treeRequests, { timeout: 10000 }).toBe(base + 2);
+    await expect.poll(() => treeRequests, { timeout: 10_000 }).toBe(base + 2);
     await page.waitForTimeout(1200);
     expect(treeRequests).toBe(base + 2);
   } finally {
@@ -333,7 +333,7 @@ test("behaviour watch: a folder expanded in the explorer reports changes saved i
     await expect(page.locator("#status")).toHaveText("Live");
     await watchWrite(viewer, "docs/new.md", "# New\n");
     await expect(page.locator("#tree")).toContainText("new.md", {
-      timeout: 10000,
+      timeout: 10_000,
     });
   } finally {
     await viewer.stop();
@@ -352,7 +352,7 @@ test("behaviour watch: a file opened in the viewer reports changes saved in its 
     ).toBe(true);
     const files = watchCount(sent, "api/file");
     await watchWrite(viewer, "reports/extra.md", "# Extra\n");
-    await expect.poll(() => watchCount(sent, "api/file"), { timeout: 10000 }).toBeGreaterThan(files);
+    await expect.poll(() => watchCount(sent, "api/file"), { timeout: 10_000 }).toBeGreaterThan(files);
   } finally {
     await viewer.stop();
   }

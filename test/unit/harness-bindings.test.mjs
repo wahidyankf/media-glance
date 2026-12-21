@@ -98,7 +98,7 @@ void test("a Pi session start runs the generator within its time limit", async (
   assert.ok(calls[0].args[0]);
   assert.equal(calls[0].command, "bash");
   assert.match(calls[0].args[0], generator);
-  assert.deepEqual(calls[0].options, { timeout: 120000 });
+  assert.deepEqual(calls[0].options, { timeout: 120_000 });
   assert.deepEqual(notes, []);
 });
 

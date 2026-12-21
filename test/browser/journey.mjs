@@ -13,8 +13,8 @@ export function validateFixture(info, fixture) {
     !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(info.runId) ||
     viewer.protocol !== "http:" ||
     viewer.hostname !== "127.0.0.1" ||
-    Number(viewer.port) < 57300 ||
-    Number(viewer.port) > 57399 ||
+    Number(viewer.port) < 57_300 ||
+    Number(viewer.port) > 57_399 ||
     !/^\/v\/[0-9a-f]{64}\/$/.test(viewer.pathname) ||
     [...viewer.searchParams.keys()].length !== 1 ||
     viewer.searchParams.get("file") !== info.initialFile ||
@@ -99,7 +99,7 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
  */
 export async function captureMediaSnapshot(page, options = {}) {
   // Capture in the readiness poll: SSE can replace fitted media before a separate read.
-  const snapshot = await page.waitForFunction(mediaFitReady, { requireFit: true, snapshot: true }, { timeout: 10000 });
+  const snapshot = await page.waitForFunction(mediaFitReady, { requireFit: true, snapshot: true }, { timeout: 10_000 });
   try {
     if (options.afterReady) {
       await options.afterReady();
@@ -118,7 +118,7 @@ export async function captureMediaSnapshot(page, options = {}) {
 export async function requireNativeMathML(page) {
   await page.locator(".mermaid math").first().waitFor({
     state: "attached",
-    timeout: 10000,
+    timeout: 10_000,
   });
 }
 
@@ -155,7 +155,7 @@ export async function mediaViewerBrowserSpec(page) {
   };
   const ready = async (requireFit = false) => {
     await button("Zoom in Mermaid diagram").waitFor();
-    await test.waitForFunction(mediaFitReady, { requireFit }, { timeout: 10000 });
+    await test.waitForFunction(mediaFitReady, { requireFit }, { timeout: 10_000 });
   };
   try {
     await test.goto(info.viewerUrl);
