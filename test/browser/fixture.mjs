@@ -22,7 +22,19 @@ const PNG_DEPTH_OFFSET = 8;
 const PNG_DEPTH_BITS = 8;
 const PNG_COLOR_TYPE_OFFSET = 9;
 const PNG_RGB_COLOR_TYPE = 2;
-const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const PNG_SIGNATURE_HEX = "89504e470d0a1a0a";
+
+const FIXTURE_DIRECTORY_COUNT = 85;
+const FIXTURE_DIRECTORY_DIGITS = 3;
+const FIXTURE_DIAGRAM_TABLE_COUNT = 10;
+const FIXTURE_DIAGRAM_FIELD_COUNT = 8;
+const FIXTURE_DEFAULT_ENTITY_FIELDS = 3;
+const MAX_TCP_PORT = 65_535;
+const VIEWER_READINESS_TIMEOUT_MS = 10_000;
+const CONTROL_NOT_FOUND_STATUS = 404;
+const CONTROL_ERROR_STATUS = 500;
+const VIEWER_TERMINATE_TIMEOUT_MS = 5000;
+const VIEWER_KILL_TIMEOUT_MS = 10_000;
 
 const ARGUMENT_OFFSET = 2;
 const BINARY_ARGUMENT_COUNT = 2;
@@ -87,7 +99,7 @@ function png(red, green, blue) {
     }
   }
   return Buffer.concat([
-    Buffer.from(PNG_SIGNATURE),
+    Buffer.from(PNG_SIGNATURE_HEX, "hex"),
     chunk("IHDR", header),
     chunk("IDAT", deflateSync(pixels)),
     chunk("IEND", Buffer.alloc(0)),
@@ -116,19 +128,19 @@ async function run(binary) {
   try {
     await mkdir(nested, { recursive: true });
     await mkdir(state);
-    for (let index = 0; index < 85; index++) {
-      const folder = join(root, `a${String(index).padStart(3, "0")}-directory`);
+    for (let index = 0; index < FIXTURE_DIRECTORY_COUNT; index++) {
+      const folder = join(root, `a${String(index).padStart(FIXTURE_DIRECTORY_DIGITS, "0")}-directory`);
       await mkdir(folder);
       await writeFile(join(folder, "README.md"), "# Synthetic folder\n");
     }
     const diagram = ["erDiagram"];
-    for (let index = 0; index < 10; index++) {
+    for (let index = 0; index < FIXTURE_DIAGRAM_TABLE_COUNT; index++) {
       diagram.push(
         `    TABLE_${index} {`,
         "        string synthetic_primary_id PK",
         "        string parent_reference FK"
       );
-      for (let field = 0; field < 8; field++) {
+      for (let field = 0; field < FIXTURE_DIAGRAM_FIELD_COUNT; field++) {
         diagram.push(`        string descriptive_field_${field}`);
       }
       diagram.push("    }");
@@ -174,7 +186,7 @@ async function run(binary) {
      * @param {number} [fields]
      * @returns {string} The synthetic ER entity.
      */
-    const entity = (name, fields = 3) =>
+    const entity = (name, fields = FIXTURE_DEFAULT_ENTITY_FIELDS) =>
       name + " {\n" + Array.from({ length: fields }, (_, i) => " string field_" + i).join("\n") + "\n}";
     const erSamples = [
       "erDiagram\n" + entity("DEFAULT_RECORD") + "\nclassDef default fill:#0173B2,stroke:#000000,color:#FFFFFF",
@@ -222,7 +234,7 @@ async function run(binary) {
           const record = parseRenderReadiness(line);
           /** @type {unknown} */
           const port = Reflect.get(record, "port");
-          if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65_535) {
+          if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > MAX_TCP_PORT) {
             throw new Error("Invalid viewer readiness port");
           }
           return { ...record, port };
@@ -234,7 +246,10 @@ async function run(binary) {
           throw new Error("Viewer exited before readiness");
         }),
         new Promise((_, reject) => {
-          startupTimer = setTimeout(() => reject(new Error("Viewer readiness exceeded 10 seconds")), 10_000);
+          startupTimer = setTimeout(
+            () => reject(new Error("Viewer readiness exceeded 10 seconds")),
+            VIEWER_READINESS_TIMEOUT_MS
+          );
         }),
       ]);
     } finally {
@@ -285,11 +300,11 @@ async function run(binary) {
           await writeFile(initial, (await readFile(initial, "utf8")) + "\nExternal sidebar-refresh marker.\n");
           response.end("updated");
         } else {
-          response.writeHead(404);
+          response.writeHead(CONTROL_NOT_FOUND_STATUS);
           response.end("Unknown fixture operation");
         }
       } catch (error) {
-        response.writeHead(500);
+        response.writeHead(CONTROL_ERROR_STATUS);
         response.end(error instanceof Error ? error.message : String(error));
       }
     });
@@ -330,11 +345,11 @@ async function run(binary) {
       const terminate = setTimeout(() => {
         forcedShutdown = true;
         viewer.kill("SIGTERM");
-      }, 5000);
+      }, VIEWER_TERMINATE_TIMEOUT_MS);
       const kill = setTimeout(() => {
         forcedShutdown = true;
         viewer.kill("SIGKILL");
-      }, 10_000);
+      }, VIEWER_KILL_TIMEOUT_MS);
       try {
         await exited;
       } finally {

@@ -626,7 +626,7 @@ test("behaviour explorer sidebar: a hidden sidebar stays hidden after the page r
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Hide sidebar" }).click();
     await expect(page.locator(".layout")).toHaveAttribute("data-sidebar", "collapsed");
     await page.reload();
     await expect(page.locator(".layout")).toHaveAttribute("data-sidebar", "collapsed");

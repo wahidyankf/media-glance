@@ -140,13 +140,13 @@ test("external Markdown links open safe new contexts while local navigation stay
         }))
       ).toEqual({ openerIsNull: true, referrer: "" });
       expect(page.url()).toBe(before);
-      await expect(page.getByRole("heading", { name: "Link behavior", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { exact: true, name: "Link behavior" })).toBeVisible();
       await other.close();
     }
     expect(referrers).toEqual(["", "", ""]);
     await expect(page.locator('article a[href^="mailto:"]')).not.toHaveAttribute("target", "_blank");
-    await page.getByRole("link", { name: "Local document", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Second document", exact: true })).toBeVisible();
+    await page.getByRole("link", { exact: true, name: "Local document" }).click();
+    await expect(page.getByRole("heading", { exact: true, name: "Second document" })).toBeVisible();
     expect(context.pages()).toEqual([page]);
   } finally {
     const stopped = await fixture.stop();
@@ -166,7 +166,7 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
     const info = await fixtureInfo(page, ready.fixtureUrl);
     await page.goto(info.viewerUrl);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("button", { name: "Light mode", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { exact: true, name: "Light mode" })).toBeVisible();
     const colors = () =>
       page.evaluate(() => {
         const style = globalThis.getComputedStyle(globalThis.document.documentElement);
@@ -264,7 +264,7 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       }
       return { document: panel.scrollTop, explorer: nav.scrollTop };
     });
-    await page.getByRole("button", { name: "Light mode", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Light mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect.poll(() => page.locator(".mermaid svg").count()).toBe(1);
     expect(await colors()).toEqual({
@@ -306,12 +306,12 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       .locator(".media-viewer")
       .filter({ has: page.locator("svg") })
       .first();
-    await diagram.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).click();
+    await diagram.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).click();
     const diagramZoom = await diagram.locator("output").textContent();
     if (diagramZoom === null) {
       throw new Error("Expected diagram zoom text");
     }
-    await diagram.getByRole("button", { name: "Expand Mermaid diagram", exact: true }).click();
+    await diagram.getByRole("button", { exact: true, name: "Expand Mermaid diagram" }).click();
     await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/ })).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog")).toBeVisible();
@@ -321,8 +321,8 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog output")).toHaveText(diagramZoom);
     await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/ })).toHaveCount(0);
-    await page.locator(".media-dialog").getByRole("button", { name: "Close expanded view", exact: true }).click();
-    await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await page.locator(".media-dialog").getByRole("button", { exact: true, name: "Close expanded view" }).click();
+    await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   } finally {
     const stopped = await fixture.stop();
@@ -358,7 +358,7 @@ test("sidebar toggle hides the explorer, keeps document scroll, and persists acr
     expect(before).toBeGreaterThan(0);
     await shown.click();
     await expect(layout).toHaveAttribute("data-sidebar", "collapsed");
-    await expect(page.getByRole("button", { name: "Show sidebar", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("button", { exact: true, name: "Show sidebar" })).toHaveAttribute(
       "aria-expanded",
       "false"
     );
@@ -374,14 +374,14 @@ test("sidebar toggle hides the explorer, keeps document scroll, and persists acr
         return panel.getBoundingClientRect().width - layout.getBoundingClientRect().width;
       })
     ).toBe(0);
-    await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Show sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     expect(await scrollTop()).toBe(before);
-    await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Hide sidebar" }).click();
     await page.reload();
     await expect(layout).toHaveAttribute("data-sidebar", "collapsed");
     expect(await page.evaluate(() => globalThis.localStorage.getItem("media-glance.sidebar"))).toBe("hidden");
-    await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Show sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     expect(await page.evaluate(() => globalThis.localStorage.getItem("media-glance.sidebar"))).toBe("shown");
     await page.reload();
@@ -460,10 +460,10 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
 
-    await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Hide sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "collapsed");
     await expect(handle).toBeHidden();
-    await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Show sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     await expect(handle).toBeVisible();
     await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
@@ -666,7 +666,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
         expect(sample.labels.every((value) => value === expectedLabel)).toBe(true);
       }
       if (mode === "light") {
-        await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+        await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
       }
     }
   } finally {
@@ -725,10 +725,10 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
       .first()
       .evaluate((token) => globalThis.getComputedStyle(token).color);
     expect(darkToken).not.toBe("");
-    await page.getByRole("button", { name: "Copy code", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Copy code" }).click();
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(python);
-    await page.getByRole("button", { name: "Light mode", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Light mode" }).click();
     const lightToken = await code
       .locator("span")
       .first()
@@ -742,7 +742,7 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
     const crlfPython = 'def answer():\r\n\treturn "test"\r\n';
     await expect(crlfCode.locator("span").first()).toBeVisible();
     expect(await crlfCode.evaluate((element) => element.textContent)).toBe(crlfPython);
-    await page.getByRole("button", { name: "Copy code", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Copy code" }).click();
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(crlfPython);
 
@@ -751,7 +751,7 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
     const noFinalCode = page.locator("#panel pre > code");
     const noFinalPython = 'print("no final newline")';
     expect(await noFinalCode.evaluate((element) => element.textContent)).toBe(noFinalPython);
-    await page.getByRole("button", { name: "Copy code", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Copy code" }).click();
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(noFinalPython);
 
@@ -820,7 +820,7 @@ test("file finder searches closed folders, supports repeat searches, and stacks 
     await searchButton.click();
     await query.fill("hidden.py");
     await expect(page.getByRole("option").filter({ hasText: "a000-directory/hidden.py" })).toBeVisible();
-    await page.getByRole("button", { name: "Close", exact: true }).focus();
+    await page.getByRole("button", { exact: true, name: "Close" }).focus();
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
     await expect(page.locator(".file-title")).toHaveText("zz-selected/nested/hello.go");
@@ -923,7 +923,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
     await expect(classDefLabel).toHaveCSS("color", "rgb(119, 255, 153)");
     await expect(classDefLabel).toHaveCSS("font-weight", "400");
 
-    await page.getByRole("button", { name: "Light mode", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Light mode" }).click();
     await expect(defaultLabel).toHaveCSS("color", "rgb(36, 41, 47)");
     await expect(defaultLabel).toHaveCSS("font-weight", "600");
     const zoom = page.getByRole("button", { name: "Zoom in Mermaid diagram" }).first();
@@ -951,7 +951,7 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/copy.md");
     await page.goto(address.href);
-    const button = page.getByRole("button", { name: "Copy code", exact: true });
+    const button = page.getByRole("button", { exact: true, name: "Copy code" });
     await expect(button).toHaveCount(1);
     expect(await page.locator("p code").count()).toBe(1);
     await button.focus();
@@ -979,7 +979,7 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
       "Source Code Pro"
     );
     const lightBlock = await page.locator("pre").elementHandle();
-    await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     // The theme switch sets data-theme at once, then re-renders the document
     // and replaces every code block. Wait for that replacement, and read the
@@ -1098,7 +1098,7 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
     const ordinary = await geometry(".mermaid svg");
     expect(ordinary.labels.length).toBeGreaterThan(0);
     expect(ordinary.math.length).toBeGreaterThan(0);
-    await page.getByRole("button", { name: "Expand Mermaid diagram", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Expand Mermaid diagram" }).click();
     const expanded = await geometry("dialog svg");
     expect(expanded.viewBox).toBe(ordinary.viewBox);
     expect(expanded.labels.map((label) => label.family)).toEqual(ordinary.labels.map((label) => label.family));
@@ -1113,7 +1113,7 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
       expect(label.width).toBeCloseTo(original.width, 1);
     }
     await expect(page.locator(".media-dialog [data-theme-control]")).toHaveCount(0);
-    await page.getByRole("button", { name: "Close expanded view", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Close expanded view" }).click();
     expect((await geometry(".mermaid svg")).labels).toEqual(ordinary.labels);
     expect(outbound).toEqual([]);
   } finally {
@@ -1195,7 +1195,7 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/math.md");
     await page.goto(address.href);
-    await page.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).waitFor();
+    await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).waitFor();
     await requireNativeMathML(page);
     await page.waitForFunction(() => globalThis.initialOpenQueued, undefined, {
       timeout: 10_000,
@@ -1292,7 +1292,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
       };
     });
     await page.goto(info.viewerUrl);
-    await page.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).waitFor();
+    await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).waitFor();
     await page.waitForFunction(() =>
       [...globalThis.document.querySelectorAll("img")].every((image) => image.complete && image.naturalWidth > 0)
     );
@@ -1350,7 +1350,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10_000 });
     const before = baseline.imageWidth;
     for (let index = 0; index < 5; index++) {
-      await page.getByRole("button", { name: "Zoom in Mermaid diagram", exact: true }).click();
+      await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).click();
     }
     expect(
       await page
@@ -1378,7 +1378,7 @@ test("Ctrl+O and Ctrl+I step through opened files, drop forward entries after a 
     const title = page.locator(".file-title");
     /** @param {string} name */
     const openFromFinder = async (name) => {
-      await page.getByRole("button", { name: "Search files", exact: true }).click();
+      await page.getByRole("button", { exact: true, name: "Search files" }).click();
       await page.getByRole("searchbox", { name: "File name or path" }).fill(`zz-selected/nested/${name}`);
       await page
         .getByRole("option")

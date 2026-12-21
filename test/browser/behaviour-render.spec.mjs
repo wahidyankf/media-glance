@@ -60,8 +60,8 @@ test("behaviour render: a local link opens its file in the panel on the same vie
   context,
 }) => {
   await page.goto(viewer.address("links.md"));
-  await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Plan heading", exact: true })).toBeVisible();
+  await page.getByRole("link", { exact: true, name: "Plan" }).click();
+  await expect(page.getByRole("heading", { exact: true, name: "Plan heading" })).toBeVisible();
   expect(context.pages()).toEqual([page]);
 });
 
@@ -82,7 +82,7 @@ test("behaviour render: links from docs/guide.md open plan.md and notes/todo.md"
 // @scenario specs/behaviours/markdown-and-code.feature: A link with a javascript scheme has an empty href
 test("behaviour render: a javascript link renders with an empty href", async ({ page }) => {
   await page.goto(viewer.address("links.md"));
-  await expect(page.getByRole("link", { name: "Bad", exact: true })).toHaveAttribute("href", "");
+  await expect(page.getByRole("link", { exact: true, name: "Bad" })).toHaveAttribute("href", "");
 });
 
 // @scenario specs/behaviours/markdown-and-code.feature: HTTP and HTTPS links open in a new tab without a referrer
@@ -122,7 +122,7 @@ test("behaviour render: HTTP and HTTPS links open a new tab with no opener or re
 // @scenario specs/behaviours/markdown-and-code.feature: A mailto link keeps its normal mail behaviour
 test("behaviour render: a mailto link keeps its address and opens no new tab", async ({ page }) => {
   await page.goto(viewer.address("links.md"));
-  const link = page.getByRole("link", { name: "Mail", exact: true });
+  const link = page.getByRole("link", { exact: true, name: "Mail" });
   await expect(link).toHaveAttribute("href", "mailto:team@example.org");
   await expect(link).not.toHaveAttribute("target", "_blank");
 });
@@ -207,9 +207,9 @@ test("behaviour render: a 16 KiB fence after the 120 KiB one stays plain text", 
 // @scenario specs/behaviours/markdown-and-code.feature: Code blocks and plain text previews have a Copy button
 test("behaviour render: fenced code and plain text previews have a Copy button", async ({ page }) => {
   await page.goto(viewer.address("fences.md"));
-  await expect(page.getByRole("button", { name: "Copy code", exact: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { exact: true, name: "Copy code" })).toHaveCount(2);
   await page.goto(viewer.address("notes.txt"));
-  await expect(page.getByRole("button", { name: "Copy code", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { exact: true, name: "Copy code" })).toHaveCount(1);
 });
 
 // @scenario specs/behaviours/markdown-and-code.feature: Copy puts the exact text on the clipboard with tabs and newlines kept
@@ -219,7 +219,7 @@ test("behaviour render: Copy puts the exact two lines with the tab and newline o
 }) => {
   await behaviourRenderGrant(context, page);
   await page.goto(viewer.address("copy.md"));
-  await page.getByRole("button", { name: "Copy code", exact: true }).click();
+  await page.getByRole("button", { exact: true, name: "Copy code" }).click();
   await expect(page.locator("pre [role=status]")).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n');
 });
@@ -228,7 +228,7 @@ test("behaviour render: Copy puts the exact two lines with the tab and newline o
 test("behaviour render: Copy shows Copied when accepted and Copy failed when refused", async ({ page, context }) => {
   await behaviourRenderGrant(context, page);
   await page.goto(viewer.address("copy.md"));
-  const button = page.getByRole("button", { name: "Copy code", exact: true });
+  const button = page.getByRole("button", { exact: true, name: "Copy code" });
   await button.click();
   await expect(page.locator("pre [role=status]")).toHaveText("Copied");
   await page.evaluate(() => {
@@ -246,7 +246,7 @@ test("behaviour render: the Copy button is disabled while the clipboard has not 
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => new Promise(() => {});
   });
-  const button = page.getByRole("button", { name: "Copy code", exact: true });
+  const button = page.getByRole("button", { exact: true, name: "Copy code" });
   await button.click();
   await expect(button).toBeDisabled();
 });
