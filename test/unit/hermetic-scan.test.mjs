@@ -43,7 +43,7 @@ function luaSpecs(overrides = {}) {
   return { ...files, ...overrides };
 }
 
-test("the Lua unit specs are the seven unit files, and the runner is not among them", () => {
+void test("the Lua unit specs are the seven unit files, and the runner is not among them", () => {
   assert.deepEqual(luaUnitSpecs, [
     "test/lua/unit.lua",
     "test/lua/core.lua",
@@ -56,7 +56,7 @@ test("the Lua unit specs are the seven unit files, and the runner is not among t
   assert.equal(luaUnitSpecs.includes("test/lua/runner.lua"), false);
 });
 
-test("a Lua spec that calls io or os is a finding that names the path, the line, and the call", () => {
+void test("a Lua spec that calls io or os is a finding that names the path, the line, and the call", () => {
   const io = fakeIo(
     luaSpecs({
       "test/lua/core.lua": "local ok = true\nlocal f = io.open('x')\n",
@@ -67,7 +67,7 @@ test("a Lua spec that calls io or os is a finding that names the path, the line,
   assert.deepEqual(hermeticFindings(osUse), [{ path: "test/lua/copy.lua", line: 1, call: "os.getenv" }]);
 });
 
-test("a dotted call of a real host API is a finding, while an assignment of a stub is allowed", () => {
+void test("a dotted call of a real host API is a finding, while an assignment of a stub is allowed", () => {
   const lines = [
     "vim.uv.fs_stat = function(path) return {} end",
     "vim.fn.getcwd = function() return '/' end",
@@ -97,7 +97,7 @@ test("a dotted call of a real host API is a finding, while an assignment of a st
   );
 });
 
-test("comment lines are not scanned", () => {
+void test("comment lines are not scanned", () => {
   const io = fakeIo(
     luaSpecs({
       "test/lua/unit.lua": "-- io.open is not called here\n--[[ os.exit() ]]\n",
@@ -106,7 +106,7 @@ test("comment lines are not scanned", () => {
   assert.deepEqual(hermeticFindings(io), []);
 });
 
-test("the runner and the integration specs are outside the scan", () => {
+void test("the runner and the integration specs are outside the scan", () => {
   const io = fakeIo({
     ...luaSpecs(),
     "test/lua/runner.lua": "local f = io.open('.coverage/lua.json')\n",
@@ -115,7 +115,7 @@ test("the runner and the integration specs are outside the scan", () => {
   assert.deepEqual(hermeticFindings(io), []);
 });
 
-test("a JavaScript unit test that reads the clock, randomness, or process ID is a finding", () => {
+void test("a JavaScript unit test that reads the clock, randomness, or process ID is a finding", () => {
   const io = fakeIo({
     ...luaSpecs(),
     "test/unit/clock.test.mjs": `const a = ${call("Date", ".now()")};\nconst b = ${call("new ", "Date(0)")};\n`,
@@ -137,7 +137,7 @@ test("a JavaScript unit test that reads the clock, randomness, or process ID is 
   );
 });
 
-test("runScan prints one line per finding and fails, or prints a summary and passes", () => {
+void test("runScan prints one line per finding and fails, or prints a summary and passes", () => {
   /** @type {string[]} */
   const dirty = [];
   const failed = runScan(fakeIo(luaSpecs({ "test/lua/core.lua": "io.open('x')\n" })), (line) => dirty.push(line));

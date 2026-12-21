@@ -133,7 +133,7 @@ function vendorFixture(fs, root) {
   fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
 }
 
-test("coverage uses raw independent metrics and rejects every language below threshold", () =>
+void test("coverage uses raw independent metrics and rejects every language below threshold", () =>
   scratch((root, fs) => {
     source(fs, root);
     reports(fs, root);
@@ -168,7 +168,7 @@ test("coverage uses raw independent metrics and rejects every language below thr
       assert.throws(() => checkCoverage(root, 0, fs), new RegExp(lang + " coverage below"));
     }
   }));
-test("harness bindings are part of the JavaScript coverage inventory", () =>
+void test("harness bindings are part of the JavaScript coverage inventory", () =>
   scratch((root, fs) => {
     source(fs, root);
     for (const left of [".pi/extensions/guard.js", ".opencode/plugins/session.ts"]) {
@@ -188,7 +188,7 @@ test("harness bindings are part of the JavaScript coverage inventory", () =>
     }
   }));
 
-test("coverage rejects stale, missing, malformed, zero and unloaded reports", () =>
+void test("coverage rejects stale, missing, malformed, zero and unloaded reports", () =>
   scratch((root, fs) => {
     source(fs, root);
     reports(fs, root);
@@ -215,7 +215,7 @@ test("coverage rejects stale, missing, malformed, zero and unloaded reports", ()
     fs.rmSync(join(root, ".coverage/go.out"));
     assert.throws(() => checkCoverage(root, 0, fs), /ENOENT/u);
   }));
-test("inventory is recursive and ignores generated vendor; subprocesses fail closed", () =>
+void test("inventory is recursive and ignores generated vendor; subprocesses fail closed", () =>
   scratch((root, fs) => {
     source(fs, root);
     fs.mkdirSync(join(root, "web/vendor"));
@@ -227,7 +227,7 @@ test("inventory is recursive and ignores generated vendor; subprocesses fail clo
     assert.throws(() => checked("x", [], {}, () => ({ error: new Error("spawn") })), /spawn/u);
     assert.throws(() => checked("x", [], {}, () => ({ status: null })), /without a status/u);
   }));
-test("vendor stages only the selected Mermaid graph with patched exact KaTeX", () =>
+void test("vendor stages only the selected Mermaid graph with patched exact KaTeX", () =>
   scratch(
     (
       /** @type {string} */
@@ -277,7 +277,7 @@ await test("vendor rejects missing or non-string package versions", () =>
       assert.throws(() => vendor(root, fs), /exact pin/u);
     }
   }));
-test("ER compatibility staging preserves explicit fill and refuses missing or drifted renderer input", () =>
+void test("ER compatibility staging preserves explicit fill and refuses missing or drifted renderer input", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
     const source = join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
@@ -292,7 +292,7 @@ test("ER compatibility staging preserves explicit fill and refuses missing or dr
     fs.rmSync(source);
     assert.throws(() => vendor(root, fs), /ENOENT/u);
   }));
-test("source and release builds select targets, checksums and stop on build failures", () =>
+void test("source and release builds select targets, checksums and stop on build failures", () =>
   scratch((root, fs) => {
     /** @type {Array<{command: string, args: string[], opts: import("node:child_process").SpawnSyncOptions}>} */
     const calls = [];
@@ -320,7 +320,7 @@ test("source and release builds select targets, checksums and stop on build fail
     assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/u);
     assert.throws(() => release(root, () => ({ status: 3 }), fs, {}), /exited 3/u);
   }));
-test("test targets run their entries in order with fresh reports and refuse a missing report", () =>
+void test("test targets run their entries in order with fresh reports and refuse a missing report", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
     /** @type {Array<{command: string, args: string[], opts: import("node:child_process").SpawnSyncOptions}>} */
@@ -498,7 +498,7 @@ await test("main reports errors and safely handles unexpected thrown values", ()
     }
   }));
 
-test("Go coverage merges duplicated package blocks and rejects inconsistent blocks or unexpected sources", () =>
+void test("Go coverage merges duplicated package blocks and rejects inconsistent blocks or unexpected sources", () =>
   scratch((root, fs) => {
     source(fs, root);
     const row = "github.com/wahidyankf/media-glance/main.go:1.1,1.2";
@@ -519,7 +519,7 @@ test("Go coverage merges duplicated package blocks and rejects inconsistent bloc
     reports(fs, root, { go: "mode: set\nother.go:1.1,1.2 1 1\n" });
     assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/u);
   }));
-test("wiring prints each finding and fails the run, and passes when none is found", () =>
+void test("wiring prints each finding and fails the run, and passes when none is found", () =>
   scratch((root, fs) => {
     /** @type {string[]} */
     const lines = [];
@@ -555,7 +555,7 @@ test("wiring prints each finding and fails the run, and passes when none is foun
     );
   }));
 
-test("build, release, and browser install dispatch their commands", () =>
+void test("build, release, and browser install dispatch their commands", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
     /** @type {Array<{command: string, args: string[], opts: import("node:child_process").SpawnSyncOptions}>} */
@@ -581,7 +581,7 @@ test("build, release, and browser install dispatch their commands", () =>
     assert.equal(install.opts.env.PLAYWRIGHT_BROWSERS_PATH, join(root, ".deps/playwright"));
   }));
 
-test("hermetic-scan runs the scan over the repository and fails on a finding", () => {
+void test("hermetic-scan runs the scan over the repository and fails on a finding", () => {
   const specs = [
     "unit.lua",
     "core.lua",
@@ -638,7 +638,7 @@ test("hermetic-scan runs the scan over the repository and fails on a finding", (
   assert.deepEqual(lines, [`test/unit/a.test.mjs:1: banned call ${["Date", ".now("].join("")} in a unit test`]);
 });
 
-test("a unit gate entry in CI fails when the unshare probe fails, and a local run only warns", () =>
+void test("a unit gate entry in CI fails when the unshare probe fails, and a local run only warns", () =>
   scratch((root, fs) => {
     /** @type {string[][]} */
     const probes = [];

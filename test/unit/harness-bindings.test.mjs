@@ -91,7 +91,7 @@ async function startPi(answer, hasUI) {
   return { calls, notes };
 }
 
-test("a Pi session start runs the generator within its time limit", async () => {
+void test("a Pi session start runs the generator within its time limit", async () => {
   const { calls, notes } = await startPi([null, "", ""], true);
   assert.equal(calls.length, 1);
   assert.ok(calls[0]);
@@ -102,7 +102,7 @@ test("a Pi session start runs the generator within its time limit", async () => 
   assert.deepEqual(notes, []);
 });
 
-test("a Pi session start shows the generator's warning only with a UI", async () => {
+void test("a Pi session start shows the generator's warning only with a UI", async () => {
   /** @type {[Error | null, string, string]} */
   const warned = [new Error("exit"), "", "warning: stale\n"];
   assert.deepEqual((await startPi(warned, true)).notes, [["warning: stale", "warning"]]);
@@ -120,7 +120,7 @@ function judged(load, event = { toolName: "read", input: { path: "a" } }) {
   return toolHandler(load)(event, { cwd: "/work" });
 }
 
-test("the Pi guard asks the judgement about the call and obeys it", async () => {
+void test("the Pi guard asks the judgement about the call and obeys it", async () => {
   let loaded = "";
   /** @type {[string, string, string, Record<string, unknown>][]} */
   const calls = [];
@@ -157,7 +157,7 @@ test("the Pi guard asks the judgement about the call and obeys it", async () => 
   assert.equal(await judged(answering("")), undefined);
 });
 
-test("the Pi guard refuses a call it cannot judge", async () => {
+void test("the Pi guard refuses a call it cannot judge", async () => {
   const broken = [
     async () => {
       throw new Error("missing");
@@ -172,7 +172,7 @@ test("the Pi guard refuses a call it cannot judge", async () => {
   for (const load of broken) assert.deepEqual(await judged(load), { block: true, reason: refused });
 });
 
-test("by default the Pi guard loads the repository's judgement", async () => {
+void test("by default the Pi guard loads the repository's judgement", async () => {
   // An undeclared argument is refused before the judgement reads anything.
   const handler = toolHandler();
   const answer = await handler({ toolName: "read", input: { path: "a", cwd: "/" } }, { cwd: "/work" });
@@ -241,7 +241,7 @@ async function load({ answer, failure } = {}) {
   return { calls, warnings, created, ended, filter: () => filter };
 }
 
-test("OpenCode generates when it loads the project and for each new session", async () => {
+void test("OpenCode generates when it loads the project and for each new session", async () => {
   const host = await load();
   assert.equal(openCode.id, "generate-adapters");
   assert.deepEqual(host.filter(), { types: ["session.created"] });
@@ -255,7 +255,7 @@ test("OpenCode generates when it loads the project and for each new session", as
   assert.deepEqual(host.warnings, []);
 });
 
-test("OpenCode never runs two generations at once", async () => {
+void test("OpenCode never runs two generations at once", async () => {
   const host = await load({ answer: null });
   await host.created();
   assert.equal(host.calls.length, 1);
@@ -265,7 +265,7 @@ test("OpenCode never runs two generations at once", async () => {
   assert.equal(host.calls.length, 2);
 });
 
-test("OpenCode warns with the generator's words, else the run's error", async () => {
+void test("OpenCode warns with the generator's words, else the run's error", async () => {
   /** @type {[[Error | null, string, string], string[]][]} */
   const cases = [
     [[null, "", "warning: stale\n"], ["warning: stale"]],
@@ -275,7 +275,7 @@ test("OpenCode warns with the generator's words, else the run's error", async ()
   for (const [answer, warnings] of cases) assert.deepEqual((await load({ answer })).warnings, warnings);
 });
 
-test("OpenCode warns when it can no longer watch for sessions", async () => {
+void test("OpenCode warns when it can no longer watch for sessions", async () => {
   const host = await load({ failure: new Error("stream closed") });
   await host.ended;
   assert.deepEqual(host.warnings, ["warning: adapter generation stopped watching: Error: stream closed"]);

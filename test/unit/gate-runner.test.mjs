@@ -71,7 +71,7 @@ await test("command records must include their arguments and options", () => {
   assert.throws(() => commandsOf(deps), /Expected command arguments and options/u);
 });
 
-test("parseGateArgs reads the surface and each selector flag", () => {
+void test("parseGateArgs reads the surface and each selector flag", () => {
   assert.deepEqual(parseGateArgs(["pull-request", "--entry", "lint-format", "--base", SHA_A, "--head", SHA_B]), {
     surface: "pull-request",
     entry: "lint-format",
@@ -85,13 +85,13 @@ test("parseGateArgs reads the surface and each selector flag", () => {
   });
 });
 
-test("parseGateArgs refuses an unknown option and a flag without a value", () => {
+void test("parseGateArgs refuses an unknown option and a flag without a value", () => {
   assert.throws(() => parseGateArgs(["pre-push", "--nope"]), /Unknown gate option: --nope/u);
   assert.throws(() => parseGateArgs(["pre-push", "--entry"]), /--entry needs a value/u);
   assert.throws(() => parseGateArgs(["pre-push", "--entry", "--base", SHA_A]), /--entry needs a value/u);
 });
 
-test("pushRanges scans an update from its remote commit to its local commit", () => {
+void test("pushRanges scans an update from its remote commit to its local commit", () => {
   /** @type {Array<[string, string]>} */
   const seen = [];
   const ranges = pushRanges(`refs/heads/main ${SHA_A} refs/heads/main ${SHA_B}\n`, (head, ref) => {
@@ -102,7 +102,7 @@ test("pushRanges scans an update from its remote commit to its local commit", ()
   assert.deepEqual(seen, []);
 });
 
-test("pushRanges starts a new branch at its merge base with origin/main", () => {
+void test("pushRanges starts a new branch at its merge base with origin/main", () => {
   /** @type {Array<[string, string]>} */
   const seen = [];
   const ranges = pushRanges(`refs/heads/new ${SHA_A} refs/heads/new ${ZERO}`, (head, ref) => {
@@ -113,7 +113,7 @@ test("pushRanges starts a new branch at its merge base with origin/main", () => 
   assert.deepEqual(seen, [[SHA_A, "origin/main"]]);
 });
 
-test("pushRanges adds no range for a deleted ref and refuses an empty or malformed input", () => {
+void test("pushRanges adds no range for a deleted ref and refuses an empty or malformed input", () => {
   const unused = () => assert.fail("no merge base is needed");
   assert.deepEqual(pushRanges(`refs/heads/gone ${ZERO} refs/heads/gone ${SHA_B}`, unused), []);
   assert.deepEqual(
@@ -125,7 +125,7 @@ test("pushRanges adds no range for a deleted ref and refuses an empty or malform
   assert.throws(() => pushRanges("only two", unused), /malformed update line/u);
 });
 
-test("a hook surface runs its one entry and names the command it runs", () => {
+void test("a hook surface runs its one entry and names the command it runs", () => {
   const deps = fakeDeps();
   runSurface({ surface: "pre-commit" }, deps);
   const [call] = commandsOf(deps);
@@ -135,7 +135,7 @@ test("a hook surface runs its one entry and names the command it runs", () => {
   assert.equal(call.options.cwd, "/repo");
 });
 
-test("commit-msg needs the message file and lints exactly that file", () => {
+void test("commit-msg needs the message file and lints exactly that file", () => {
   assert.throws(
     () => runSurface({ surface: "commit-msg" }, fakeDeps()),
     /gate commit-msg: entry commit-message failed: --message-file is required/u
@@ -147,7 +147,7 @@ test("commit-msg needs the message file and lints exactly that file", () => {
   assert.deepEqual(call.args, ["exec", "commitlint", "--edit", "/repo/.git/MSG"]);
 });
 
-test("pre-push scans each pushed range with the public-safety scanner", () => {
+void test("pre-push scans each pushed range with the public-safety scanner", () => {
   assert.throws(() => runSurface({ surface: "pre-push" }, fakeDeps()), /pre-push needs --push-updates-stdin/u);
   const deps = fakeDeps({
     readStdin: () => `refs/heads/x ${SHA_A} refs/heads/x ${SHA_B}\n`,
@@ -163,7 +163,7 @@ test("pre-push scans each pushed range with the public-safety scanner", () => {
   assert.equal(scan.options.env.PUBLIC_SAFETY_MESSAGE, undefined);
 });
 
-test("pre-push with a new branch scans from the merge base the git reader returns", () => {
+void test("pre-push with a new branch scans from the merge base the git reader returns", () => {
   const deps = fakeDeps({
     readStdin: () => `refs/heads/new ${SHA_A} refs/heads/new ${ZERO}`,
   });
@@ -176,7 +176,7 @@ test("pre-push with a new branch scans from the merge base the git reader return
   assert.equal(scan.options.env.PUBLIC_SAFETY_BASE, SHA_C);
 });
 
-test("an unknown surface or entry is refused by name", () => {
+void test("an unknown surface or entry is refused by name", () => {
   assert.throws(() => runSurface({ surface: "nightly" }, fakeDeps()), /Unknown gate surface: nightly/u);
   assert.throws(
     () => runSurface({ surface: "pull-request", entry: "ghost" }, fakeDeps()),
@@ -184,7 +184,7 @@ test("an unknown surface or entry is refused by name", () => {
   );
 });
 
-test("a surface stops at its first failing entry and names it", () => {
+void test("a surface stops at its first failing entry and names it", () => {
   const deps = fakeDeps({
     run: (command, args, options) => {
       deps.calls.push({ command, args, options });
@@ -198,7 +198,7 @@ test("a surface stops at its first failing entry and names it", () => {
   assert.equal(commandsOf(deps).length, 1);
 });
 
-test("lint-format hands the captured Neovim runtime to the Lua language server", () => {
+void test("lint-format hands the captured Neovim runtime to the Lua language server", () => {
   const deps = fakeDeps({
     run: (command, args, options) => {
       deps.calls.push({ command, args, options });
@@ -212,7 +212,7 @@ test("lint-format hands the captured Neovim runtime to the Lua language server",
   assert.ok(deps.calls.some((call) => call.mkdir === "/repo/.coverage"));
 });
 
-test("lint-format refuses formatter output on a tree that should be clean", () => {
+void test("lint-format refuses formatter output on a tree that should be clean", () => {
   const deps = fakeDeps({
     run: (command, args, options) => {
       deps.calls.push({ command, args, options });
@@ -225,7 +225,7 @@ test("lint-format refuses formatter output on a tree that should be clean", () =
   );
 });
 
-test("lint-format refuses a Neovim runtime that prints nothing", () => {
+void test("lint-format refuses a Neovim runtime that prints nothing", () => {
   assert.throws(
     () =>
       runSurface(
@@ -238,7 +238,7 @@ test("lint-format refuses a Neovim runtime that prints nothing", () => {
   );
 });
 
-test("a coverage entry clears its own report, then checks it", () => {
+void test("a coverage entry clears its own report, then checks it", () => {
   const deps = fakeDeps();
   assert.throws(
     () => runSurface({ surface: "pull-request", entry: "unit-go" }, deps),
@@ -248,7 +248,7 @@ test("a coverage entry clears its own report, then checks it", () => {
   assert.ok(deps.calls.some((call) => call.remove === "/repo/.coverage/go.out"));
 });
 
-test("commit-messages and leak-scan-range need the declared base and head", () => {
+void test("commit-messages and leak-scan-range need the declared base and head", () => {
   assert.throws(
     () => runSurface({ surface: "pull-request", entry: "commit-messages" }, fakeDeps()),
     /--base is required/u
@@ -259,7 +259,7 @@ test("commit-messages and leak-scan-range need the declared base and head", () =
   );
 });
 
-test("leak-scan-range screens the tree, then the declared range", () => {
+void test("leak-scan-range screens the tree, then the declared range", () => {
   const deps = fakeDeps();
   runSurface(
     {
@@ -279,7 +279,7 @@ test("leak-scan-range screens the tree, then the declared range", () => {
   assert.equal(range.options.env.PUBLIC_SAFETY_HEAD, SHA_B);
 });
 
-test("commit-messages lints the declared range and wiring runs the runner check", () => {
+void test("commit-messages lints the declared range and wiring runs the runner check", () => {
   const deps = fakeDeps();
   runSurface(
     {
@@ -300,7 +300,7 @@ test("commit-messages lints the declared range and wiring runs the runner check"
   assert.deepEqual(call.args, ["scripts/cli.mjs", "wiring"]);
 });
 
-test("the scheduled surface runs the real installer test under nvim", () => {
+void test("the scheduled surface runs the real installer test under nvim", () => {
   const deps = fakeDeps();
   runSurface({ surface: "scheduled" }, deps);
   const [call] = commandsOf(deps);
@@ -309,7 +309,7 @@ test("the scheduled surface runs the real installer test under nvim", () => {
   assert.deepEqual(call.args, ["--headless", "-u", "NONE", "-l", "test/lua/e2e.lua"]);
 });
 
-test("a test target runs its entries in the order it lists them", () => {
+void test("a test target runs its entries in the order it lists them", () => {
   const deps = fakeDeps();
   runTarget("test-behaviour-coverage", deps);
   assert.deepEqual(

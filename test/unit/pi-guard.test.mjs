@@ -55,7 +55,7 @@ const sent = (io) => {
  */
 const ask = (tool, input, io) => judge("/repo/", "/repo", tool, input, io);
 
-test("a silent endpoint allows the call, and it is asked as the Pi harness", () => {
+void test("a silent endpoint allows the call, and it is asked as the Pi harness", () => {
   const io = host();
   assert.equal(ask("read", { path: "docs/a.md" }, io), "");
   assert.ok(io.calls[0]);
@@ -69,7 +69,7 @@ test("a silent endpoint allows the call, and it is asked as the Pi harness", () 
   assert.ok(io.calls[0].options.input.endsWith('"tool_name":"read_file"}'));
 });
 
-test("a file tool is judged by the file its path opens, never by its text", () => {
+void test("a file tool is judged by the file its path opens, never by its text", () => {
   const io = host({
     exists: ["/repo", "/repo/link"],
     links: { "/repo/link": "/repo/.env" },
@@ -82,7 +82,7 @@ test("a file tool is judged by the file its path opens, never by its text", () =
   assert.equal(sent(io).tool_name, "write_file");
 });
 
-test("a path is rewritten as Pi rewrites it before it opens the file", () => {
+void test("a path is rewritten as Pi rewrites it before it opens the file", () => {
   const cases = [
     ["~", "../home/u"],
     ["~/a", "../home/u/a"],
@@ -97,7 +97,7 @@ test("a path is rewritten as Pi rewrites it before it opens the file", () => {
   }
 });
 
-test("the part of a path that does not exist yet follows its parent's link", () => {
+void test("the part of a path that does not exist yet follows its parent's link", () => {
   const io = host({
     exists: ["/repo", "/repo/dir"],
     links: { "/repo/dir": "/repo/secrets" },
@@ -109,13 +109,13 @@ test("the part of a path that does not exist yet follows its parent's link", () 
   assert.equal(sent(none).tool_input.resolved_path, "a");
 });
 
-test("a search without a path is judged with no path", () => {
+void test("a search without a path is judged with no path", () => {
   const io = host();
   ask("grep", { pattern: ".env" }, io);
   assert.deepEqual(sent(io).tool_input, {});
 });
 
-test("a shell command is judged without quotes and with flat whitespace", () => {
+void test("a shell command is judged without quotes and with flat whitespace", () => {
   for (const tool of ["bash", "powershell"]) {
     const io = host();
     ask(tool, { command: `cd a\ncat ".e'nv"` }, io);
@@ -124,21 +124,21 @@ test("a shell command is judged without quotes and with flat whitespace", () => 
   }
 });
 
-test("any other tool is judged as a read of its whole input", () => {
+void test("any other tool is judged as a read of its whole input", () => {
   const io = host();
   ask("custom", { query: "a\tb", tool_name: "x" }, io);
   assert.deepEqual(sent(io).tool_input, { query: "a b", tool_name: "x" });
   assert.equal(sent(io).tool_name, "read_file");
 });
 
-test("an argument that a built-in tool does not declare is refused unasked", () => {
+void test("an argument that a built-in tool does not declare is refused unasked", () => {
   const io = host();
   const reason = ask("read", { path: "a", cwd: "/" }, io);
   assert.match(reason, /Pi's read tool does not declare: cwd/);
   assert.equal(io.calls.length, 0);
 });
 
-test("grep runs only without an including glob", () => {
+void test("grep runs only without an including glob", () => {
   for (const glob of ["", "!secrets/**"]) {
     const io = host();
     assert.equal(ask("grep", { pattern: "x", glob }, io), "", glob);
@@ -151,12 +151,12 @@ test("grep runs only without an including glob", () => {
   }
 });
 
-test("an endpoint's answer refuses the call with its reason", () => {
+void test("an endpoint's answer refuses the call with its reason", () => {
   const io = host({ answer: { status: 0, stdout: "denied here\n" } });
   assert.equal(ask("read", { path: "a" }, io), "denied here");
 });
 
-test("a call the endpoint cannot judge is refused", () => {
+void test("a call the endpoint cannot judge is refused", () => {
   const answers = [
     { status: 2, stdout: "" },
     { status: null, stdout: "" },

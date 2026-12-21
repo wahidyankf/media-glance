@@ -255,7 +255,7 @@ const behaviourShellMarkdown = (html) => ({
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: The page title names the workspace folder after the first load
-test("behaviour viewer shell: the page title names the workspace folder after the first load", async () => {
+void test("behaviour viewer shell: the page title names the workspace folder after the first load", async () => {
   const f = behaviourShellWindow({ root: "/work/docs-site" });
   const app = await boot(f.w);
   assert.equal(f.w.document.title, "docs-site · Workspace media");
@@ -264,7 +264,7 @@ test("behaviour viewer shell: the page title names the workspace folder after th
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: The header shows the folder name and not the full path
-test("behaviour viewer shell: the header shows the folder name and not the full path", async () => {
+void test("behaviour viewer shell: the header shows the folder name and not the full path", async () => {
   const f = behaviourShellWindow({ root: "/work/docs-site" });
   const app = await boot(f.w);
   const header = requiredValue(f.w.document.querySelector("header")).textContent;
@@ -276,7 +276,7 @@ test("behaviour viewer shell: the header shows the folder name and not the full 
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: The status reads the connection state of the page
-test("behaviour viewer shell: the status reads Connecting until the event stream opens, then Live", async () => {
+void test("behaviour viewer shell: the status reads Connecting until the event stream opens, then Live", async () => {
   const f = behaviourShellWindow();
   const status = requiredValue(f.w.document.getElementById("status"));
   const app = await boot(f.w);
@@ -288,7 +288,7 @@ test("behaviour viewer shell: the status reads Connecting until the event stream
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: The status reads Unavailable when the workspace info cannot be loaded
-test("behaviour viewer shell: the status reads Unavailable and the panel shows the failure in the error style", async () => {
+void test("behaviour viewer shell: the status reads Unavailable and the panel shows the failure in the error style", async () => {
   const f = behaviourShellWindow({ info: { error: "workspace info failed" } });
   const app = await boot(f.w);
   assert.equal(requiredValue(f.w.document.getElementById("status")).textContent, "Unavailable");
@@ -300,7 +300,7 @@ test("behaviour viewer shell: the status reads Unavailable and the panel shows t
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: With no file open the panel asks the reader to choose one
-test("behaviour viewer shell: with no file open the panel reads Choose a file from the sidebar.", async () => {
+void test("behaviour viewer shell: with no file open the panel reads Choose a file from the sidebar.", async () => {
   const f = behaviourShellWindow();
   const app = await boot(f.w);
   assert.equal(requiredValue(f.w.document.getElementById("panel")).textContent, "Choose a file from the sidebar.");
@@ -309,7 +309,7 @@ test("behaviour viewer shell: with no file open the panel reads Choose a file fr
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: A file view starts with the file path as its title line
-test("behaviour viewer shell: a file view starts with the file path as its title line", async () => {
+void test("behaviour viewer shell: a file view starts with the file path as its title line", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md",
     files: {
@@ -330,7 +330,7 @@ test("behaviour viewer shell: a file view starts with the file path as its title
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: A file view ends with a Download file link
-test("behaviour viewer shell: a file view ends with a Download file link that asks for the file as a download", async () => {
+void test("behaviour viewer shell: a file view ends with a Download file link that asks for the file as a download", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md",
     files: {
@@ -354,7 +354,7 @@ test("behaviour viewer shell: a file view ends with a Download file link that as
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: A failed file request shows the server message as red error text
-test("behaviour viewer shell: a failed file request shows the server message in the error style", async () => {
+void test("behaviour viewer shell: a failed file request shows the server message in the error style", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=missing.md",
     files: { "missing.md": new Error("file is unavailable") },
@@ -368,7 +368,7 @@ test("behaviour viewer shell: a failed file request shows the server message in 
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: A page address names a file and a heading and opens the file at that heading
-test("behaviour viewer shell: a page address opens its file and scrolls to the heading named by the fragment", async () => {
+void test("behaviour viewer shell: a page address opens its file and scrolls to the heading named by the fragment", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md#install",
     files: {
@@ -388,7 +388,7 @@ test("behaviour viewer shell: a page address opens its file and scrolls to the h
 });
 
 // @scenario specs/behaviours/viewer-shell.feature: Media fitting and diagram drawing wait until the fonts have loaded
-test("behaviour viewer shell: image fitting and diagram drawing wait until the fonts have loaded", async () => {
+void test("behaviour viewer shell: image fitting and diagram drawing wait until the fonts have loaded", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: {
@@ -415,7 +415,7 @@ test("behaviour viewer shell: image fitting and diagram drawing wait until the f
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: A folder shows its contents when the reader first expands it
-test("behaviour explorer sidebar: a folder lists its contents when the reader first expands it", async () => {
+void test("behaviour explorer sidebar: a folder lists its contents when the reader first expands it", async () => {
   const f = behaviourShellWindow({
     tree: (path) =>
       path === "docs"
@@ -444,7 +444,7 @@ test("behaviour explorer sidebar: a folder lists its contents when the reader fi
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: Clicking a file opens it and marks it as the current page
-test("behaviour explorer sidebar: clicking a file opens it and marks it as the current page", async () => {
+void test("behaviour explorer sidebar: clicking a file opens it and marks it as the current page", async () => {
   const f = behaviourShellWindow({
     tree: [{ name: "notes.md", path: "notes.md", kind: "file" }],
     files: {
@@ -468,7 +468,7 @@ test("behaviour explorer sidebar: clicking a file opens it and marks it as the c
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: Opening a file expands its folders and scrolls it into view
-test("behaviour explorer sidebar: opening a file expands its folders and scrolls it into view", async () => {
+void test("behaviour explorer sidebar: opening a file expands its folders and scrolls it into view", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=docs/deep/guide.md",
     tree: (path) => {
@@ -506,7 +506,7 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar shortcut uses Cmd on macOS and Ctrl on other platforms
-test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl elsewhere, and only the platform key hides the sidebar", async () => {
+void test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl elsewhere, and only the platform key hides the sidebar", async () => {
   const rows = [
     { platform: "Linux x86_64", init: { ctrlKey: true }, result: "collapsed" },
     { platform: "Win32", init: { ctrlKey: true }, result: "collapsed" },
@@ -526,7 +526,7 @@ test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl elsewh
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: Dragging the right edge of the sidebar changes its width
-test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pixel window makes the sidebar 322 pixels wide", async () => {
+void test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pixel window makes the sidebar 322 pixels wide", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
   const handle = requiredValue(f.w.document.getElementById("sidebar-resizer"));
@@ -538,7 +538,7 @@ test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pi
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: Double-clicking the right edge restores the default width
-test("behaviour explorer sidebar: double-clicking the right edge returns a dragged sidebar to 272 pixels", async () => {
+void test("behaviour explorer sidebar: double-clicking the right edge returns a dragged sidebar to 272 pixels", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
   const handle = requiredValue(f.w.document.getElementById("sidebar-resizer"));
@@ -552,7 +552,7 @@ test("behaviour explorer sidebar: double-clicking the right edge returns a dragg
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar width stays between 176 and the smaller of 640 pixels or 60 percent of the window
-test("behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window", async () => {
+void test("behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window", async () => {
   const rows = [
     { window: 1200, target: 900, width: "640px" },
     { window: 800, target: 900, width: "480px" },
@@ -569,7 +569,7 @@ test("behaviour explorer sidebar: the width stops at 176 pixels and at the small
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The arrow Home and End keys resize the sidebar from its right edge
-test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the sidebar from its right edge", async () => {
+void test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the sidebar from its right edge", async () => {
   const rows = [
     { key: "ArrowRight", shiftKey: false, width: "288px" },
     { key: "ArrowLeft", shiftKey: false, width: "256px" },
@@ -597,7 +597,7 @@ test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: A chosen sidebar width is kept after the page reloads
-test("behaviour explorer sidebar: a dragged width is saved and is kept after the page reloads", async () => {
+void test("behaviour explorer sidebar: a dragged width is saved and is kept after the page reloads", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
   behaviourShellDrag(f.w, requiredValue(f.w.document.getElementById("sidebar-resizer")), 272, 322);
@@ -611,7 +611,7 @@ test("behaviour explorer sidebar: a dragged width is saved and is kept after the
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: A saved sidebar width that is not a plain number is ignored
-test("behaviour explorer sidebar: a saved width that is not a plain number is ignored and the default of 272 pixels is used", async () => {
+void test("behaviour explorer sidebar: a saved width that is not a plain number is ignored and the default of 272 pixels is used", async () => {
   for (const saved of ["wide", "12px", "16rem"]) {
     const f = behaviourShellWindow({
       width: 1200,
@@ -630,7 +630,7 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
 });
 
 // @scenario specs/behaviours/theme.feature: Clicking the theme button saves the choice for this origin
-test("behaviour theme: clicking the theme button saves the choice and a reload opens in that mode", async () => {
+void test("behaviour theme: clicking the theme button saves the choice and a reload opens in that mode", async () => {
   const f = behaviourShellWindow();
   const app = await boot(f.w);
   assert.equal(f.w.document.documentElement.dataset.theme, "light");
@@ -646,7 +646,7 @@ test("behaviour theme: clicking the theme button saves the choice and a reload o
 });
 
 // @scenario specs/behaviours/theme.feature: Switching the theme keeps the file, scroll position, zoom, pan and expanded view
-test("behaviour theme: switching the theme keeps the file, both scroll positions, the image zoom and pan", async () => {
+void test("behaviour theme: switching the theme keeps the file, both scroll positions, the image zoom and pan", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: { "doc.md": behaviourShellMarkdown("<p>Long document</p>") },
@@ -680,7 +680,7 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
 });
 
 // @scenario specs/behaviours/theme.feature: Mermaid diagrams are redrawn in the colours of the new mode
-test("behaviour theme: a Mermaid diagram is redrawn with the light-to-dark text colour after the switch", async () => {
+void test("behaviour theme: a Mermaid diagram is redrawn with the light-to-dark text colour after the switch", async () => {
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: {

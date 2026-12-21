@@ -67,7 +67,7 @@ function runner(fs, calls) {
     return { status: 0 };
   };
 }
-test("development tool manifests cover the four supported platforms with pinned SHA checksums", () => {
+void test("development tool manifests cover the four supported platforms with pinned SHA checksums", () => {
   /** @type {[string, string][]} */
   const hosts = [
     ["linux", "x64"],
@@ -84,7 +84,7 @@ test("development tool manifests cover the four supported platforms with pinned 
   assert.throws(() => downloads("win32", "x64"), /Unsupported/u);
   assert.equal(sha256("a"), "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb");
 });
-test("explicit development setup verifies bytes before extracting and always cleans its staging directory", () =>
+void test("explicit development setup verifies bytes before extracting and always cleans its staging directory", () =>
   fixture((root, fs) => {
     /** @type {ToolCall[]} */
     const calls = [];
@@ -104,7 +104,7 @@ test("explicit development setup verifies bytes before extracting and always cle
       []
     );
   }));
-test("setup fails closed for bad downloads, extraction, spawn and unsupported hosts", () =>
+void test("setup fails closed for bad downloads, extraction, spawn and unsupported hosts", () =>
   fixture((root, fs) => {
     /** @type {ToolCall[]} */
     const calls = [];
@@ -164,7 +164,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
     fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
     assert.equal(installTools(root, { ...host, entries: [], io: fs, run: success }), join(root, ".deps"));
   }));
-test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the owner is exempt", () => {
+void test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the owner is exempt", () => {
   const files = {
     "scripts/tools.mjs": `version: "${golangciLint.version}"`,
     "docs/planted.md": `Install golangci-lint ${golangciLint.version}.`,
@@ -176,7 +176,7 @@ test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the
   );
 });
 
-test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go toolchain", () =>
+void test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go toolchain", () =>
   fixture((root, fs) => {
     /** @type {ToolCall[]} */
     const calls = [];
@@ -198,7 +198,7 @@ test("setup builds the pinned golangci-lint into .deps/bin with the pinned Go to
     assert.equal(build.options.env.PATH, "/usr/bin");
   }));
 
-test("setup builds the pinned NilAway and govulncheck into .deps/bin with the pinned Go toolchain", () =>
+void test("setup builds the pinned NilAway and govulncheck into .deps/bin with the pinned Go toolchain", () =>
   fixture((root, fs) => {
     /** @type {ToolCall[]} */
     const calls = [];
@@ -222,7 +222,7 @@ test("setup builds the pinned NilAway and govulncheck into .deps/bin with the pi
     }
   }));
 
-test("vulncheck runs the pinned govulncheck with the pinned toolchain's go first on PATH", () => {
+void test("vulncheck runs the pinned govulncheck with the pinned toolchain's go first on PATH", () => {
   /** @type {ToolCall[]} */
   const calls = [];
   /** @type {NonNullable<NonNullable<Parameters<typeof installTools>[1]>["run"]>} */
@@ -245,7 +245,7 @@ test("vulncheck runs the pinned govulncheck with the pinned toolchain's go first
   assert.equal(check.options.env.PATH, "/toolchains/go1.26.12/bin:/usr/bin");
 });
 
-test("vulncheck fails when the toolchain cannot be found or govulncheck reports a finding", () => {
+void test("vulncheck fails when the toolchain cannot be found or govulncheck reports a finding", () => {
   for (const failing of ["go", "/repo/.deps/bin/govulncheck"]) {
     /** @type {NonNullable<NonNullable<Parameters<typeof installTools>[1]>["run"]>} */
     const run = (command) => ({

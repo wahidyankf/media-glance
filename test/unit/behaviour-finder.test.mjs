@@ -93,7 +93,7 @@ await test("fixture resize observer supplies its entries and itself", () => {
 });
 
 // @scenario specs/behaviours/file-finder.feature: A keyboard shortcut opens the Search files dialog
-test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it", async () => {
+void test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it", async () => {
   for (const platform of ["MacIntel", "Win32", "Linux x86_64"]) {
     /** @type {Array<[KeyboardEventInit, boolean]>} */
     const shortcuts = [
@@ -116,7 +116,7 @@ test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it",
 });
 
 // @scenario specs/behaviours/file-finder.feature: Ctrl+K in an open finder moves focus to the search field
-test("Ctrl+K inside an open finder moves focus from its Close button to the query field", async () => {
+void test("Ctrl+K inside an open finder moves focus from its Close button to the query field", async () => {
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
   const app = await boot(f.w);
   requiredHtml(f, "#search-files").click();
@@ -132,7 +132,7 @@ test("Ctrl+K inside an open finder moves focus from its Close button to the quer
 });
 
 // @scenario specs/behaviours/file-finder.feature: An empty search field asks for a query and lists no files
-test("An empty query asks for a query, lists nothing and sends no request", async () => {
+void test("An empty query asks for a query, lists nothing and sends no request", async () => {
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
   const app = await boot(f.w);
   requiredHtml(f, "#search-files").click();
@@ -149,7 +149,7 @@ test("An empty query asks for a query, lists nothing and sends no request", asyn
 });
 
 // @scenario specs/behaviours/file-finder.feature: Typing shows Waiting to search and then Searching after 150 milliseconds
-test("Typing shows Waiting to search, then Searching once the 150 ms debounce ends", async () => {
+void test("Typing shows Waiting to search, then Searching once the 150 ms debounce ends", async () => {
   const pending = deferred();
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") }, { search: () => pending.response });
   const app = await boot(f.w);
@@ -170,7 +170,7 @@ test("Typing shows Waiting to search, then Searching once the 150 ms debounce en
 });
 
 // @scenario specs/behaviours/file-finder.feature: The status reports how many files match
-test("The status reports no matches, one file, or several files", async () => {
+void test("The status reports no matches, one file, or several files", async () => {
   /** @type {Array<[number, string]>} */
   const rows = [
     [0, "No matching files."],
@@ -193,7 +193,7 @@ test("The status reports no matches, one file, or several files", async () => {
 });
 
 // @scenario specs/behaviours/file-finder.feature: Search lists at most 50 results and says results may be incomplete
-test("Search lists at most 50 results and says that results may be incomplete", async () => {
+void test("Search lists at most 50 results and says that results may be incomplete", async () => {
   const names = Array.from({ length: 60 }, (_, index) => `report-${String(index).padStart(2, "0")}.md`);
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
@@ -215,7 +215,7 @@ test("Search lists at most 50 results and says that results may be incomplete", 
 });
 
 // @scenario specs/behaviours/file-finder.feature: Up and Down move the highlight through the results and wrap around
-test("Down and Up move the highlight through the results and wrap around", async () => {
+void test("Down and Up move the highlight through the results and wrap around", async () => {
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
     { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) }
@@ -234,7 +234,7 @@ test("Down and Up move the highlight through the results and wrap around", async
 });
 
 // @scenario specs/behaviours/file-finder.feature: Enter opens the highlighted result or the first match when none is highlighted
-test("Enter opens the highlighted result, or the first match when none is highlighted", async () => {
+void test("Enter opens the highlighted result, or the first match when none is highlighted", async () => {
   /** @type {Array<[number, string]>} */
   const rows = [
     [0, "a.md"],
@@ -266,7 +266,7 @@ test("Enter opens the highlighted result, or the first match when none is highli
 });
 
 // @scenario specs/behaviours/file-finder.feature: Clicking a result opens that file
-test("Clicking a result opens that file in the document panel", async () => {
+void test("Clicking a result opens that file in the document panel", async () => {
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md"), "plan.md": markdownFile("plan.md") },
     { search: () => searchResponse(fileEntries(["plan.md"])) }
@@ -285,7 +285,7 @@ test("Clicking a result opens that file in the document panel", async () => {
 });
 
 // @scenario specs/behaviours/file-finder.feature: A failed search shows its error message in the error colour
-test("A failed search shows its message with the error style and no results", async () => {
+void test("A failed search shows its message with the error style and no results", async () => {
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
     { search: () => new Response("search denied", { status: 500 }) }
@@ -301,7 +301,7 @@ test("A failed search shows its message with the error style and no results", as
 });
 
 // @scenario specs/behaviours/file-finder.feature: Escape closes the finder and returns focus to the control that opened it
-test("The dialog's own cancel and close events also close it and return focus to the opener", async () => {
+void test("The dialog's own cancel and close events also close it and return focus to the opener", async () => {
   const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
   const app = await boot(f.w);
   const opener = requiredHtml(f, "#search-files");

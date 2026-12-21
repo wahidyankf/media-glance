@@ -94,6 +94,11 @@
   },
   "overrides": [
     {
+      // Explicit void statements let unit tests discard Node-managed registration promises.
+      "files": ["test/unit/*.test.mjs"],
+      "rules": { "eslint/no-void": ["error", { "allowAsStatement": true }] }
+    },
+    {
       // (a) Synchronous event handlers must catch rejected promises while no-misused-promises forbids async callbacks.
       "files": ["web/finder.js"],
       "rules": {

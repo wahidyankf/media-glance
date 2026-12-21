@@ -282,7 +282,7 @@ const pictureDocument = {
 };
 
 // @scenario specs/behaviours/file-watching.feature: The page refreshes and shows Live each time its stream opens
-test("a stream that opens refreshes the tree and the open file, and the status reads Live", async () => {
+void test("a stream that opens refreshes the tree and the open file, and the status reads Live", async () => {
   const f = watchFixture({
     files: { "doc.md": markdownDocument },
     selected: "doc.md",
@@ -304,7 +304,7 @@ test("a stream that opens refreshes the tree and the open file, and the status r
 });
 
 // @scenario specs/behaviours/file-watching.feature: Reconnection waits longer after each failure up to 5 seconds
-test("each failed stream waits longer before reconnecting, up to five seconds, and the status reads Reconnecting", async () => {
+void test("each failed stream waits longer before reconnecting, up to five seconds, and the status reads Reconnecting", async () => {
   const f = watchFixture({ selected: "" });
   await boot(f.w);
   let stream = latestStream(f);
@@ -322,7 +322,7 @@ test("each failed stream waits longer before reconnecting, up to five seconds, a
 });
 
 // @scenario specs/behaviours/file-watching.feature: Changes that arrive during a refresh cause one more refresh
-test("changes that arrive during a refresh cause exactly one more refresh after it finishes", async () => {
+void test("changes that arrive during a refresh cause exactly one more refresh after it finishes", async () => {
   const f = watchFixture();
   await boot(f.w);
   const stream = latestStream(f);
@@ -344,7 +344,7 @@ test("changes that arrive during a refresh cause exactly one more refresh after 
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
-test("a refresh keeps the sidebar scroll position", async () => {
+void test("a refresh keeps the sidebar scroll position", async () => {
   const f = watchFixture({
     tree: [{ name: "a.md", path: "a.md", kind: "file", size: 1 }],
   });
@@ -358,7 +358,7 @@ test("a refresh keeps the sidebar scroll position", async () => {
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
-test("a refresh keeps the document scroll position", async () => {
+void test("a refresh keeps the document scroll position", async () => {
   const f = watchFixture({
     files: { "doc.md": markdownDocument },
     selected: "doc.md",
@@ -373,7 +373,7 @@ test("a refresh keeps the document scroll position", async () => {
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
-test("a refresh keeps an image zoom level", async () => {
+void test("a refresh keeps an image zoom level", async () => {
   const f = watchFixture({
     files: { "pic.png": pictureDocument },
     selected: "pic.png",
@@ -392,7 +392,7 @@ test("a refresh keeps an image zoom level", async () => {
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
-test("a refresh keeps an image in its expanded view", async () => {
+void test("a refresh keeps an image in its expanded view", async () => {
   const f = watchFixture({
     files: { "pic.png": pictureDocument },
     selected: "pic.png",
@@ -409,7 +409,7 @@ test("a refresh keeps an image in its expanded view", async () => {
 });
 
 // @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
-test("expanding a folder adds it to the stream's watch set and its changes refresh the page", async () => {
+void test("expanding a folder adds it to the stream's watch set and its changes refresh the page", async () => {
   const f = watchFixture({
     tree: (path) => (path === "" ? [{ name: "docs", path: "docs", kind: "directory", size: 0 }] : []),
   });
@@ -428,7 +428,7 @@ test("expanding a folder adds it to the stream's watch set and its changes refre
 });
 
 // @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
-test("opening a file adds its folder to the stream's watch set and its changes refresh the page", async () => {
+void test("opening a file adds its folder to the stream's watch set and its changes refresh the page", async () => {
   const f = watchFixture({
     files: {
       "reports/notes.md": {
@@ -448,7 +448,7 @@ test("opening a file adds its folder to the stream's watch set and its changes r
 });
 
 // @scenario specs/behaviours/file-watching.feature: A watcher failure is shown to the reader and the browser reconnects
-test("a watch error shows its message, and the page reconnects after the stream closes", async () => {
+void test("a watch error shows its message, and the page reconnects after the stream closes", async () => {
   const f = watchFixture({
     files: { "doc.md": markdownDocument },
     selected: "doc.md",

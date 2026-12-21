@@ -144,7 +144,7 @@ const behaviourRenderMarkdown = (html, path = "doc.md") => ({
 });
 
 // @scenario specs/behaviours/mermaid.feature: A fenced mermaid block is shown as a rendered diagram
-test("behaviour render: a mermaid block receives the svg that the renderer returns", async () => {
+void test("behaviour render: a mermaid block receives the svg that the renderer returns", async () => {
   const mermaid = behaviourRenderMermaid();
   const f = behaviourRenderFixture({
     files: {
@@ -164,7 +164,7 @@ test("behaviour render: a mermaid block receives the svg that the renderer retur
 });
 
 // @scenario specs/behaviours/mermaid.feature: A page without a diagram does not load the diagram renderer
-test("behaviour render: a page without a mermaid block never requests the renderer", async () => {
+void test("behaviour render: a page without a mermaid block never requests the renderer", async () => {
   const mermaid = behaviourRenderMermaid();
   const f = behaviourRenderFixture({
     files: {
@@ -181,7 +181,7 @@ test("behaviour render: a page without a mermaid block never requests the render
 });
 
 // @scenario specs/behaviours/mermaid.feature: Diagrams are rendered at the Mermaid strict security level
-test("behaviour render: the renderer is initialised with the strict security level", async () => {
+void test("behaviour render: the renderer is initialised with the strict security level", async () => {
   const mermaid = behaviourRenderMermaid();
   const f = behaviourRenderFixture({
     files: {
@@ -200,7 +200,7 @@ test("behaviour render: the renderer is initialised with the strict security lev
 });
 
 // @scenario specs/behaviours/mermaid.feature: Diagram labels are drawn in semibold Source Sans 3
-test("behaviour render: diagram labels get Source Sans 3 at weight 600 in the renderer theme", async () => {
+void test("behaviour render: diagram labels get Source Sans 3 at weight 600 in the renderer theme", async () => {
   const mermaid = behaviourRenderMermaid();
   const f = behaviourRenderFixture({
     files: {
@@ -244,7 +244,7 @@ for (const [mode, colour] of [
 }
 
 // @scenario specs/behaviours/mermaid.feature: A diagram that cannot be drawn shows the render error and its source
-test("behaviour render: an invalid diagram shows the error message and keeps its source text", async () => {
+void test("behaviour render: an invalid diagram shows the error message and keeps its source text", async () => {
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown(
@@ -264,7 +264,7 @@ test("behaviour render: an invalid diagram shows the error message and keeps its
 });
 
 // @scenario specs/behaviours/mermaid.feature: Every diagram shows the load error when the diagram renderer cannot load
-test("behaviour render: a renderer that fails to load puts the error in every diagram", async () => {
+void test("behaviour render: a renderer that fails to load puts the error in every diagram", async () => {
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown(
@@ -286,7 +286,7 @@ test("behaviour render: a renderer that fails to load puts the error in every di
 });
 
 // @scenario specs/behaviours/markdown-and-code.feature: A link to another local file opens inside the viewer
-test("behaviour render: a local document link opens in the panel and keeps the viewer page", async () => {
+void test("behaviour render: a local document link opens in the panel and keeps the viewer page", async () => {
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown('<p><a href="?file=plan.md" data-file="plan.md">Plan</a></p>'),
@@ -338,7 +338,7 @@ for (const [link, target] of linkCases) {
 }
 
 // @scenario specs/behaviours/markdown-and-code.feature: A mailto link keeps its normal mail behaviour
-test("behaviour render: a mailto link keeps its address and opens no new tab", async () => {
+void test("behaviour render: a mailto link keeps its address and opens no new tab", async () => {
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown('<p><a id="mail" href="mailto:team@example.org">Email</a></p>'),
@@ -385,7 +385,7 @@ for (const [label, file] of copyCases) {
 }
 
 // @scenario specs/behaviours/markdown-and-code.feature: Inline code and Mermaid diagrams have no Copy button
-test("behaviour render: inline code and a mermaid diagram have no Copy button", async () => {
+void test("behaviour render: inline code and a mermaid diagram have no Copy button", async () => {
   const f = behaviourRenderFixture({
     files: {
       "doc.md": behaviourRenderMarkdown(
@@ -402,7 +402,7 @@ test("behaviour render: inline code and a mermaid diagram have no Copy button", 
 });
 
 // @scenario specs/behaviours/markdown-and-code.feature: A source file that is not valid UTF-8 is offered only as a download
-test("behaviour render: a file that is not valid UTF-8 says it is available to download", async () => {
+void test("behaviour render: a file that is not valid UTF-8 says it is available to download", async () => {
   const f = behaviourRenderFixture({
     files: {
       "bad.go": {

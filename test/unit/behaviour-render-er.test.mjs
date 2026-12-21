@@ -81,7 +81,7 @@ behaviourRenderErMermaid.initialize({
 });
 
 // @scenario specs/behaviours/mermaid.feature: An explicit fill on an ER entity applies to every attribute row
-test("behaviour render: an explicit fill on an ER entity reaches every attribute row of the vendored renderer", async () => {
+void test("behaviour render: an explicit fill on an ER entity reaches every attribute row of the vendored renderer", async () => {
   const source =
     "erDiagram\n    CUSTOMER {\n        string name\n        string email\n    }\n    style CUSTOMER fill:#604080,color:#FFFFFF\n";
   const { svg } = await behaviourRenderErMermaid.render("behaviour-render-er-0", source);
