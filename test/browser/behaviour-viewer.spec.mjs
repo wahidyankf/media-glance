@@ -526,34 +526,33 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar shortcut uses Cmd on macOS and Ctrl on other platforms
-test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl on other platforms", async ({
-  browser,
-  request,
-}) => {
-  const session = await behaviourSession(request);
+test.describe("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl on other platforms", () => {
   const rows = [
     { platform: "Linux x86_64", keys: "Control+b", result: "collapsed" },
     { platform: "Win32", keys: "Control+b", result: "collapsed" },
     { platform: "MacIntel", keys: "Meta+b", result: "collapsed" },
     { platform: "MacIntel", keys: "Control+b", result: "shown" },
   ];
-  try {
-    for (const row of rows) {
-      const context = await browser.newContext();
-      const page = await context.newPage();
-      await page.addInitScript((platform) => {
-        Object.defineProperty(globalThis.navigator, "platform", {
-          get: () => platform,
-        });
-      }, row.platform);
-      await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-      await page.keyboard.press(row.keys);
-      await expect(page.locator(".layout")).toHaveAttribute("data-sidebar", row.result);
-      await context.close();
-    }
-  } finally {
-    await session.close();
+  for (const row of rows) {
+    test(`${row.platform}: ${row.keys} gives ${row.result}`, async ({ browser, request }) => {
+      const session = await behaviourSession(request);
+      try {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        await page.addInitScript((platform) => {
+          Object.defineProperty(globalThis.navigator, "platform", {
+            get: () => platform,
+          });
+        }, row.platform);
+        await page.goto(behaviourAt(session, behaviourCurrent));
+        await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
+        await page.keyboard.press(row.keys);
+        await expect(page.locator(".layout")).toHaveAttribute("data-sidebar", row.result);
+        await context.close();
+      } finally {
+        await session.close();
+      }
+    });
   }
 });
 
@@ -674,61 +673,55 @@ test("behaviour explorer sidebar: double-clicking the right edge restores the 27
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar width stays between 176 and the smaller of 640 pixels or 60 percent of the window
-test("behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window", async ({
-  browser,
-  request,
-}) => {
-  const session = await behaviourSession(request);
+test.describe("behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window", () => {
   const rows = [
     { window: 1200, target: 900, width: 640 },
     { window: 800, target: 900, width: 480 },
     { window: 800, target: 50, width: 176 },
   ];
-  try {
-    for (const row of rows) {
-      const context = await browser.newContext();
-      const page = await context.newPage();
-      await page.setViewportSize({ width: row.window, height: 800 });
-      await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-      await behaviourDrag(page, row.target - SIDEBAR_DRAG_START_PX);
-      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
-      await context.close();
-    }
-  } finally {
-    await session.close();
+  for (const row of rows) {
+    test(`window ${row.window}, target ${row.target} gives ${row.width}`, async ({ browser, request }) => {
+      const session = await behaviourSession(request);
+      try {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        await page.setViewportSize({ width: row.window, height: 800 });
+        await page.goto(behaviourAt(session, behaviourCurrent));
+        await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
+        await behaviourDrag(page, row.target - SIDEBAR_DRAG_START_PX);
+        await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
+        await context.close();
+      } finally {
+        await session.close();
+      }
+    });
   }
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The default sidebar width is 17rem and 11rem in a window 700 pixels wide or narrower
-test("behaviour explorer sidebar: the default width is 272 pixels, or 176 pixels in a window 700 pixels wide or narrower", async ({
-  page,
-  request,
-}) => {
-  const session = await behaviourSession(request);
-  try {
-    const rows = [
-      { window: 1200, width: 272 },
-      { window: 701, width: 272 },
-      { window: 700, width: 176 },
-    ];
-    for (const row of rows) {
-      await page.setViewportSize({ width: row.window, height: 800 });
-      await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
-    }
-  } finally {
-    await session.close();
+test.describe("behaviour explorer sidebar: the default width is 272 pixels, or 176 pixels in a window 700 pixels wide or narrower", () => {
+  const rows = [
+    { window: 1200, width: 272 },
+    { window: 701, width: 272 },
+    { window: 700, width: 176 },
+  ];
+  for (const row of rows) {
+    test(`window ${row.window} gives ${row.width}`, async ({ page, request }) => {
+      const session = await behaviourSession(request);
+      try {
+        await page.setViewportSize({ width: row.window, height: 800 });
+        await page.goto(behaviourAt(session, behaviourCurrent));
+        await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
+        await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
+      } finally {
+        await session.close();
+      }
+    });
   }
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The arrow Home and End keys resize the sidebar from its right edge
-test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the sidebar from its right edge", async ({
-  browser,
-  request,
-}) => {
-  const session = await behaviourSession(request);
+test.describe("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the sidebar from its right edge", () => {
   const rows = [
     { key: "ArrowRight", width: 288 },
     { key: "ArrowLeft", width: 256 },
@@ -737,21 +730,24 @@ test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the
     { key: "Home", width: 176 },
     { key: "End", width: 640 },
   ];
-  try {
-    for (const row of rows) {
-      const context = await browser.newContext();
-      const page = await context.newPage();
-      await page.setViewportSize({ width: 1200, height: 800 });
-      await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-      await page.locator("#sidebar-resizer").focus();
-      await page.keyboard.press(row.key);
-      await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", String(row.width));
-      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
-      await context.close();
-    }
-  } finally {
-    await session.close();
+  for (const row of rows) {
+    test(`${row.key} gives ${row.width}`, async ({ browser, request }) => {
+      const session = await behaviourSession(request);
+      try {
+        const context = await browser.newContext();
+        const page = await context.newPage();
+        await page.setViewportSize({ width: 1200, height: 800 });
+        await page.goto(behaviourAt(session, behaviourCurrent));
+        await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
+        await page.locator("#sidebar-resizer").focus();
+        await page.keyboard.press(row.key);
+        await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", String(row.width));
+        await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
+        await context.close();
+      } finally {
+        await session.close();
+      }
+    });
   }
 });
 
@@ -797,19 +793,21 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
 });
 
 // @scenario specs/behaviours/theme.feature: The page opens in the system mode when no choice is saved
-test("behaviour theme: the page opens in the system mode when no choice is saved", async ({ browser, request }) => {
-  const session = await behaviourSession(request);
-  try {
-    /** @type {Array<"light" | "dark">} */
-    const systems = ["light", "dark"];
-    for (const system of systems) {
-      const { context, page } = await behaviourScheme(browser, system);
-      await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("html")).toHaveAttribute("data-theme", system);
-      await context.close();
-    }
-  } finally {
-    await session.close();
+test.describe("behaviour theme: the page opens in the system mode when no choice is saved", () => {
+  /** @type {Array<"light" | "dark">} */
+  const systems = ["light", "dark"];
+  for (const system of systems) {
+    test(`system ${system}`, async ({ browser, request }) => {
+      const session = await behaviourSession(request);
+      try {
+        const { context, page } = await behaviourScheme(browser, system);
+        await page.goto(behaviourAt(session, behaviourCurrent));
+        await expect(page.locator("html")).toHaveAttribute("data-theme", system);
+        await context.close();
+      } finally {
+        await session.close();
+      }
+    });
   }
 });
 
@@ -847,22 +845,24 @@ test("behaviour theme: an invalid saved theme value falls back to a dark system 
 });
 
 // @scenario specs/behaviours/theme.feature: The header button names the mode it switches to
-test("behaviour theme: the header button names the mode it switches to", async ({ browser, request }) => {
-  const session = await behaviourSession(request);
-  try {
-    /** @type {Array<{system: "light" | "dark", label: string}>} */
-    const rows = [
-      { system: "light", label: "Dark mode" },
-      { system: "dark", label: "Light mode" },
-    ];
-    for (const row of rows) {
-      const { context, page } = await behaviourScheme(browser, row.system);
-      await page.goto(behaviourAt(session, behaviourCurrent));
-      await expect(page.locator("#theme-toggle")).toHaveText(row.label);
-      await context.close();
-    }
-  } finally {
-    await session.close();
+test.describe("behaviour theme: the header button names the mode it switches to", () => {
+  /** @type {Array<{system: "light" | "dark", label: string}>} */
+  const rows = [
+    { system: "light", label: "Dark mode" },
+    { system: "dark", label: "Light mode" },
+  ];
+  for (const row of rows) {
+    test(`system ${row.system} gives ${row.label}`, async ({ browser, request }) => {
+      const session = await behaviourSession(request);
+      try {
+        const { context, page } = await behaviourScheme(browser, row.system);
+        await page.goto(behaviourAt(session, behaviourCurrent));
+        await expect(page.locator("#theme-toggle")).toHaveText(row.label);
+        await context.close();
+      } finally {
+        await session.close();
+      }
+    });
   }
 });
 
