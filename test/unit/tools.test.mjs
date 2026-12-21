@@ -1,16 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  downloads,
-  goAnalyzers,
-  golangciLint,
-  goToolchain,
-  installTools,
-  sha256,
-  vulncheck,
-} from "../../scripts/tools.mjs";
-import { golangciPinFindings } from "../../scripts/wiring.mjs";
+import { downloads, goAnalyzers, golangciLint, goToolchain, installTools, sha256, vulncheck } from "#scripts/tools.mjs";
+import { golangciPinFindings } from "#scripts/wiring.mjs";
 import { memoryFs } from "./memory-fs.mjs";
 
 const body = Buffer.from("synthetic archive");

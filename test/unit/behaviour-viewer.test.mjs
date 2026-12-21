@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import { boot } from "../../web/app.js";
+import { boot } from "#web/app.js";
 
 /** @import { DOMWindow } from "jsdom" */
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { build, checkCoverage, checked, dispatch, inventory, main, release, vendor } from "../../scripts/tooling.mjs";
+import { build, checkCoverage, checked, dispatch, inventory, main, release, vendor } from "#scripts/tooling.mjs";
 import { memoryFs } from "./memory-fs.mjs";
 
 // The host every dispatch test runs on, given in full so no test reads the process.

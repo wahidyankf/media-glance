@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mediaViewers } from "../../web/media.js";
+import { mediaViewers } from "#web/media.js";
 import {
   behaviourViewer,
   boot,
