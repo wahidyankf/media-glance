@@ -71,7 +71,9 @@ function behaviourShellWindow({
   const matchMedia = (query) => ({
     matches: query === "(prefers-color-scheme: dark)" ? dark : query === "(max-width: 700px)" ? width <= 700 : false,
   });
-  for (const [key, value] of Object.entries(storage)) w.localStorage.setItem(key, value);
+  for (const [key, value] of Object.entries(storage)) {
+    w.localStorage.setItem(key, value);
+  }
 
   /** @type {string[]} */
   const requests = [];
@@ -80,7 +82,9 @@ function behaviourShellWindow({
     requests.push(requested);
     const address = new URL(requested, w.location.href);
     if (address.pathname.endsWith("/info")) {
-      if (info?.error) return new Response(info.error, { status: 500 });
+      if (info?.error) {
+        return new Response(info.error, { status: 500 });
+      }
       return jsonResponse({ root });
     }
     if (address.pathname.endsWith("/tree")) {
@@ -90,7 +94,9 @@ function behaviourShellWindow({
     }
     const path = address.searchParams.get("path");
     const result = path === null ? undefined : files[path];
-    if (result instanceof Error) return new Response(result.message, { status: 500 });
+    if (result instanceof Error) {
+      return new Response(result.message, { status: 500 });
+    }
     return jsonResponse(result);
   };
 
@@ -178,7 +184,9 @@ function behaviourShellWindow({
 }
 
 async function behaviourShellSettle() {
-  for (let turn = 0; turn < 300; turn += 1) await null;
+  for (let turn = 0; turn < 300; turn += 1) {
+    await null;
+  }
 }
 
 /**
@@ -464,8 +472,12 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
   const f = behaviourShellWindow({
     url: "http://127.0.0.1:57300/v/token/?file=docs/deep/guide.md",
     tree: (path) => {
-      if (path === "docs") return [{ name: "deep", path: "docs/deep", kind: "directory" }];
-      if (path === "docs/deep") return [{ name: "guide.md", path: "docs/deep/guide.md", kind: "file" }];
+      if (path === "docs") {
+        return [{ name: "deep", path: "docs/deep", kind: "directory" }];
+      }
+      if (path === "docs/deep") {
+        return [{ name: "guide.md", path: "docs/deep/guide.md", kind: "file" }];
+      }
       return [{ name: "docs", path: "docs", kind: "directory" }];
     },
     files: {
@@ -641,7 +653,9 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
   });
   f.w.mediaViewers = (state) => {
     f.mediaStates.push(state);
-    if (f.mediaStates.length === 1) state.items.set("saved", { zoom: 2, left: 10, top: 20 });
+    if (f.mediaStates.length === 1) {
+      state.items.set("saved", { zoom: 2, left: 10, top: 20 });
+    }
     return { image() {}, diagram() {}, complete() {}, dispose() {} };
   };
   const app = await boot(f.w);
