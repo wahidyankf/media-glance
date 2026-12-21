@@ -78,10 +78,10 @@ test("development tool manifests cover the four supported platforms with pinned 
   for (const [platform, arch] of hosts) {
     for (const entry of downloads(platform, arch)) {
       assert.match(entry.sha, /^[a-f0-9]{64}$/);
-      assert.match(entry.url, /^https:/);
+      assert.match(entry.url, /^https:/u);
     }
   }
-  assert.throws(() => downloads("win32", "x64"), /Unsupported/);
+  assert.throws(() => downloads("win32", "x64"), /Unsupported/u);
   assert.equal(sha256("a"), "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb");
 });
 test("explicit development setup verifies bytes before extracting and always cleans its staging directory", () =>
@@ -116,7 +116,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           entries: [{ ...entries[0], sha: "wrong" }],
           run: runner(fs, calls),
         }),
-      /checksum/
+      /checksum/u
     );
     assert.equal(calls.length, 1);
     assert.throws(
@@ -127,7 +127,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           entries,
           run: () => ({ error: new Error("spawn failure") }),
         }),
-      /spawn failure/
+      /spawn failure/u
     );
     assert.throws(
       () =>
@@ -137,7 +137,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           entries,
           run: () => ({ status: null }),
         }),
-      /without a status/
+      /without a status/u
     );
     const success = runner(fs, []);
     assert.throws(
@@ -148,7 +148,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           entries,
           run: (command, args, options) => (command === "tar" ? { status: 2 } : success(command, args, options)),
         }),
-      /tar exited 2/
+      /tar exited 2/u
     );
     assert.throws(
       () =>
@@ -158,7 +158,7 @@ test("setup fails closed for bad downloads, extraction, spawn and unsupported ho
           io: fs,
           run: success,
         }),
-      /Unsupported/
+      /Unsupported/u
     );
     fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
     fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");

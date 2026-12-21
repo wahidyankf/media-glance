@@ -290,7 +290,7 @@ test("A refreshed image keeps its zoom and its expanded view", async () => {
 test("Unsupported and binary files say they are available to download", async () => {
   for (const name of ["data.bin", "archive.zip"]) {
     const { f, app } = await behaviourMediaOpen(name, "download");
-    assert.match(behaviourMediaPanel(f).textContent, /This file is available to download\./);
+    assert.match(behaviourMediaPanel(f).textContent, /This file is available to download\./u);
     assert.equal(f.w.document.querySelector("img, iframe, audio, video"), null);
     app.dispose();
     f.close();

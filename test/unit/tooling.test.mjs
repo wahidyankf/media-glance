@@ -184,7 +184,7 @@ test("harness bindings are part of the JavaScript coverage inventory", () =>
       };
       delete entries[left];
       reports(fs, root, { js: entries });
-      assert.throws(() => checkCoverage(root, 0, fs, undefined, ["js"]), /inventory is incomplete/, left);
+      assert.throws(() => checkCoverage(root, 0, fs, undefined, ["js"]), /inventory is incomplete/u, left);
     }
   }));
 
@@ -192,28 +192,28 @@ test("coverage rejects stale, missing, malformed, zero and unloaded reports", ()
   scratch((root, fs) => {
     source(fs, root);
     reports(fs, root);
-    assert.throws(() => checkCoverage(root, 1000, fs), /stale/);
+    assert.throws(() => checkCoverage(root, 1000, fs), /stale/u);
     reports(fs, root, { go: "mode: set\nmalformed" });
-    assert.throws(() => checkCoverage(root, 0, fs), /Malformed/);
+    assert.throws(() => checkCoverage(root, 0, fs), /Malformed/u);
     reports(fs, root, {
       go: "mode: set\ngithub.com/wahidyankf/media-glance/main.go:1.1,1.2 0 0\n",
     });
-    assert.throws(() => checkCoverage(root, 0, fs), /below/);
+    assert.throws(() => checkCoverage(root, 0, fs), /below/u);
     reports(fs, root, { lua: { files: {} } });
-    assert.throws(() => checkCoverage(root, 0, fs), /incomplete/);
+    assert.throws(() => checkCoverage(root, 0, fs), /incomplete/u);
     reports(fs, root, {
       lua: { files: { "lua/init.lua": { covered: 101, total: 100 } } },
     });
-    assert.throws(() => checkCoverage(root, 0, fs), /Invalid/);
+    assert.throws(() => checkCoverage(root, 0, fs), /Invalid/u);
     reports(fs, root, {
       js: { "unknown.js": { lines: { covered: 1, total: 1 } } },
     });
-    assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/);
+    assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/u);
     reports(fs, root);
     fs.writeFileSync(join(root, "web/unloaded.js"), "");
-    assert.throws(() => checkCoverage(root, 0, fs), /inventory/);
+    assert.throws(() => checkCoverage(root, 0, fs), /inventory/u);
     fs.rmSync(join(root, ".coverage/go.out"));
-    assert.throws(() => checkCoverage(root, 0, fs), /ENOENT/);
+    assert.throws(() => checkCoverage(root, 0, fs), /ENOENT/u);
   }));
 test("inventory is recursive and ignores generated vendor; subprocesses fail closed", () =>
   scratch((root, fs) => {
@@ -222,10 +222,10 @@ test("inventory is recursive and ignores generated vendor; subprocesses fail clo
     fs.writeFileSync(join(root, "web/vendor/upstream.js"), "");
     fs.mkdirSync(join(root, "web/nested"));
     fs.writeFileSync(join(root, "web/nested/other.js"), "");
-    assert.deepEqual(inventory(root, "web", /\.js$/, fs), ["web/app.js", "web/nested/other.js"]);
+    assert.deepEqual(inventory(root, "web", /\.js$/u, fs), ["web/app.js", "web/nested/other.js"]);
     assert.equal(checked("x", [], {}, ok).status, 0);
-    assert.throws(() => checked("x", [], {}, () => ({ error: new Error("spawn") })), /spawn/);
-    assert.throws(() => checked("x", [], {}, () => ({ status: null })), /without a status/);
+    assert.throws(() => checked("x", [], {}, () => ({ error: new Error("spawn") })), /spawn/u);
+    assert.throws(() => checked("x", [], {}, () => ({ status: null })), /without a status/u);
   }));
 test("vendor stages only the selected Mermaid graph with patched exact KaTeX", () =>
   scratch(
@@ -245,19 +245,19 @@ test("vendor stages only the selected Mermaid graph with patched exact KaTeX", (
         fs.readFileSync(join(root, "web/vendor/mermaid.esm.min.d.mts"), "utf8"),
         `export { default } from "mermaid";\n`
       );
-      assert.throws(() => fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/debug.mjs.map")), /ENOENT/);
+      assert.throws(() => fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/debug.mjs.map")), /ENOENT/u);
       assert.equal(
         fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"), "utf8"),
         'var version = "0.18.3";'
       );
       fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.0.0"}');
-      assert.throws(() => vendor(root, fs), /exact pin/);
+      assert.throws(() => vendor(root, fs), /exact pin/u);
       fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.18.3"}');
       fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "wrong");
-      assert.throws(() => vendor(root, fs), /marker/);
+      assert.throws(() => vendor(root, fs), /marker/u);
       fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
       fs.rmSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"));
-      assert.throws(() => vendor(root, fs), /chunk changed/);
+      assert.throws(() => vendor(root, fs), /chunk changed/u);
     }
   ));
 await test("vendor rejects missing or non-string package versions", () =>
@@ -287,10 +287,10 @@ test("ER compatibility staging preserves explicit fill and refuses missing or dr
     assert.match(fs.readFileSync(source, "utf8"), /fill:at\?o:f,stroke:i/);
     for (const changed of ["changed renderer", "fill:at?o:f,stroke:i fill:at?o:f,stroke:i"]) {
       fs.writeFileSync(source, changed);
-      assert.throws(() => vendor(root, fs), /ER renderer compatibility input changed/);
+      assert.throws(() => vendor(root, fs), /ER renderer compatibility input changed/u);
     }
     fs.rmSync(source);
-    assert.throws(() => vendor(root, fs), /ENOENT/);
+    assert.throws(() => vendor(root, fs), /ENOENT/u);
   }));
 test("source and release builds select targets, checksums and stop on build failures", () =>
   scratch((root, fs) => {
@@ -317,8 +317,8 @@ test("source and release builds select targets, checksums and stop on build fail
     assert.equal(linux.opts.env.GOARCH, "arm64");
     const checksums = fs.readFileSync(join(root, "dist/checksums.txt"), "utf8");
     assert.equal(checksums.trim().split("\n").length, 4);
-    assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/);
-    assert.throws(() => release(root, () => ({ status: 3 }), fs, {}), /exited 3/);
+    assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/u);
+    assert.throws(() => release(root, () => ({ status: 3 }), fs, {}), /exited 3/u);
   }));
 test("test targets run their entries in order with fresh reports and refuse a missing report", () =>
   scratch((root, fs) => {
@@ -406,11 +406,11 @@ test("test targets run their entries in order with fresh reports and refuse a mi
           io,
           clock
         ),
-      /entry lint-format failed: gofmt printed output/
+      /entry lint-format failed: gofmt printed output/u
     );
     assert.throws(
       () => dispatch("test-quick", root, () => ({ status: 0, stdout: "" }), io, clock),
-      /entry lint-format failed: nvim printed no VIMRUNTIME/
+      /entry lint-format failed: nvim printed no VIMRUNTIME/u
     );
     assert.throws(
       () =>
@@ -429,7 +429,7 @@ test("test targets run their entries in order with fresh reports and refuse a mi
           io,
           clock
         ),
-      /entry unit-js failed/
+      /entry unit-js failed/u
     );
     assert.throws(
       () =>
@@ -445,10 +445,10 @@ test("test targets run their entries in order with fresh reports and refuse a mi
         ),
       /entry unit-go failed: go coverage report is stale|ENOENT/
     );
-    assert.throws(() => dispatch("fast", root, run, io, clock), /Unknown command/);
-    assert.throws(() => dispatch("unit", root, run, io, clock), /Unknown command/);
-    assert.throws(() => dispatch("complete", root, run, io, clock), /Unknown command/);
-    assert.throws(() => dispatch("missing", root, run, io, clock), /Unknown/);
+    assert.throws(() => dispatch("fast", root, run, io, clock), /Unknown command/u);
+    assert.throws(() => dispatch("unit", root, run, io, clock), /Unknown command/u);
+    assert.throws(() => dispatch("complete", root, run, io, clock), /Unknown command/u);
+    assert.throws(() => dispatch("missing", root, run, io, clock), /Unknown/u);
     let installed = false;
     dispatch("tools", root, run, io, clock, () => {
       installed = true;
@@ -513,11 +513,11 @@ test("Go coverage merges duplicated package blocks and rejects inconsistent bloc
     reports(fs, root, {
       go: "mode: set\n" + row + " 100 0\n" + row + " 99 1\n",
     });
-    assert.throws(() => checkCoverage(root, 0, fs), /Inconsistent/);
+    assert.throws(() => checkCoverage(root, 0, fs), /Inconsistent/u);
     reports(fs, root, { go: "mode: invalid\n" });
-    assert.throws(() => checkCoverage(root, 0, fs), /mode/);
+    assert.throws(() => checkCoverage(root, 0, fs), /mode/u);
     reports(fs, root, { go: "mode: set\nother.go:1.1,1.2 1 1\n" });
-    assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/);
+    assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/u);
   }));
 test("wiring prints each finding and fails the run, and passes when none is found", () =>
   scratch((root, fs) => {
@@ -545,7 +545,7 @@ test("wiring prints each finding and fails the run, and passes when none is foun
           }),
           clock
         ),
-      /wiring: 1 finding/
+      /wiring: 1 finding/u
     );
     assert.deepEqual(lines, ["scripts/gates.mjs:7 W07 pre-push entry unit"]);
     assert.deepEqual(dispatch("wiring", root, noSubprocess, dispatchIo(fs, { wiring: () => [] }), clock), []);
@@ -633,7 +633,7 @@ test("hermetic-scan runs the scan over the repository and fails on a finding", (
         io({ ...lua, "/repo/test/unit/a.test.mjs": `const x = ${banned};\n` }),
         clock
       ),
-    /hermetic-scan: findings above/
+    /hermetic-scan: findings above/u
   );
   assert.deepEqual(lines, [`test/unit/a.test.mjs:1: banned call ${["Date", ".now("].join("")} in a unit test`]);
 });
@@ -654,7 +654,7 @@ test("a unit gate entry in CI fails when the unshare probe fails, and a local ru
           "--entry",
           "unit-js",
         ]),
-      /entry unit-js failed: network denial unavailable in CI/
+      /entry unit-js failed: network denial unavailable in CI/u
     );
     assert.deepEqual(probes, [["unshare", "-rn", "true"]]);
 
@@ -667,7 +667,7 @@ test("a unit gate entry in CI fails when the unshare probe fails, and a local ru
     assert.throws(
       () =>
         dispatch("gate", root, run, dispatchIo(fs, { out }), clock, undefined, ["pull-request", "--entry", "unit-js"]),
-      /entry unit-js failed/
+      /entry unit-js failed/u
     );
     assert.deepEqual(lines, ["network denial not feasible on this host"]);
   }));
