@@ -184,34 +184,38 @@ test("folders are listed before files in case-insensitive name order", async ({ 
 });
 
 // @scenario specs/behaviours/workspace-access.feature: Excluded folder names are left out of the explorer listing
-test("excluded folder names are left out of the explorer listing", async ({ page }) => {
+test.describe("excluded folder names are left out of the explorer listing", () => {
   for (const folder of excludedFolders) {
-    const server = await goaStart({
-      files: { "visible.md": "v", [folder + "/inside.md"]: "x" },
+    test(`folder ${folder}`, async ({ page }) => {
+      const server = await goaStart({
+        files: { "visible.md": "v", [folder + "/inside.md"]: "x" },
+      });
+      try {
+        await page.goto(server.ready.url);
+        await expect(page.locator("#tree"), folder).toContainText("visible.md");
+        const names = await page.locator("#tree button.entry").allTextContents();
+        expect(names, folder).not.toContain(folder);
+      } finally {
+        expect(await server.stop()).toBe(0);
+      }
     });
-    try {
-      await page.goto(server.ready.url);
-      await expect(page.locator("#tree"), folder).toContainText("visible.md");
-      const names = await page.locator("#tree button.entry").allTextContents();
-      expect(names, folder).not.toContain(folder);
-    } finally {
-      expect(await server.stop()).toBe(0);
-    }
   }
 });
 
 // @scenario specs/behaviours/workspace-access.feature: Excluded folder names are left out of search results
-test("excluded folder names are left out of search results", async ({ request }) => {
+test.describe("excluded folder names are left out of search results", () => {
   for (const folder of excludedFolders) {
-    const server = await goaStart({ files: { [folder + "/target.md"]: "x" } });
-    try {
-      /** @type {unknown} */
-      const result = await (await request.get(goaAt(server.ready, "api/search?q=target"))).json();
-      const paths = searchPaths(result);
-      expect(paths, folder).not.toContain(folder + "/target.md");
-    } finally {
-      expect(await server.stop()).toBe(0);
-    }
+    test(`folder ${folder}`, async ({ request }) => {
+      const server = await goaStart({ files: { [folder + "/target.md"]: "x" } });
+      try {
+        /** @type {unknown} */
+        const result = await (await request.get(goaAt(server.ready, "api/search?q=target"))).json();
+        const paths = searchPaths(result);
+        expect(paths, folder).not.toContain(folder + "/target.md");
+      } finally {
+        expect(await server.stop()).toBe(0);
+      }
+    });
   }
 });
 

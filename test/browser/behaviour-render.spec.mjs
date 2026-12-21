@@ -15,6 +15,14 @@ test.afterAll(async () => {
 });
 
 /**
+ * @param {string} file
+ * @returns {string} The viewer URL for the file.
+ */
+function behaviourRenderAddress(file) {
+  return viewer.address(file);
+}
+
+/**
  * @param {Locator} locator
  * @returns {Promise<number | false>} Whether the image is loaded.
  */
@@ -32,16 +40,18 @@ const behaviourRenderGrant = (context, page) =>
   });
 
 // @scenario specs/behaviours/markdown-and-code.feature: A Markdown file is shown as a rendered document
-test("behaviour render: notes.md and guide.markdown show their headings rendered", async ({ page }) => {
+test.describe("behaviour render: notes.md and guide.markdown show their headings rendered", () => {
   /** @type {Array<[string, string]>} */
   const documents = [
     ["notes.md", "Notes heading"],
     ["guide.markdown", "Guide heading"],
   ];
   for (const [file, heading] of documents) {
-    await page.goto(viewer.address(file));
-    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-    await expect(page.locator("article")).not.toContainText("# " + heading);
+    test(`${file} renders ${heading}`, async ({ page }) => {
+      await page.goto(behaviourRenderAddress(file));
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      await expect(page.locator("article")).not.toContainText("# " + heading);
+    });
   }
 });
 
@@ -66,16 +76,18 @@ test("behaviour render: a local link opens its file in the panel on the same vie
 });
 
 // @scenario specs/behaviours/markdown-and-code.feature: A local link resolves from its document or from the workspace root
-test("behaviour render: links from docs/guide.md open plan.md and notes/todo.md", async ({ page }) => {
+test.describe("behaviour render: links from docs/guide.md open plan.md and notes/todo.md", () => {
   /** @type {Array<[string, string]>} */
   const links = [
     ["Up", "plan.md"],
     ["Root", "notes/todo.md"],
   ];
   for (const [name, target] of links) {
-    await page.goto(viewer.address("docs/guide.md"));
-    await page.getByRole("link", { name, exact: true }).click();
-    await expect(page.locator(".file-title")).toHaveText(target);
+    test(`${name} opens ${target}`, async ({ page }) => {
+      await page.goto(behaviourRenderAddress("docs/guide.md"));
+      await page.getByRole("link", { name, exact: true }).click();
+      await expect(page.locator(".file-title")).toHaveText(target);
+    });
   }
 });
 
@@ -309,18 +321,20 @@ test("behaviour render: diagram labels are drawn in Source Sans 3 at weight 600"
 });
 
 // @scenario specs/behaviours/mermaid.feature: Diagram text colour follows the light or dark theme
-test("behaviour render: diagram text follows the light and dark theme", async ({ page }) => {
+test.describe("behaviour render: diagram text follows the light and dark theme", () => {
   /** @type {Array<["light" | "dark", string]>} */
   const colours = [
     ["light", "rgb(36, 41, 47)"],
     ["dark", "rgb(224, 232, 242)"],
   ];
   for (const [mode, colour] of colours) {
-    await page.emulateMedia({ colorScheme: mode });
-    await page.goto(viewer.address("diagram.md"));
-    const label = page.locator(".mermaid .nodeLabel", { hasText: "Start" });
-    await expect(label).toBeVisible();
-    await expect.poll(() => label.evaluate((element) => getComputedStyle(element).color)).toBe(colour);
+    test(`${mode} diagram text is ${colour}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: mode });
+      await page.goto(behaviourRenderAddress("diagram.md"));
+      const label = page.locator(".mermaid .nodeLabel", { hasText: "Start" });
+      await expect(label).toBeVisible();
+      await expect.poll(() => label.evaluate((element) => getComputedStyle(element).color)).toBe(colour);
+    });
   }
 });
 
