@@ -307,7 +307,9 @@ export async function boot(host) {
     } catch (error) {
       content.replaceChildren(message(errorMessage(error), true));
     }
-    if (revision !== treeRevision) return;
+    if (revision !== treeRevision) {
+      return;
+    }
     const parent = tree.parentElement;
     if (!parent) throw new Error("Viewer tree has no parent");
     const scroll = parent.scrollTop;

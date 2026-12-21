@@ -5,6 +5,18 @@ import { dialogIsOpen, openBehaviourFile, withBehaviourViewer } from "./behaviou
 
 /** @import { Page } from "@playwright/test" */
 
+const EXPECTED_MIN_DEBOUNCE_MS = 120;
+const VALID_QUERY_INPUT_LENGTH = 256;
+const EXPECTED_SENT_QUERY_LENGTH = 256;
+const OVERSIZED_QUERY_INPUT_LENGTH = 257;
+const OVERSIZED_QUERY_SETTLE_MS = 400;
+const BULK_FILENAME_DIGITS = 5;
+const RESULT_FIXTURE_FILE_COUNT = 60;
+const RESULT_FILENAME_DIGITS = 2;
+const EXPECTED_RESULT_LIMIT = 50;
+const ARROW_KEY_PRESSES = 4;
+const LATE_RESULT_SETTLE_MS = 300;
+
 /**
  * @param {Page} page
  * @returns The finder input locator.
@@ -122,7 +134,7 @@ export const finder = {
       await searchFor(page, "notes");
       assert.equal(await finderStatus(page).textContent(), "Waiting to search…");
       const request = await page.waitForRequest((candidate) => candidate.url().includes("api/search?"));
-      assert.ok(Date.now() - typed >= 120, "the search waits for the debounce");
+      assert.ok(Date.now() - typed >= EXPECTED_MIN_DEBOUNCE_MS, "the search waits for the debounce");
       assert.equal(new URL(request.url()).searchParams.get("q"), "notes");
       await waitForStatus(page, "Searching…");
       release();
@@ -143,15 +155,15 @@ export const finder = {
         }
       });
       await openFinder(page);
-      await searchFor(page, "x".repeat(256));
+      await searchFor(page, "x".repeat(VALID_QUERY_INPUT_LENGTH));
       await waitForStatus(page, "No matching files.");
       assert.equal(sent.length, 1);
       const [firstRequest] = sent;
       assert.ok(firstRequest);
-      assert.equal(new URL(firstRequest).searchParams.get("q")?.length, 256);
-      await searchFor(page, "x".repeat(257));
+      assert.equal(new URL(firstRequest).searchParams.get("q")?.length, EXPECTED_SENT_QUERY_LENGTH);
+      await searchFor(page, "x".repeat(OVERSIZED_QUERY_INPUT_LENGTH));
       await waitForStatus(page, "Search queries can contain at most 256 characters.");
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(OVERSIZED_QUERY_SETTLE_MS);
       assert.equal(sent.length, 1, "the 257-character query is never sent");
     });
   },
@@ -257,7 +269,10 @@ export const finder = {
   // The scan's two-second limit cannot be forced from a browser run and is proven only by the Go unit test.
   async scanLimits(page) {
     const bulk = Object.fromEntries(
-      Array.from({ length: 50_001 }, (_, index) => [`bulk/entry-${String(index).padStart(5, "0")}.txt`, "x"])
+      Array.from({ length: 50_001 }, (_, index) => [
+        `bulk/entry-${String(index).padStart(BULK_FILENAME_DIGITS, "0")}.txt`,
+        "x",
+      ])
     );
     await withBehaviourViewer({ files: { ...bulk, "doc.md": "# Doc\n" }, initial: "doc.md" }, async (viewer) => {
       await openBehaviourFile(page, viewer, "doc.md");
@@ -315,15 +330,15 @@ export const finder = {
   async fiftyResults(page) {
     /** @type {Record<string, string>} */
     const files = { "doc.md": "# Doc\n" };
-    for (let index = 0; index < 60; index += 1) {
-      files[`report-${String(index).padStart(2, "0")}.md`] = "# Report\n";
+    for (let index = 0; index < RESULT_FIXTURE_FILE_COUNT; index += 1) {
+      files[`report-${String(index).padStart(RESULT_FILENAME_DIGITS, "0")}.md`] = "# Report\n";
     }
     await withBehaviourViewer({ files, initial: "doc.md" }, async (viewer) => {
       await openBehaviourFile(page, viewer, "doc.md");
       await openFinder(page);
       await searchFor(page, "report");
       await waitForStatus(page, "50 files found; results may be incomplete.");
-      assert.equal((await listedPaths(page)).length, 50);
+      assert.equal((await listedPaths(page)).length, EXPECTED_RESULT_LIMIT);
     });
   },
 
@@ -334,7 +349,7 @@ export const finder = {
       await openFinder(page);
       await searchFor(page, "md");
       await waitForStatus(page, "3 files found.");
-      for (let press = 0; press < 4; press += 1) {
+      for (let press = 0; press < ARROW_KEY_PRESSES; press += 1) {
         await page.keyboard.press("ArrowDown");
       }
       const selected = () =>
@@ -429,7 +444,7 @@ export const finder = {
       await searchFor(page, "plan");
       await waitForStatus(page, "No matching files.");
       release();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(LATE_RESULT_SETTLE_MS);
       assert.deepEqual(await listedPaths(page), []);
       assert.equal(await finderStatus(page).textContent(), "No matching files.");
       await page.unroute("**/api/search?**");

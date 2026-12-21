@@ -7,6 +7,13 @@ import { createFixture } from "./process.mjs";
 
 /** @import { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test" */
 
+const EXPECTED_HTTP_OK = 200;
+const EXPECTED_FONT_FACE_COUNT = 4;
+const SIDEBAR_DRAG_DISTANCE_PX = 50;
+const EXPECTED_DRAGGED_SIDEBAR_PX = 322;
+const EXPECTED_DEFAULT_SIDEBAR_PX = 272;
+const SIDEBAR_DRAG_START_PX = 272;
+
 const behaviourCurrent = "zz-selected/nested/current.md";
 
 // These journeys keep the initial stream refresh from changing their observed scroll state.
@@ -293,7 +300,7 @@ test("behaviour viewer shell: a file view ends with a Download file link that fe
       throw new Error("Expected download link address");
     }
     const response = await request.get(new URL(href, page.url()).href);
-    expect(response.status()).toBe(200);
+    expect(response.status()).toBe(EXPECTED_HTTP_OK);
     expect(response.headers()["content-disposition"]).toMatch(/^attachment/u);
   } finally {
     await session.close();
@@ -375,10 +382,10 @@ test("behaviour viewer shell: every font face the page uses is served from the v
         await globalThis.document.fonts.load(face);
       }
     });
-    await expect.poll(() => faces.length).toBeGreaterThanOrEqual(4);
+    await expect.poll(() => faces.length).toBeGreaterThanOrEqual(EXPECTED_FONT_FACE_COUNT);
     for (const face of faces) {
       expect(new URL(face.url()).origin).toBe(session.viewer.origin);
-      expect(face.status()).toBe(200);
+      expect(face.status()).toBe(EXPECTED_HTTP_OK);
     }
   } finally {
     await session.close();
@@ -638,9 +645,9 @@ test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pi
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-    await behaviourDrag(page, 50);
+    await behaviourDrag(page, SIDEBAR_DRAG_DISTANCE_PX);
     await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "322");
-    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
+    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(EXPECTED_DRAGGED_SIDEBAR_PX, 0);
   } finally {
     await session.close();
   }
@@ -656,11 +663,11 @@ test("behaviour explorer sidebar: double-clicking the right edge restores the 27
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-    await behaviourDrag(page, 50);
-    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
+    await behaviourDrag(page, SIDEBAR_DRAG_DISTANCE_PX);
+    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(EXPECTED_DRAGGED_SIDEBAR_PX, 0);
     await page.locator("#sidebar-resizer").dblclick();
     await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "272");
-    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(272, 0);
+    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(EXPECTED_DEFAULT_SIDEBAR_PX, 0);
   } finally {
     await session.close();
   }
@@ -684,7 +691,7 @@ test("behaviour explorer sidebar: the width stops at 176 pixels and at the small
       await page.setViewportSize({ width: row.window, height: 800 });
       await page.goto(behaviourAt(session, behaviourCurrent));
       await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-      await behaviourDrag(page, row.target - 272);
+      await behaviourDrag(page, row.target - SIDEBAR_DRAG_START_PX);
       await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
       await context.close();
     }
@@ -758,11 +765,11 @@ test("behaviour explorer sidebar: a dragged width of 322 pixels is kept after th
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-    await behaviourDrag(page, 50);
-    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
+    await behaviourDrag(page, SIDEBAR_DRAG_DISTANCE_PX);
+    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(EXPECTED_DRAGGED_SIDEBAR_PX, 0);
     await page.reload();
     await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "322");
-    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(322, 0);
+    await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(EXPECTED_DRAGGED_SIDEBAR_PX, 0);
   } finally {
     await session.close();
   }
@@ -782,7 +789,7 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
       await page.evaluate((value) => globalThis.localStorage.setItem("media-glance.sidebar-width", value), saved);
       await page.reload();
       await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "272");
-      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(272, 0);
+      await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(EXPECTED_DEFAULT_SIDEBAR_PX, 0);
     }
   } finally {
     await session.close();

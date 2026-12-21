@@ -363,6 +363,44 @@ void test("changes that arrive during a refresh cause exactly one more refresh a
   assert.equal(treeRequests(f), base0 + EXPECTED_COALESCED_REQUESTS, "no further refresh runs");
 });
 
+void test("disposing during a held tree refresh prevents nested requests and preserves the visible tree", async () => {
+  const f = watchFixture({
+    files: {
+      "docs/guide.md": {
+        html: "<h1>Guide</h1>",
+        kind: "markdown",
+        name: "guide.md",
+        path: "docs/guide.md",
+        url: "api/raw?path=docs/guide.md",
+      },
+    },
+    selected: "docs/guide.md",
+    tree: (path) =>
+      path === ""
+        ? [{ kind: "directory", name: "docs", path: "docs", size: 0 }]
+        : [{ kind: "file", name: "guide.md", path: "docs/guide.md", size: 1 }],
+  });
+  const app = await boot(f.w);
+  const tree = f.w.document.querySelector("#tree");
+  assert.ok(tree, "Expected the visible tree");
+  const originalTree = tree.textContent;
+  /** @type {PromiseWithResolvers<void>} */
+  const gate = Promise.withResolvers();
+  f.gate = gate.promise;
+  const requestsBefore = treeRequests(f);
+  const pending = app.refresh();
+  await settle();
+  assert.equal(treeRequests(f), requestsBefore + 1, "the held root request started");
+  const requestsAtDispose = treeRequests(f);
+  app.dispose();
+  f.gate = null;
+  gate.resolve();
+  await pending;
+  assert.equal(treeRequests(f), requestsAtDispose, "disposed refresh must not request nested folders");
+  assert.equal(tree.textContent, originalTree, "disposed refresh must not replace the visible tree");
+  f.w.close();
+});
+
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
 void test("a refresh keeps the sidebar scroll position", async () => {
   const f = watchFixture({

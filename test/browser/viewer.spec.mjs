@@ -5,6 +5,14 @@ import { expect, test } from "@playwright/test";
 import { captureMediaSnapshot, mediaFitReady, mediaViewerBrowserSpec, requireNativeMathML } from "./journey.mjs";
 import { createFixture } from "./process.mjs";
 
+const SIDEBAR_DRAG_INPUT_PX = 80;
+const EXPECTED_SIDEBAR_DRAG_GROWTH_PX = 80;
+const SIDEBAR_EDGE_PADDING_PX = 2;
+const EXPECTED_MINIMUM_SIDEBAR_PX = 176;
+const SIDEBAR_SECOND_DRAG_INPUT_PX = 124;
+const EXPECTED_SECOND_SIDEBAR_PX = 300;
+const FIXTURE_WATCHDOG_MS = 115_000;
+
 /** @import { Page } from "@playwright/test" */
 
 /**
@@ -78,7 +86,7 @@ test("fixture information requires a loopback viewer URL", async ({ page }) => {
 
 test("focused workspace media, external saves, zoom and lifecycle", async ({ page }) => {
   const fixture = createFixture(resolve("build/media-glance"));
-  const watchdog = setTimeout(() => fixture.child.kill("SIGTERM"), 115_000);
+  const watchdog = setTimeout(() => fixture.child.kill("SIGTERM"), FIXTURE_WATCHDOG_MS);
   try {
     const ready = await fixture.ready;
     await page.goto(ready.fixtureUrl);
@@ -432,25 +440,25 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
     const initial = await width();
     await expect(handle).toHaveAttribute("aria-valuenow", String(initial));
 
-    await dragTo((await handleX()) + 80);
-    await expect.poll(width).toBeCloseTo(initial + 80, 0);
+    await dragTo((await handleX()) + SIDEBAR_DRAG_INPUT_PX);
+    await expect.poll(width).toBeCloseTo(initial + EXPECTED_SIDEBAR_DRAG_GROWTH_PX, 0);
     expect(await scrollTop()).toBe(before);
     expect(await page.evaluate(() => globalThis.localStorage.getItem("media-glance.sidebar-width"))).toBe(
-      String(initial + 80)
+      String(initial + EXPECTED_SIDEBAR_DRAG_GROWTH_PX)
     );
 
-    await dragTo(viewport - 2);
+    await dragTo(viewport - SIDEBAR_EDGE_PADDING_PX);
     await expect.poll(width).toBeCloseTo(maximum, 0);
     expect(await scrollTop()).toBe(before);
 
     await dragTo(0);
-    await expect.poll(width).toBeCloseTo(176, 0);
+    await expect.poll(width).toBeCloseTo(EXPECTED_MINIMUM_SIDEBAR_PX, 0);
 
-    await dragTo((await handleX()) + 124);
-    await expect.poll(width).toBeCloseTo(300, 0);
+    await dragTo((await handleX()) + SIDEBAR_SECOND_DRAG_INPUT_PX);
+    await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
     await page.reload();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
-    await expect.poll(width).toBeCloseTo(300, 0);
+    await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
 
     await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "collapsed");
@@ -458,7 +466,7 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
     await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     await expect(handle).toBeVisible();
-    await expect.poll(width).toBeCloseTo(300, 0);
+    await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
   } finally {
     const stopped = await fixture.stop();
     expect(stopped.code, stopped.stderr).toBe(0);
