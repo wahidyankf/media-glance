@@ -147,7 +147,7 @@ test("behaviour watch: a stream that opens again refreshes the tree and the open
     await expect(page.locator("#status")).toHaveText("Live");
     const filesBefore = watchCount(sent, "api/file");
     // Expanding the folder opens a new stream, and each stream that opens refreshes the page.
-    const docsFolder = page.locator("#tree .folder").filter({ hasText: /^docs$/ });
+    const docsFolder = page.locator("#tree .folder").filter({ hasText: /^docs$/u });
     await expect(docsFolder).toBeVisible();
     await docsFolder.click();
     await expect.poll(() => watchCount(sent, "api/file")).toBeGreaterThan(filesBefore);
@@ -280,9 +280,9 @@ test("behaviour watch: a refresh keeps an image zoom level", async ({ page }) =>
   try {
     const sent = watchRequests(page);
     await page.goto(watchPage(viewer.ready, "pic.png"));
-    await expect(page.getByRole("button", { name: /^Zoom in / })).toBeVisible();
-    await page.getByRole("button", { name: /^Zoom in / }).click();
-    await page.getByRole("button", { name: /^Zoom in / }).click();
+    await expect(page.getByRole("button", { name: /^Zoom in /u })).toBeVisible();
+    await page.getByRole("button", { name: /^Zoom in /u }).click();
+    await page.getByRole("button", { name: /^Zoom in /u }).click();
     const percent = page.locator('[aria-label="Zoom relative to fit"]');
     const zoomed = await percent.textContent();
     if (zoomed === null) {
@@ -305,7 +305,7 @@ test("behaviour watch: a refresh keeps an image in its expanded view", async ({ 
   try {
     const sent = watchRequests(page);
     await page.goto(watchPage(viewer.ready, "pic.png"));
-    await page.getByRole("button", { name: /^Expand / }).click();
+    await page.getByRole("button", { name: /^Expand /u }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     const files = watchCount(sent, "api/file");
     await watchWrite(viewer, "other.md", "# Other\n");
@@ -324,7 +324,7 @@ test("behaviour watch: a folder expanded in the explorer reports changes saved i
     const sent = watchRequests(page);
     await page.goto(watchPage(viewer.ready));
     await expect(page.locator("#status")).toHaveText("Live");
-    const docsFolder = page.locator("#tree .folder").filter({ hasText: /^docs$/ });
+    const docsFolder = page.locator("#tree .folder").filter({ hasText: /^docs$/u });
     await expect(docsFolder).toBeVisible();
     await docsFolder.click();
     await expect

@@ -131,7 +131,7 @@ test("behaviour render: a mailto link keeps its address and opens no new tab", a
 test("behaviour render: the local image loads from the workspace file beside the document folder", async ({ page }) => {
   await page.goto(viewer.address("docs/guide.md"));
   const image = page.locator('article img[alt="Logo"]');
-  await expect(image).toHaveAttribute("src", /path=img%2Flogo\.png/);
+  await expect(image).toHaveAttribute("src", /path=img%2Flogo\.png/u);
   await expect.poll(() => behaviourRenderLoaded(image)).toBe(1);
 });
 

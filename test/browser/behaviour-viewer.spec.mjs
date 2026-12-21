@@ -286,7 +286,7 @@ test("behaviour viewer shell: a file view ends with a Download file link that fe
     }
     const response = await request.get(new URL(href, page.url()).href);
     expect(response.status()).toBe(200);
-    expect(response.headers()["content-disposition"]).toMatch(/^attachment/);
+    expect(response.headers()["content-disposition"]).toMatch(/^attachment/u);
   } finally {
     await session.close();
   }
@@ -469,7 +469,7 @@ test("behaviour explorer sidebar: clicking a file opens it and marks it as the c
   const session = await behaviourSession(request);
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
-    await page.locator("#tree button", { hasText: /^hello\.py$/ }).click();
+    await page.locator("#tree button", { hasText: /^hello\.py$/u }).click();
     await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/hello.py");
     await expect(page.locator('#tree [aria-current="page"]')).toHaveText("hello.py");
   } finally {
@@ -489,7 +489,10 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
       "aria-expanded",
       "true"
     );
-    await expect(page.locator("#tree button.folder", { hasText: /^nested$/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#tree button.folder", { hasText: /^nested$/u })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
     const current = page.locator('#tree [aria-current="page"]');
     await expect(current).toBeVisible();
     await expect
@@ -880,7 +883,7 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
       .locator(".media-viewer")
       .filter({ has: page.locator("img") })
       .first();
-    await image.getByRole("button", { name: /^Zoom in / }).click();
+    await image.getByRole("button", { name: /^Zoom in /u }).click();
     const zoom = await image.locator("output").textContent();
     if (zoom === null) {
       throw new Error("Expected image zoom text");

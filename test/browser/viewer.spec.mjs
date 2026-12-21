@@ -234,7 +234,7 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       .locator(".media-viewer")
       .filter({ has: page.locator("img") })
       .first();
-    await image.getByRole("button", { name: /^Zoom in / }).click();
+    await image.getByRole("button", { name: /^Zoom in /u }).click();
     const zoom = await image.locator("output").textContent();
     if (zoom === null) {
       throw new Error("Expected image zoom text");
