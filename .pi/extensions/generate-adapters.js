@@ -24,6 +24,8 @@ export default function (pi, run = execFile) {
         run("bash", [script], { timeout: 120000 }, (_error, _out, stderr) => resolve(stderr.trim()));
       }
     );
-    if (warning && ctx.hasUI) ctx.ui.notify(warning, "warning");
+    if (warning && ctx.hasUI) {
+      ctx.ui.notify(warning, "warning");
+    }
   });
 }

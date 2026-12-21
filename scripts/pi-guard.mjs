@@ -26,7 +26,9 @@ const spaces = /[\u{a0}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]/gu;
  */
 function opened(path, io) {
   const plain = path.replace(spaces, " ").replace(/^@/, "");
-  if (plain === "~" || plain.startsWith("~/")) return join(io.homedir(), plain.slice(2));
+  if (plain === "~" || plain.startsWith("~/")) {
+    return join(io.homedir(), plain.slice(2));
+  }
   return plain.startsWith("file://") ? fileURLToPath(plain) : plain;
 }
 
@@ -41,7 +43,9 @@ function physical(path, io) {
   let parent = path;
   while (!io.existsSync(parent)) {
     const next = dirname(parent);
-    if (next === parent) return path;
+    if (next === parent) {
+      return path;
+    }
     rest.unshift(basename(parent));
     parent = next;
   }
@@ -79,11 +83,12 @@ const endpointNames = new Map([
 function refusal(tool, input) {
   const known = declared.get(tool);
   const extra = known ? Object.keys(input).filter((name) => !known.includes(name)) : [];
-  if (extra.length)
+  if (extra.length) {
     return (
       `Repository policy refuses arguments that Pi's ${tool} tool does not declare: ${extra.join(", ")}. ` +
       "Remove them."
     );
+  }
   const { glob } = input;
   const excludes = glob === undefined || (typeof glob === "string" && (glob === "" || glob.startsWith("!")));
   return tool === "grep" && !excludes
@@ -105,11 +110,17 @@ function refusal(tool, input) {
 function subject(root, cwd, tool, input, io) {
   if (shells.has(tool)) {
     const { command } = input;
-    if (typeof command !== "string") throw new TypeError("Expected a string command");
+    if (typeof command !== "string") {
+      throw new TypeError("Expected a string command");
+    }
     return { command: command.replace(/["']/g, "") };
   }
-  if (!declared.has(tool)) return input;
-  if (typeof input.path !== "string") return {};
+  if (!declared.has(tool)) {
+    return input;
+  }
+  if (typeof input.path !== "string") {
+    return {};
+  }
   const path = resolve(cwd, opened(input.path, io));
   return {
     path: relative(root, path),
@@ -130,7 +141,9 @@ export function judge(root, cwd, tool, input, io = hostIo) {
   const refused = "Repository secret policy could not judge this call; tool refused.";
   try {
     const early = refusal(tool, input);
-    if (early) return early;
+    if (early) {
+      return early;
+    }
     // tool_name comes last, because the endpoint reads the last one; whitespace is flattened, so that a name after a
     // line break or tab is still a word of its own.
     const payload = JSON.stringify(
@@ -146,7 +159,9 @@ export function judge(root, cwd, tool, input, io = hostIo) {
       encoding: "utf8",
       timeout: 30000,
     });
-    if (run.error || run.status !== 0) return refused;
+    if (run.error || run.status !== 0) {
+      return refused;
+    }
     return run.stdout.trim();
   } catch {
     return refused;
