@@ -299,6 +299,54 @@ void test("behaviour viewer shell: the status reads Unavailable and the panel sh
   f.close();
 });
 
+void test("viewer reports an unavailable workspace when its label element is missing", async () => {
+  const f = behaviourShellWindow();
+  requiredValue(f.w.document.querySelector("#workspace")).remove();
+  const app = await boot(f.w);
+  assert.equal(requiredValue(f.w.document.querySelector("#status")).textContent, "Unavailable");
+  assert.match(requiredValue(f.w.document.querySelector("#panel")).textContent, /Viewer workspace label is missing/u);
+  app.dispose();
+  f.close();
+});
+
+void test("disposing during a failed startup does not show a stale error or subscribe", async () => {
+  const f = behaviourShellWindow();
+  /** @type {PromiseWithResolvers<Response>} */
+  const request = Promise.withResolvers();
+  f.w.fetch = () => request.promise;
+  const pending = boot(f.w);
+  f.w.dispatchEvent(new f.w.Event("pagehide"));
+  request.reject(new Error("late startup failure"));
+  const app = await pending;
+  assert.notEqual(requiredValue(f.w.document.querySelector("#status")).textContent, "Unavailable");
+  assert.equal(f.streams.length, 0);
+  app.dispose();
+  f.close();
+});
+
+void test("a click dispatched from panel text is ignored without navigation", async () => {
+  const f = behaviourShellWindow();
+  const app = await boot(f.w);
+  const panel = requiredValue(f.w.document.querySelector("#panel"));
+  const text = f.w.document.createTextNode("plain text");
+  panel.append(text);
+  const requestsBefore = [...f.requests];
+  /** @type {string[]} */
+  const errors = [];
+  f.w.addEventListener("error", (event) => {
+    errors.push(event.message);
+    event.preventDefault();
+  });
+  const click = new f.w.MouseEvent("click", { bubbles: true, cancelable: true });
+  text.dispatchEvent(click);
+  await behaviourShellSettle();
+  assert.equal(click.defaultPrevented, false);
+  assert.deepEqual(f.requests, requestsBefore);
+  assert.deepEqual(errors, []);
+  app.dispose();
+  f.close();
+});
+
 // @scenario specs/behaviours/viewer-shell.feature: With no file open the panel asks the reader to choose one
 void test("behaviour viewer shell: with no file open the panel reads Choose a file from the sidebar.", async () => {
   const f = behaviourShellWindow();

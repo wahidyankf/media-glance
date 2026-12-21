@@ -246,7 +246,9 @@ export function dispatch(
   });
   if (command === "tools") return tools(root);
   if (command === "setup") return exec("git", ["config", "core.hooksPath", ".husky"]);
-  if (command === "vendor") return vendor(root, fsIo);
+  if (command === "vendor") {
+    return vendor(root, fsIo);
+  }
   if (command === "vulncheck") return vulncheck(root, { run, env: host.env });
   if (command === "build") {
     vendor(root, fsIo);

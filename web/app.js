@@ -890,7 +890,9 @@ export async function boot(host) {
   panel.addEventListener(
     "click",
     (event) => {
-      if (!(event.target instanceof host.Element)) return;
+      if (!(event.target instanceof host.Element)) {
+        return;
+      }
       const link = event.target.closest("a[data-file]");
       if (
         !(link instanceof host.HTMLAnchorElement) ||
@@ -940,13 +942,17 @@ export async function boot(host) {
       return controller;
     }
     const workspace = document.querySelector("#workspace");
-    if (!workspace) throw new Error("Viewer workspace label is missing");
+    if (!workspace) {
+      throw new Error("Viewer workspace label is missing");
+    }
     workspace.textContent = info.root.split("/").filter(Boolean).at(-1) ?? "";
     document.title = `${info.root.split("/").filter(Boolean).at(-1)} · Workspace media`;
     await Promise.all([refreshTree(true), display(false, decodeURIComponent(location.hash.slice(1)))]);
     subscribe();
   } catch (error) {
-    if (disposed) return controller;
+    if (disposed) {
+      return controller;
+    }
     status.textContent = "Unavailable";
     panel.replaceChildren(message(errorMessage(error), true));
   }

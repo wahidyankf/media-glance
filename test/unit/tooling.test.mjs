@@ -227,6 +227,16 @@ void test("inventory is recursive and ignores generated vendor; subprocesses fai
     assert.throws(() => checked("x", [], {}, () => ({ error: new Error("spawn") })), /spawn/u);
     assert.throws(() => checked("x", [], {}, () => ({ status: null })), /without a status/u);
   }));
+void test("vendor command stages the pinned Mermaid declarations", () =>
+  scratch((root, fs) => {
+    vendorFixture(fs, root);
+    dispatch("vendor", root, noSubprocess, dispatchIo(fs, {}), clock);
+    assert.equal(
+      fs.readFileSync(join(root, "web/vendor/mermaid.esm.min.d.mts"), "utf8"),
+      'export { default } from "mermaid";\n'
+    );
+  }));
+
 void test("vendor stages only the selected Mermaid graph with patched exact KaTeX", () =>
   scratch(
     (
