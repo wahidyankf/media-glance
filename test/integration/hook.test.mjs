@@ -5,6 +5,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
+/**
+ * @param {string} name - Command name.
+ * @param {readonly string[]} args - Command arguments.
+ * @param {string} cwd - Fixture directory.
+ * @returns {string} Redacted output.
+ */
 function command(name, args, cwd) {
   const result = spawnSync(name, args, { cwd, encoding: "utf8" });
   assert.equal(result.status, 0, redact(result.stderr));
@@ -18,9 +24,19 @@ function command(name, args, cwd) {
 // The helper below keeps the marker out of any message a failing assertion prints.
 const marker = ["ghp", "_", "8nW3cP6aB", "4yL9dU2xD", "7eS0qJ5rG", "1tM8vK3fZ"].join("");
 
+/**
+ * @param {string} text - Fixture output.
+ * @returns {string} Redacted output.
+ */
 function redact(text) {
   return text.split(marker).join("<canary>");
 }
+
+/**
+ * @param {string} text - Command fragment.
+ * @returns {(command: string) => boolean} Command matcher.
+ */
+const includes = (text) => (command) => command.includes(text);
 
 test("installed pre-push hook refuses a pushed leak and accepts a clean follow-up", () => {
   const root = mkdtempSync(join(tmpdir(), "media-glance-git path-"));
@@ -28,7 +44,6 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
   const remote = join(root, "remote.git");
   mkdirSync(repo);
   try {
-    command("git", ["init", "--bare", "--initial-branch=main", remote], root);
     command("git", ["init", "--initial-branch=main"], repo);
     command("git", ["config", "user.name", "Synthetic fixture"], repo);
     command("git", ["config", "user.email", "fixture@example.invalid"], repo);
@@ -38,8 +53,8 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
     writeFileSync(join(repo, "README.md"), "Synthetic hook fixture.\n");
     command("git", ["add", "."], repo);
     command("git", ["commit", "-m", "chore: synthetic fixture"], repo);
+    command("git", ["clone", "--bare", repo, remote], root);
     command("git", ["remote", "add", "origin", remote], repo);
-    command("git", ["push", "--no-verify", "origin", "main"], repo);
     const initial = command("git", ["rev-parse", "HEAD"], repo);
     command(process.execPath, ["scripts/cli.mjs", "setup"], repo);
     assert.equal(command("git", ["config", "core.hooksPath"], repo), ".husky");
@@ -74,6 +89,11 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
 // Runs one hook with fixture git and node commands on PATH. The fixture node
 // logs the arguments and any standard input it receives, then exits with the
 // status the case names, so the hook's dispatch and its failure are observable.
+/**
+ * @param {string} hookName - Hook to run.
+ * @param {{args?: string[], stdin?: string, exit?: number}} options - Fixture options.
+ * @returns {{status: number | null, dispatched: string}} Result and dispatch.
+ */
 function runHook(hookName, { args = [], stdin = "", exit = 0 }) {
   const root = mkdtempSync(join(tmpdir(), "media-glance-hook-"));
   const bin = join(root, "bin");
@@ -113,6 +133,7 @@ test("every hook is a one-line caller of the gate runner", () => {
     const text = readFileSync(resolve(".husky", hook), "utf8");
     const calls = text.split("\n").filter((line) => line.includes("cli.mjs"));
     assert.equal(calls.length, 1, hook);
+    assert.ok(calls[0]);
     assert.match(calls[0], new RegExp(`^node scripts/cli.mjs gate ${hook}`), hook);
     assert.ok(!text.includes("npm run"), `${hook} must not run a script directly`);
   }
@@ -170,31 +191,16 @@ test("lint-staged pins Oxc tooling and formats staged sources and documents", ()
   const staged = pkg["lint-staged"];
   assert.ok(staged, "package.json must declare a lint-staged map");
   for (const pattern of ["*.{js,mjs,cjs,json,css,html}", "*.{md,yml,yaml}"])
-    assert.ok(
-      staged[pattern].some((command) => command.includes("oxfmt")),
-      `staged ${pattern} files must be formatted with oxfmt`
-    );
-  assert.ok(
-    staged["*.go"].some((command) => command.includes("gofmt -w")),
-    "staged go sources must be formatted with gofmt"
-  );
-  assert.ok(
-    staged["*.sh"].some((command) => command.includes("shfmt -w")),
-    "staged shell scripts must be formatted with shfmt"
-  );
+    assert.ok(staged[pattern].some(includes("oxfmt")), `staged ${pattern} files must be formatted with oxfmt`);
+  assert.ok(staged["*.go"].some(includes("gofmt -w")), "staged go sources must be formatted with gofmt");
+  assert.ok(staged["*.sh"].some(includes("shfmt -w")), "staged shell scripts must be formatted with shfmt");
   for (const hook of [".husky/pre-commit", ".husky/pre-push"])
-    assert.ok(
-      staged[hook].some((command) => command.includes("shfmt -w")),
-      `extensionless hook ${hook} must be formatted with shfmt`
-    );
+    assert.ok(staged[hook].some(includes("shfmt -w")), `extensionless hook ${hook} must be formatted with shfmt`);
   assert.ok(
-    staged["go.mod"].some((command) => command.includes("go mod edit -fmt")),
+    staged["go.mod"].some(includes("go mod edit -fmt")),
     "staged go module files must be formatted with go mod edit"
   );
-  assert.ok(
-    staged["*.lua"].some((command) => command.includes("stylua")),
-    "staged lua sources must be formatted with stylua"
-  );
+  assert.ok(staged["*.lua"].some(includes("stylua")), "staged lua sources must be formatted with stylua");
 });
 
 test("commitlint pins conventional config for commit messages", () => {
