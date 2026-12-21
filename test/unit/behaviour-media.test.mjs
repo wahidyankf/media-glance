@@ -157,7 +157,9 @@ test("Zoom stops at 800 percent after ten zoom-ins and at 25 percent after ten z
   for (const [label, times, readout] of zoomCases) {
     const f = mediaFixture();
     mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
-    for (let press = 0; press < times; press += 1) behaviourMediaButton(f, label).click();
+    for (let press = 0; press < times; press += 1) {
+      behaviourMediaButton(f, label).click();
+    }
     assert.equal(behaviourMediaReadout(f), readout, label);
     f.close();
   }
@@ -177,10 +179,14 @@ test("The zoom readout starts at 100 percent and shows 125 percent after one zoo
 test("The zoom-out button is disabled at 25 percent and the zoom-in button at 800 percent", () => {
   const f = mediaFixture();
   mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
-  for (let press = 0; press < 10; press += 1) behaviourMediaButton(f, "Zoom out Example").click();
+  for (let press = 0; press < 10; press += 1) {
+    behaviourMediaButton(f, "Zoom out Example").click();
+  }
   assert.equal(behaviourMediaButton(f, "Zoom out Example").disabled, true);
   assert.equal(behaviourMediaButton(f, "Zoom in Example").disabled, false);
-  for (let press = 0; press < 20; press += 1) behaviourMediaButton(f, "Zoom in Example").click();
+  for (let press = 0; press < 20; press += 1) {
+    behaviourMediaButton(f, "Zoom in Example").click();
+  }
   assert.equal(behaviourMediaButton(f, "Zoom in Example").disabled, true);
   assert.equal(behaviourMediaButton(f, "Zoom out Example").disabled, false);
   f.close();
@@ -190,7 +196,9 @@ test("The zoom-out button is disabled at 25 percent and the zoom-in button at 80
 test("Fit resets the zoom to 100 percent and the scroll to the top left corner", () => {
   const f = mediaFixture();
   mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
-  for (let press = 0; press < 3; press += 1) behaviourMediaButton(f, "Zoom in Example").click();
+  for (let press = 0; press < 3; press += 1) {
+    behaviourMediaButton(f, "Zoom in Example").click();
+  }
   const viewport = f.w.document.querySelector(".media-viewport");
   assert.ok(viewport, "Expected media viewport");
   viewport.scrollLeft = 120;

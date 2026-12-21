@@ -121,8 +121,12 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     }
     requests.push(requested);
     const url = new URL(requested, w.location.href);
-    if (fixture.gate && url.pathname.endsWith("/tree")) await fixture.gate;
-    if (url.pathname.endsWith("/info")) return Response.json({ root: "/synthetic/workspace" });
+    if (fixture.gate && url.pathname.endsWith("/tree")) {
+      await fixture.gate;
+    }
+    if (url.pathname.endsWith("/info")) {
+      return Response.json({ root: "/synthetic/workspace" });
+    }
     if (url.pathname.endsWith("/tree")) {
       const entries = entriesFor(url.searchParams.get("path") ?? "");
       return Response.json({
@@ -198,7 +202,9 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
 
 // Yields enough turns for the page's promise chains to run to their next wait.
 async function settle() {
-  for (let turn = 0; turn < 20; turn += 1) await nextTurn();
+  for (let turn = 0; turn < 20; turn += 1) {
+    await nextTurn();
+  }
 }
 
 /**

@@ -68,7 +68,9 @@ const behaviourFinderSearches = (f) => f.requests.filter((route) => route.starts
  * @param {string} query
  */
 async function behaviourFinderSearchFor(f, query) {
-  if (!finderDialog(f).open) requiredHtml(f, "#search-files").click();
+  if (!finderDialog(f).open) {
+    requiredHtml(f, "#search-files").click();
+  }
   behaviourFinderInput(f).value = query;
   behaviourFinderInput(f).dispatchEvent(new f.w.Event("input", { bubbles: true }));
   await f.advanceTimers();
@@ -104,7 +106,9 @@ test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it",
       const app = await boot(f.w);
       await pressKey(f, init);
       assert.equal(finderDialog(f).open, open, `${platform} ${JSON.stringify(init)}`);
-      if (open) assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
+      if (open) {
+        assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
+      }
       app.dispose();
       f.close();
     }
@@ -219,7 +223,9 @@ test("Down and Up move the highlight through the results and wrap around", async
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "md");
   const selected = () => behaviourFinderOptions(f).map((option) => option.getAttribute("aria-selected") === "true");
-  for (let press = 0; press < 4; press += 1) await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
+  for (let press = 0; press < 4; press += 1) {
+    await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
+  }
   assert.deepEqual(selected(), [true, false, false]);
   await pressKey(f, { key: "ArrowUp" }, behaviourFinderInput(f));
   assert.deepEqual(selected(), [false, false, true]);
@@ -246,8 +252,9 @@ test("Enter opens the highlighted result, or the first match when none is highli
     );
     const app = await boot(f.w);
     await behaviourFinderSearchFor(f, "md");
-    for (let press = 0; press < downPresses; press += 1)
+    for (let press = 0; press < downPresses; press += 1) {
       await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
+    }
     await pressKey(f, { key: "Enter" }, behaviourFinderInput(f));
     await settle();
     assert.equal(f.w.location.search, `?file=${opened}`);

@@ -28,7 +28,9 @@ function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
     calls,
     load: async () => {
       calls.loads += 1;
-      if (fail) throw new Error(fail);
+      if (fail) {
+        throw new Error(fail);
+      }
       return {
         default: {
           initialize(config) {
@@ -36,7 +38,9 @@ function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
           },
           async render(id, source) {
             calls.sources.push(source);
-            if (parseError && source.includes(parseError)) throw new Error("Parse error");
+            if (parseError && source.includes(parseError)) {
+              throw new Error("Parse error");
+            }
             return { svg: `<svg data-diagram-id="${id}"></svg>` };
           },
         },
@@ -97,10 +101,16 @@ function behaviourRenderFixture({
     requests.push(route);
     const url = new URL(route, w.location.href);
     const path = url.searchParams.get("path") ?? "";
-    if (url.pathname.endsWith("/info")) return jsonResponse({ root: "/synthetic/workspace" });
-    if (url.pathname.endsWith("/tree")) return jsonResponse({ entries: [] });
+    if (url.pathname.endsWith("/info")) {
+      return jsonResponse({ root: "/synthetic/workspace" });
+    }
+    if (url.pathname.endsWith("/tree")) {
+      return jsonResponse({ entries: [] });
+    }
     const result = files[path];
-    if (result instanceof Error) return new Response(result.message, { status: 500 });
+    if (result instanceof Error) {
+      return new Response(result.message, { status: 500 });
+    }
     return jsonResponse(result);
   };
   const EventSource = class {
@@ -116,7 +126,9 @@ function behaviourRenderFixture({
 
 async function behaviourRenderSettle() {
   // The fixture runs its events on promise chains, so yielding a fixed number of turns drains them.
-  for (let turn = 0; turn < 100; turn += 1) await null;
+  for (let turn = 0; turn < 100; turn += 1) {
+    await null;
+  }
 }
 
 /**
@@ -180,7 +192,9 @@ test("behaviour render: the renderer is initialised with the strict security lev
   const app = await boot(f.w);
   await behaviourRenderSettle();
   assert.ok(mermaid.calls.configs.length > 0, "the renderer must be initialised");
-  for (const config of mermaid.calls.configs) assert.equal(config.securityLevel, "strict");
+  for (const config of mermaid.calls.configs) {
+    assert.equal(config.securityLevel, "strict");
+  }
   app.dispose();
   f.dom.window.close();
 });
