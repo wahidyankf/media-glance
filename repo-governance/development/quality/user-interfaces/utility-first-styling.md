@@ -83,7 +83,11 @@ An adopter enforces the mechanical parts in its own formatter and stylesheet lin
 override, no composition directive outside the base layer, and no inline style attribute beyond a runtime custom
 property.
 
-[catalog-simplicity-over-complexity]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
-[catalog-explicit-over-implicit]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[catalog-one-source-per-fact]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/one-source-per-fact.md
-[catalog-accessibility-first]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/accessibility-first.md
+[catalog-simplicity-over-complexity]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
+[catalog-explicit-over-implicit]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[catalog-one-source-per-fact]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/one-source-per-fact.md
+[catalog-accessibility-first]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/accessibility-first.md

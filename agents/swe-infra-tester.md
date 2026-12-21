@@ -92,6 +92,8 @@ its access cannot be reached, reporting it as not run.
 It never applies, provisions, restarts, edits code, or holds write access to a target. Repairs to the code belong to
 [SWE Developer](swe-developer.md), and the decision to apply belongs to the repository's own delivery workflow.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/infrastructure-terraform/SKILL.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/infrastructure-ansible/SKILL.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/infrastructure-terraform/SKILL.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/infrastructure-ansible/SKILL.md
 [l1]: ../repo-governance/development/quality/evidence/finding-criticality-and-confidence/001-criticality-levels.md

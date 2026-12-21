@@ -82,7 +82,11 @@ The move is proposed as planned work, and the judgement category's coverage shri
 This standard fixes the contract between the layers, not how either is built. Which model or reviewer performs
 judgement, and the language a preflight is written in, stay with the adopter.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/one-source-per-fact.md
-[c3]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
-[c4]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-validator-contract/004-exclusions.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/one-source-per-fact.md
+[c3]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
+[c4]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-validator-contract/004-exclusions.md

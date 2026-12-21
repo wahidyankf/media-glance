@@ -35,6 +35,9 @@ Design][catalog-plan-ui-design], composes the design-system primitive the design
 only, per [Design Tokens](../../quality/user-interfaces/design-tokens.md). A missing design, an unnamed primitive, or a
 colour with no token role is a question for the design's owner, never a local choice.
 
-[catalog-code-as-liability]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/code-as-liability.md
-[catalog-docs-propagation]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/docs-propagation.md
-[catalog-plan-ui-design]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-ui-design.md
+[catalog-code-as-liability]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/code-as-liability.md
+[catalog-docs-propagation]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/docs-propagation.md
+[catalog-plan-ui-design]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-ui-design.md

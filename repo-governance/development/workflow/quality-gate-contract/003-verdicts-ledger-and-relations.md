@@ -61,5 +61,7 @@ stays within 3.
 
 A judging workflow that does loop is a gate. It takes the name `<family>-quality-gate` and follows this contract.
 
-[catalog-plan-execution-check]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/plan/plan-execution-check.md
-[catalog-bounded-convergence]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/bounded-convergence.md
+[catalog-plan-execution-check]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/plan/plan-execution-check.md
+[catalog-bounded-convergence]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/bounded-convergence.md

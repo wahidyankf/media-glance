@@ -59,5 +59,7 @@ type is both less code and less to keep in step.
 
 - [propagating-rules][catalog-propagating-rules] — the route for changing the convention itself rather than applying it.
 
-[catalog-command-line-interface-details]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/README.md
-[catalog-propagating-rules]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/propagating-rules/SKILL.md
+[catalog-command-line-interface-details]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/README.md
+[catalog-propagating-rules]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/propagating-rules/SKILL.md

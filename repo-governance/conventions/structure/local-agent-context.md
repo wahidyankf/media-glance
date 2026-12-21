@@ -65,5 +65,7 @@ The staged-path guard and the adapter validator refuse a staged or tracked conte
 invalid one. Reading the listing before guessing, obeying an entry, and keeping its values unpublished are unenforced by
 decision: they depend on what a task needs and what a text means, which review judges.
 
-[catalog-explicit-over-implicit]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[catalog-consumer-independence]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/consumer-independence.md
+[catalog-explicit-over-implicit]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[catalog-consumer-independence]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/consumer-independence.md

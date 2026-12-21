@@ -45,9 +45,15 @@ A layer boundary is enforced mechanically, because review alone lets the first l
 forbidden imports in its own lint or build gate, using whatever its stack offers: a compiler-enforced module boundary,
 an import-boundary rule, or a dependency-direction check that fails the change.
 
-[catalog-pure-functions]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/pure-functions.md
-[catalog-explicit-over-implicit]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[catalog-immutability]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/immutability.md
-[catalog-simplicity-over-complexity]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
-[catalog-002-ports-and-adapters]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/architecture/hexagonal-architecture/002-ports-and-adapters.md
-[catalog-003-composition-and-testing]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/architecture/hexagonal-architecture/003-composition-and-testing.md
+[catalog-pure-functions]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/pure-functions.md
+[catalog-explicit-over-implicit]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[catalog-immutability]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/immutability.md
+[catalog-simplicity-over-complexity]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
+[catalog-002-ports-and-adapters]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/architecture/hexagonal-architecture/002-ports-and-adapters.md
+[catalog-003-composition-and-testing]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/architecture/hexagonal-architecture/003-composition-and-testing.md

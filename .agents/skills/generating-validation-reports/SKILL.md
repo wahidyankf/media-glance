@@ -77,7 +77,9 @@ a status.
 For the levels a report carries, see
 [Assessing Criticality and Confidence](../assessing-criticality-confidence/SKILL.md).
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/rules-quality-gate.md
-[l1]: ../../../repo-governance/development/quality/evidence/finding-criticality-and-confidence/003-priority-and-reporting.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/rules-quality-gate.md
+[l1]:
+  ../../../repo-governance/development/quality/evidence/finding-criticality-and-confidence/003-priority-and-reporting.md
 [l2]: ../../../repo-governance/development/quality/checks/deterministic-and-judgement-validation.md
 [l3]: ../../../repo-governance/development/workflow/quality-gate-contract/003-verdicts-ledger-and-relations.md#ledger

@@ -71,5 +71,7 @@ the assumptions of the next run. The adopter enforces the boundary and marker ch
 - [Git Fixture Isolation][catalog-git-fixture-isolation] applies the same boundary to repositories that tests create.
 - [Evidence Safety](../manual-verification/005-evidence-safety.md) owns what recorded evidence may contain.
 
-[catalog-reproducibility]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
-[catalog-git-fixture-isolation]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/git-fixture-isolation.md
+[catalog-reproducibility]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
+[catalog-git-fixture-isolation]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/git-fixture-isolation.md

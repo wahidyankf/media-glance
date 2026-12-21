@@ -50,4 +50,5 @@ Run use-local-context with need "read the notes folder about release steps".
 implements [Evidence Over Assertion][catalog-evidence-over-assertion] and
 [Fail Closed](../../principles/fail-closed.md).
 
-[catalog-evidence-over-assertion]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/evidence-over-assertion.md
+[catalog-evidence-over-assertion]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/evidence-over-assertion.md

@@ -11,10 +11,8 @@ when_to_use: >-
 
 Canonical for Go, this standard holds the choices Go and its toolchain leave open; a Go programming skill defers here.
 
-It implements [Explicit Over Implicit][c1],
-[Simplicity Over Complexity][c2], and
-[Automation Over Manual][c3]. The module's `go` directive and `go.sum` follow
-[Native-First Toolchain](../../workflow/native-first-toolchain.md) and
+It implements [Explicit Over Implicit][c1], [Simplicity Over Complexity][c2], and [Automation Over Manual][c3]. The
+module's `go` directive and `go.sum` follow [Native-First Toolchain](../../workflow/native-first-toolchain.md) and
 [Reproducibility][c4].
 
 ## Gates
@@ -70,8 +68,8 @@ Unit tests sit in `_test.go` files beside their package and run with `-race`, me
 
 Go coverage counts statements, so no branch figure is claimed. One instrumented unit run measures the whole module
 ([`-coverpkg` and `-coverprofile`](https://go.dev/doc/build-cover)), and only that figure is held to the floor in
-[Meaningful Coverage][c6]; integration runs stay outside it. Any floor above the minimum
-is recorded under [Layers and Adapters][c7].
+[Meaningful Coverage][c6]; integration runs stay outside it. Any floor above the minimum is recorded under [Layers and
+Adapters][c7].
 
 ## Hermetic Unit Tests
 
@@ -101,11 +99,19 @@ Record each choice in the repository adapter [Stack Packs](../../../conventions/
 
 The toolchain and recorded linters enforce the gates in the adopter's pull-request gate; review applies the rest.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
-[c3]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
-[c4]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
-[c5]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
-[c6]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage.md
-[c7]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
-[c8]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/specification-maintenance.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
+[c3]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
+[c4]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
+[c5]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
+[c6]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage.md
+[c7]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
+[c8]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/specification-maintenance.md

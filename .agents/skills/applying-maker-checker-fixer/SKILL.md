@@ -74,6 +74,8 @@ Planning follows the same split. The plan maker authors and revises its own draf
 Quality Gate][c1] freezes a ledger, `plan-fixer` executes Plan Propagation and repairs only its rows, as [Skill and
 Agent Roster][c2] records. Whoever applies findings uses the judgement above.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/plan-quality-gate.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/planning-capabilities/002-skill-and-agent-roster.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/plan-quality-gate.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/planning-capabilities/002-skill-and-agent-roster.md
 [l1]: ../../../repo-governance/development/quality/evidence/finding-criticality-and-confidence.md

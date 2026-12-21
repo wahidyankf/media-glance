@@ -78,4 +78,5 @@ The staged-path guard refuses a local file that the Git index holds. The adapter
 context file that the configuration declares, and a missing or invalid example. That an override is not used to work
 around policy is held by its closed key set.
 
-[catalog-explicit-over-implicit]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[catalog-explicit-over-implicit]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md

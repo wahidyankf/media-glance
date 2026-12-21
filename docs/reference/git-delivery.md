@@ -9,8 +9,7 @@ Reason: following the repository's delivery route carries out the authorized out
 new authorization decision.
 
 1. Confirm that the ongoing task authorizes delivery in this repository and owns the branch and commits being replayed.
-   A generic edit request alone grants no publication authority; follow
-   [Authorization](#authorization).
+   A generic edit request alone grants no publication authority; follow [Authorization](#authorization).
 2. Record the actual branch, clean index and working tree, pre-sync head, current trunk, and expected remote branch tip
    immediately before acting. Disable auto-stash and preserve all foreign or uncommitted work.
 3. Retain a verified recoverable copy of the pre-sync commits before rewriting them, and keep it until delivery and
@@ -29,8 +28,8 @@ new authorization decision.
 
 This contract never permits force-pushing the trunk, rewriting another actor's commits, discarding uncommitted work,
 removing recovery, bypassing a gate, or rewriting published history to remediate a leaked secret. Those effects remain
-under [Destructive Effects](#destructive-effects). It changes no repository's delivery route,
-remote restrictions, or task-specific no-commit instruction.
+under [Destructive Effects](#destructive-effects). It changes no repository's delivery route, remote restrictions, or
+task-specific no-commit instruction.
 
 ## Verification Observations
 
@@ -61,7 +60,7 @@ work, a later task, a hook bypass, or a release.
 
 ## Destructive Effects
 
-Outside the bounded sync contract, require explicit approval for each operation that discards uncommitted work,
-rewrites published history, destroys foreign work, or removes recovery. First prefer a new commit, revert, or non-force
-removal. If none suffices, state the exact command, affected refs, commits, and paths, obtain a yes-or-no answer, and run
-exactly that approved action. A changed command or target needs new approval. Never force-push `main`.
+Outside the bounded sync contract, require explicit approval for each operation that discards uncommitted work, rewrites
+published history, destroys foreign work, or removes recovery. First prefer a new commit, revert, or non-force removal.
+If none suffices, state the exact command, affected refs, commits, and paths, obtain a yes-or-no answer, and run exactly
+that approved action. A changed command or target needs new approval. Never force-push `main`.

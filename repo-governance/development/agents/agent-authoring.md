@@ -84,8 +84,13 @@ Colours, tool names, permission keys, and model identifiers are harness presenta
 [generated adapter](harness-adapters.md) or the repository's tier mapping; a canonical definition carrying them has
 become one harness's configuration.
 
-[catalog-001-schemas-by-path]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/artifact-metadata/001-schemas-by-path.md
-[catalog-capability-forms]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/capability-forms.md
-[catalog-004-portable-capabilities]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/artifact-metadata/004-portable-capabilities.md
-[catalog-plan-checker]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/agents/plan-checker.md
-[catalog-one-source-per-fact]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/one-source-per-fact.md
+[catalog-001-schemas-by-path]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/artifact-metadata/001-schemas-by-path.md
+[catalog-capability-forms]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/capability-forms.md
+[catalog-004-portable-capabilities]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/artifact-metadata/004-portable-capabilities.md
+[catalog-plan-checker]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/agents/plan-checker.md
+[catalog-one-source-per-fact]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/one-source-per-fact.md

@@ -55,6 +55,8 @@ Fetched markup or source inspection is a baseline, never a pass. It is passive u
 [Exploratory and Usability Review](../../quality/exploratory-usability-review.md): nothing shared or live is changed,
 and no record holds a private value. It fixes nothing it finds.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-ui-design.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/user-facing-delivery-hardening/001-authoring-a-user-facing-plan.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-ui-design.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/user-facing-delivery-hardening/001-authoring-a-user-facing-plan.md
 [l1]: ../../../development/quality/user-interfaces/design-tokens.md

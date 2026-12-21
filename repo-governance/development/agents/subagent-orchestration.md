@@ -36,6 +36,9 @@ Where the repository runs an admission control for compute-bearing work, that co
 capacity. The cap here bounds token spend and rate-limit pressure. Each applies on its own terms, and neither
 substitutes for the other.
 
-[catalog-001-concurrency]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/subagent-orchestration/001-concurrency.md
-[catalog-002-stuck-detection-and-recovery]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/subagent-orchestration/002-stuck-detection-and-recovery.md
-[catalog-003-results-and-reporting]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/subagent-orchestration/003-results-and-reporting.md
+[catalog-001-concurrency]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/subagent-orchestration/001-concurrency.md
+[catalog-002-stuck-detection-and-recovery]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/subagent-orchestration/002-stuck-detection-and-recovery.md
+[catalog-003-results-and-reporting]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/subagent-orchestration/003-results-and-reporting.md

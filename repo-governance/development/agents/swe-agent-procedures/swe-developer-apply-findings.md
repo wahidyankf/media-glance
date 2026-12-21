@@ -42,7 +42,11 @@ unspecified behaviour gains scenarios, as
 change or a breaking contract change is `needs-decision`; and a served interface is rebuilt and redeployed before
 verification. It never re-runs the audit, repairs a row twice, or widens scope.
 
-[catalog-002-confidence-and-revalidation]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/finding-criticality-and-confidence/002-confidence-and-revalidation.md
-[catalog-003-regression-tests]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/test-driven-development/003-regression-tests.md
-[catalog-ui-web-propagation]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/ui-web-propagation.md
-[catalog-api-http-propagation]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/api-http-propagation.md
+[catalog-002-confidence-and-revalidation]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/finding-criticality-and-confidence/002-confidence-and-revalidation.md
+[catalog-003-regression-tests]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/test-driven-development/003-regression-tests.md
+[catalog-ui-web-propagation]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/ui-web-propagation.md
+[catalog-api-http-propagation]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/api-http-propagation.md

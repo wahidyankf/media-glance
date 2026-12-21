@@ -54,4 +54,5 @@ workaround rather than absorbing the fix, staying reviewable.
 
 This repository records no standing request: adopting this standard authorizes nothing by itself.
 
-[catalog-bug-reports]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/writing/bug-reports.md
+[catalog-bug-reports]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/writing/bug-reports.md

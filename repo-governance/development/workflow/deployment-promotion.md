@@ -12,9 +12,9 @@ when_to_use: >-
 Landing on the trunk delivers a change without deploying it. A deployment separately promotes one chosen trunk commit to
 one environment of one project, every part explicit.
 
-This repository is outside that scope. It deploys nothing: users install the plugin from a Git tag and its binary from
-a release, as [Releases](../../../CONTRIBUTING.md#releases) states. There is no promotion pointer here, so the rules
-below do not apply.
+This repository is outside that scope. It deploys nothing: users install the plugin from a Git tag and its binary from a
+release, as [Releases](../../../CONTRIBUTING.md#releases) states. There is no promotion pointer here, so the rules below
+do not apply.
 
 Scoped to adopters whose hosting platform builds each deployed project from a branch; tag, pipeline, and built-artifact
 promotion are out of scope.
@@ -82,8 +82,13 @@ passing gate authorizes it. Configuration may be committed for a project with no
 Deployment configuration names each secret's variable and where it is set, never its value, per [Environment Variable
 Contract][c6].
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/evidence-over-assertion.md
-[c3]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/integration-path.md
-[c5]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/remote-status-polling.md
-[c6]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/environment-variable-contract.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/evidence-over-assertion.md
+[c3]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/integration-path.md
+[c5]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/remote-status-polling.md
+[c6]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/environment-variable-contract.md

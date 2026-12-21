@@ -78,11 +78,14 @@ harness, and private keys stay under the stricter rule in [AGENTS.md](../../../A
 What enforces them here is narrower than the rule:
 
 - [The policy endpoint](../../../scripts/agent-policy-hook.sh) refuses a protected environment file to the Muse hook and
-  to the [Pi extension](../../development/agents/harness-adapters/005-pi-policy-extension.md), and the two folders to
-  Pi only. No other harness has a tracked guard in this repository, so there the rule is unenforced.
+  to the [Pi extension](../../development/agents/harness-adapters/005-pi-policy-extension.md), and the two folders to Pi
+  only. No other harness has a tracked guard in this repository, so there the rule is unenforced.
 - [The tracked-path guard](../../../scripts/check-tracked-paths.sh) refuses a forced add of a protected path before it
   enters history.
 
-[catalog-public-outbound-safety]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/public-outbound-safety.md
-[catalog-environment-variable-contract]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/environment-variable-contract.md
-[catalog-agent-env-file-access]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/agent-env-file-access.md
+[catalog-public-outbound-safety]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/public-outbound-safety.md
+[catalog-environment-variable-contract]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/environment-variable-contract.md
+[catalog-agent-env-file-access]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/agent-env-file-access.md

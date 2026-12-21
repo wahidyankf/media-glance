@@ -83,4 +83,5 @@ An agent complies when it cannot search or fetch at all, or when it carries a de
 and names any exception it relies on as one of the three. An adopter enforces these checks in its own agent-definition
 checker.
 
-[catalog-capability-forms]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/capability-forms.md
+[catalog-capability-forms]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/capability-forms.md

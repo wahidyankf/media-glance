@@ -56,5 +56,7 @@ takes its size from the [design tokens](../design-tokens.md). A test sweep check
 that minimum, so a new control below it fails the suite instead of shipping unnoticed. The geometry test measures
 rendered boxes at the fixed viewports that [Layout Invariants][catalog-001-layout-invariants] requires.
 
-[catalog-003-content-motion-and-announcements]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/accessibility/003-content-motion-and-announcements.md
-[catalog-001-layout-invariants]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/end-to-end-testing/001-layout-invariants.md
+[catalog-003-content-motion-and-announcements]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/accessibility/003-content-motion-and-announcements.md
+[catalog-001-layout-invariants]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/end-to-end-testing/001-layout-invariants.md

@@ -99,7 +99,9 @@ check-and-repair loop ends, or commits. A standards audit belongs to [SWE Review
 surface's judgement to the testers, a failing command outside its change to [SWE Debugger](swe-debugger.md), and
 documentation to [Docs Maker][c3].
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/writing-browser-e2e-tests/SKILL.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/evolving-database-schemas/SKILL.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/writing-browser-e2e-tests/SKILL.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/evolving-database-schemas/SKILL.md
 [c3]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/agents/docs-maker.md
 [l1]: ../repo-governance/development/agents/swe-agent-procedures/swe-developer-apply-findings.md#apply-findings

@@ -100,4 +100,5 @@ It never edits source, tests, or configuration, commits, or publishes. Implement
 [SWE Reviewer](swe-reviewer.md), and the decision on what reaches a review to its coordinator.
 
 [c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/agents/pr-review-checker.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/review-disciplines/005-plan-document-route.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/review-disciplines/005-plan-document-route.md
