@@ -18,6 +18,10 @@ const PNG_HEADER_BYTES = 13;
 const PNG_HEIGHT_OFFSET = 4;
 const PNG_COLOR_CHANNELS = 3;
 const PNG_BLUE_CHANNEL_OFFSET = 2;
+const PNG_DEPTH_OFFSET = 8;
+const PNG_DEPTH_BITS = 8;
+const PNG_COLOR_TYPE_OFFSET = 9;
+const PNG_RGB_COLOR_TYPE = 2;
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 
 const ARGUMENT_OFFSET = 2;
@@ -71,8 +75,8 @@ function png(red, green, blue) {
   const header = Buffer.alloc(PNG_HEADER_BYTES);
   header.writeUInt32BE(width);
   header.writeUInt32BE(height, PNG_HEIGHT_OFFSET);
-  header[8] = 8;
-  header[9] = 2;
+  header[PNG_DEPTH_OFFSET] = PNG_DEPTH_BITS;
+  header[PNG_COLOR_TYPE_OFFSET] = PNG_RGB_COLOR_TYPE;
   const pixels = Buffer.alloc((width * PNG_COLOR_CHANNELS + 1) * height);
   for (let row = 0; row < height; row++) {
     for (let column = 0; column < width; column++) {

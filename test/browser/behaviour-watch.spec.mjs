@@ -7,6 +7,18 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
+const OWNER_DIRECTORY_MODE = 0o700;
+const OWNER_FILE_MODE = 0o600;
+const VIEWER_SHUTDOWN_GRACE_MS = 5000;
+const EXPECTED_RETRY_COUNT = 5;
+const EARLY_RETRY_TOLERANCE_MS = 300;
+const LATE_RETRY_TOLERANCE_MS = 900;
+const COALESCING_HOLD_MS = 600;
+const COALESCING_FINAL_SETTLE_MS = 1200;
+const EXPECTED_TREE_REFRESHES = 2;
+const SIDEBAR_FIXTURE_ENTRY_COUNT = 120;
+const SIDEBAR_ENTRY_DIGITS = 3;
+
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const binary = join(repository, "build", "media-glance");
 // A 1 by 1 transparent PNG, enough for the viewer to treat the file as an image.
@@ -46,11 +58,11 @@ async function watchViewer(files = {}) {
     ready: JSON.parse(line),
     async stop() {
       lines.close();
-      await chmod(scratch, 0o700).catch(() => {});
+      await chmod(scratch, OWNER_DIRECTORY_MODE).catch(() => {});
       if (child.exitCode === null && child.signalCode === null) {
         const exited = once(child, "exit");
         child.stdin.end();
-        const killer = setTimeout(() => child.kill("SIGKILL"), 5000);
+        const killer = setTimeout(() => child.kill("SIGKILL"), VIEWER_SHUTDOWN_GRACE_MS);
         await exited;
         clearTimeout(killer);
       }
@@ -127,12 +139,12 @@ test("behaviour watch: a watcher failure shows its message and the page reconnec
     await expect(status).toHaveText("Live");
     // The change is made while the folder is readable. Then the parent folder loses search permission,
     // so the next reconciliation of the watched root fails, and the reconnection attempts fail too.
-    await chmod(join(viewer.root, "notes.md"), 0o600);
+    await chmod(join(viewer.root, "notes.md"), OWNER_FILE_MODE);
     await chmod(viewer.scratch, 0);
     await expect(status).toHaveText("Live update watcher failed; reconnecting", { timeout: 15_000 });
     const attempts = watchCount(sent, "api/events");
     await expect.poll(() => watchCount(sent, "api/events"), { timeout: 15_000 }).toBeGreaterThan(attempts);
-    await chmod(viewer.scratch, 0o700);
+    await chmod(viewer.scratch, OWNER_DIRECTORY_MODE);
     await expect(status).toHaveText("Live", { timeout: 20_000 });
   } finally {
     await viewer.stop();
@@ -174,7 +186,9 @@ test("behaviour watch: reconnections wait 1, 2, 4, 5 and 5 seconds after failure
   const killed = Date.now();
   viewer.child.kill("SIGKILL");
   await once(viewer.child, "exit");
-  await expect.poll(() => watchCount(sent, "api/events"), { timeout: 60_000 }).toBeGreaterThanOrEqual(before + 5);
+  await expect
+    .poll(() => watchCount(sent, "api/events"), { timeout: 60_000 })
+    .toBeGreaterThanOrEqual(before + EXPECTED_RETRY_COUNT);
   const attempts = sent
     .filter((request) => request.url.includes("api/events"))
     .slice(before)
@@ -190,8 +204,8 @@ test("behaviour watch: reconnections wait 1, 2, 4, 5 and 5 seconds after failure
     return current - previous;
   });
   for (const [index, wait] of waits.entries()) {
-    expect(gaps[index], `wait after failure ${index + 1}`).toBeGreaterThanOrEqual(wait - 300);
-    expect(gaps[index], `wait after failure ${index + 1}`).toBeLessThanOrEqual(wait + 900);
+    expect(gaps[index], `wait after failure ${index + 1}`).toBeGreaterThanOrEqual(wait - EARLY_RETRY_TOLERANCE_MS);
+    expect(gaps[index], `wait after failure ${index + 1}`).toBeLessThanOrEqual(wait + LATE_RETRY_TOLERANCE_MS);
   }
   await expect(page.locator("#status")).toHaveText("Reconnecting…");
   await viewer.stop();
@@ -219,15 +233,15 @@ test("behaviour watch: changes during a held refresh cause exactly one more refr
     await watchWrite(viewer, "one.md", "1\n");
     await expect.poll(() => treeRequests).toBe(base + 1);
     await watchWrite(viewer, "two.md", "2\n");
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(COALESCING_HOLD_MS);
     await watchWrite(viewer, "three.md", "3\n");
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(COALESCING_HOLD_MS);
     expect(treeRequests).toBe(base + 1);
     holding = false;
     release();
     await expect.poll(() => treeRequests, { timeout: 10_000 }).toBe(base + 2);
-    await page.waitForTimeout(1200);
-    expect(treeRequests).toBe(base + 2);
+    await page.waitForTimeout(COALESCING_FINAL_SETTLE_MS);
+    expect(treeRequests).toBe(base + EXPECTED_TREE_REFRESHES);
   } finally {
     await viewer.stop();
   }
@@ -237,8 +251,8 @@ test("behaviour watch: changes during a held refresh cause exactly one more refr
 test("behaviour watch: a refresh keeps the sidebar scroll position", async ({ page }) => {
   /** @type {Record<string, string>} */
   const files = {};
-  for (let index = 0; index < 120; index += 1) {
-    files[`entry-${String(index).padStart(3, "0")}.md`] = "# Entry\n";
+  for (let index = 0; index < SIDEBAR_FIXTURE_ENTRY_COUNT; index += 1) {
+    files[`entry-${String(index).padStart(SIDEBAR_ENTRY_DIGITS, "0")}.md`] = "# Entry\n";
   }
   const viewer = await watchViewer(files);
   try {

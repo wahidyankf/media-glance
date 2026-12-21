@@ -160,6 +160,21 @@ export function dialogIsOpen(page, selector) {
   }, selector);
 }
 
+const CRC_BITS_PER_BYTE = 8;
+const CRC_POLYNOMIAL = 0xedb8_8320;
+const CRC_MASK = 0xffff_ffff;
+const PNG_WORD_BYTES = 4;
+const PNG_HEADER_BYTES = 13;
+const PNG_HEIGHT_OFFSET = 4;
+const PNG_DEPTH_OFFSET = 8;
+const PNG_DEPTH_BITS = 8;
+const PNG_COLOR_TYPE_OFFSET = 9;
+const PNG_RGB_COLOR_TYPE = 2;
+const PNG_COLOR_CHANNELS = 3;
+const PNG_BLUE_CHANNEL_OFFSET = 2;
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const BINARY_FIXTURE_BYTES = [0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0x00, 0x01];
+
 // A PNG of the given size and colour, built from raw rows so the viewer decodes a real image.
 /**
  * @param {number} width
@@ -173,14 +188,14 @@ export function pngBytes(width, height, [red, green, blue]) {
    * @returns {number} The PNG chunk checksum.
    */
   function checksum(bytes) {
-    let crc = 0xffff_ffff;
+    let crc = CRC_MASK;
     for (const byte of bytes) {
       crc ^= byte;
-      for (let bit = 0; bit < 8; bit++) {
-        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb8_8320 : 0);
+      for (let bit = 0; bit < CRC_BITS_PER_BYTE; bit++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? CRC_POLYNOMIAL : 0);
       }
     }
-    return (crc ^ 0xffff_ffff) >>> 0;
+    return (crc ^ CRC_MASK) >>> 0;
   }
   /**
    * @param {string} type
@@ -189,28 +204,28 @@ export function pngBytes(width, height, [red, green, blue]) {
    */
   function chunk(type, payload) {
     const content = Buffer.concat([Buffer.from(type), payload]);
-    const length = Buffer.alloc(4);
+    const length = Buffer.alloc(PNG_WORD_BYTES);
     length.writeUInt32BE(payload.length);
-    const crc = Buffer.alloc(4);
+    const crc = Buffer.alloc(PNG_WORD_BYTES);
     crc.writeUInt32BE(checksum(content));
     return Buffer.concat([length, content, crc]);
   }
-  const header = Buffer.alloc(13);
+  const header = Buffer.alloc(PNG_HEADER_BYTES);
   header.writeUInt32BE(width);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 2;
-  const pixels = Buffer.alloc((width * 3 + 1) * height);
+  header.writeUInt32BE(height, PNG_HEIGHT_OFFSET);
+  header[PNG_DEPTH_OFFSET] = PNG_DEPTH_BITS;
+  header[PNG_COLOR_TYPE_OFFSET] = PNG_RGB_COLOR_TYPE;
+  const pixels = Buffer.alloc((width * PNG_COLOR_CHANNELS + 1) * height);
   for (let row = 0; row < height; row++) {
     for (let column = 0; column < width; column++) {
-      const offset = row * (width * 3 + 1) + column * 3 + 1;
+      const offset = row * (width * PNG_COLOR_CHANNELS + 1) + column * PNG_COLOR_CHANNELS + 1;
       pixels[offset] = red;
       pixels[offset + 1] = green;
-      pixels[offset + 2] = blue;
+      pixels[offset + PNG_BLUE_CHANNEL_OFFSET] = blue;
     }
   }
   return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    Buffer.from(PNG_SIGNATURE),
     chunk("IHDR", header),
     chunk("IDAT", deflateSync(pixels)),
     chunk("IEND", Buffer.alloc(0)),
@@ -218,4 +233,4 @@ export function pngBytes(width, height, [red, green, blue]) {
 }
 
 export const pdfBytes = Buffer.from("%PDF-1.4\n%synthetic viewer fixture\n%%EOF\n");
-export const binaryBytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0x00, 0x01]);
+export const binaryBytes = Buffer.from(BINARY_FIXTURE_BYTES);

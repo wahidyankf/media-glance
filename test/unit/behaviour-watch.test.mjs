@@ -9,6 +9,20 @@ import { boot } from "#web/app.js";
 const markup =
   '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>';
 
+const SETTLE_TURNS = 20;
+const FIRST_RETRY_DELAY_MS = 1000;
+const SECOND_RETRY_DELAY_MS = 2000;
+const THIRD_RETRY_DELAY_MS = 4000;
+const MAX_RETRY_DELAY_MS = 5000;
+const EXPECTED_COALESCED_REQUESTS = 2;
+const SIDEBAR_SCROLL_INPUT = 60;
+const EXPECTED_SIDEBAR_SCROLL = 60;
+const DOCUMENT_SCROLL_INPUT = 80;
+const EXPECTED_DOCUMENT_SCROLL = 80;
+const IMAGE_ZOOM_INPUT = 2;
+const EXPECTED_IMAGE_ZOOM = 2;
+const EXPECTED_WATCH_ERROR_DELAY_MS = 1000;
+
 const base = "http://127.0.0.1:57300/v/token/";
 
 /** @returns {{matches: boolean}} A non-matching media query. */
@@ -202,7 +216,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
 
 // Yields enough turns for the page's promise chains to run to their next wait.
 async function settle() {
-  for (let turn = 0; turn < 20; turn += 1) {
+  for (let turn = 0; turn < SETTLE_TURNS; turn += 1) {
     await nextTurn();
   }
 }
@@ -308,7 +322,13 @@ void test("each failed stream waits longer before reconnecting, up to five secon
   const f = watchFixture({ selected: "" });
   await boot(f.w);
   let stream = latestStream(f);
-  const waits = [1000, 2000, 4000, 5000, 5000];
+  const waits = [
+    FIRST_RETRY_DELAY_MS,
+    SECOND_RETRY_DELAY_MS,
+    THIRD_RETRY_DELAY_MS,
+    MAX_RETRY_DELAY_MS,
+    MAX_RETRY_DELAY_MS,
+  ];
   for (const [index, wait] of waits.entries()) {
     const scheduled = f.delays.length;
     await stream.emit("error");
@@ -338,9 +358,9 @@ void test("changes that arrive during a refresh cause exactly one more refresh a
   f.gate = null;
   gate.resolve();
   await settle();
-  assert.equal(treeRequests(f), base0 + 2, "one more refresh runs after the first");
+  assert.equal(treeRequests(f), base0 + EXPECTED_COALESCED_REQUESTS, "one more refresh runs after the first");
   await settle();
-  assert.equal(treeRequests(f), base0 + 2, "no further refresh runs");
+  assert.equal(treeRequests(f), base0 + EXPECTED_COALESCED_REQUESTS, "no further refresh runs");
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
@@ -351,10 +371,10 @@ void test("a refresh keeps the sidebar scroll position", async () => {
   await boot(f.w);
   const nav = f.w.document.querySelector("nav");
   assert.ok(nav, "Expected the navigation panel");
-  const sets = trackScroll(nav, 60);
+  const sets = trackScroll(nav, SIDEBAR_SCROLL_INPUT);
   await latestStream(f).emit("change");
-  assert.equal(nav.scrollTop, 60);
-  assert.ok(sets.includes(60), "the sidebar scroll was not restored");
+  assert.equal(nav.scrollTop, EXPECTED_SIDEBAR_SCROLL);
+  assert.ok(sets.includes(EXPECTED_SIDEBAR_SCROLL), "the sidebar scroll was not restored");
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
@@ -366,10 +386,10 @@ void test("a refresh keeps the document scroll position", async () => {
   await boot(f.w);
   const panel = f.w.document.getElementById("panel");
   assert.ok(panel, "Expected the document panel");
-  const sets = trackScroll(panel, 80);
+  const sets = trackScroll(panel, DOCUMENT_SCROLL_INPUT);
   await latestStream(f).emit("change");
-  assert.equal(panel.scrollTop, 80);
-  assert.ok(sets.includes(80), "the document scroll was not restored");
+  assert.equal(panel.scrollTop, EXPECTED_DOCUMENT_SCROLL);
+  assert.ok(sets.includes(EXPECTED_DOCUMENT_SCROLL), "the document scroll was not restored");
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
@@ -381,14 +401,14 @@ void test("a refresh keeps an image zoom level", async () => {
   await boot(f.w);
   const [state] = f.states.slice(-1);
   assert.ok(state, "Expected media state");
-  state.items.set("pic.png", { zoom: 2, left: 0, top: 0 });
+  state.items.set("pic.png", { zoom: IMAGE_ZOOM_INPUT, left: 0, top: 0 });
   await latestStream(f).emit("change");
   const latest = f.states.at(-1);
   assert.ok(latest, "Expected refreshed media state");
   assert.equal(latest, state, "the media state was replaced by the refresh");
   const saved = latest.items.get("pic.png");
   assert.ok(saved, "Expected saved image state");
-  assert.equal(saved.zoom, 2);
+  assert.equal(saved.zoom, EXPECTED_IMAGE_ZOOM);
 });
 
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
@@ -461,7 +481,7 @@ void test("a watch error shows its message, and the page reconnects after the st
   assert.equal(status(), message);
   await stream.emit("error");
   assert.equal(status(), message, "the message stays while the page reconnects");
-  assert.equal(f.delays.at(-1), 1000);
+  assert.equal(f.delays.at(-1), EXPECTED_WATCH_ERROR_DELAY_MS);
   runLatestTimer(f);
   await settle();
   const reconnected = latestStream(f);
