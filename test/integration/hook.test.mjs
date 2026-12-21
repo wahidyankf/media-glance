@@ -69,7 +69,7 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
     const rawOutput = leaked.stdout + leaked.stderr;
     const output = redact(rawOutput);
     assert.notEqual(leaked.status, 0, output);
-    assert.match(output, /\[public-safety\] finding/);
+    assert.match(output, /\[public-safety\] finding/u);
     assert.doesNotMatch(rawOutput, new RegExp(marker.slice(4, 13)), "the scanner must not print the value");
     assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${initial}\\s`));
 
@@ -80,7 +80,7 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
     command("git", ["push", "origin", "main"], repo);
     const head = command("git", ["rev-parse", "HEAD"], repo);
     assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${head}\\s`));
-    assert.match(readFileSync(join(repo, ".husky/pre-push"), "utf8"), /set -euo pipefail/);
+    assert.match(readFileSync(join(repo, ".husky/pre-push"), "utf8"), /set -euo pipefail/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -175,11 +175,11 @@ test("toolchain pins pnpm and the Oxc tools", () => {
 test("workflows install pinned tools and use frozen pnpm dependencies", () => {
   for (const workflow of [".github/workflows/pr-quality-gate.yml", ".github/workflows/e2e.yml"]) {
     const text = readFileSync(resolve(workflow), "utf8");
-    assert.match(text, /jdx\/mise-action@138657d3802327733c2c415677eb495ff96a46ca/);
-    assert.match(text, /version: 2026\.12\.6/);
-    assert.match(text, /pnpm install --frozen-lockfile/);
+    assert.match(text, /jdx\/mise-action@138657d3802327733c2c415677eb495ff96a46ca/u);
+    assert.match(text, /version: 2026\.12\.6/u);
+    assert.match(text, /pnpm install --frozen-lockfile/u);
     assert.doesNotMatch(text, /\bnpm (?:ci|install|run)\b/);
-    assert.doesNotMatch(text, /actions\/setup-node@/);
+    assert.doesNotMatch(text, /actions\/setup-node@/u);
   }
 });
 
@@ -215,7 +215,7 @@ test("commitlint pins conventional config for commit messages", () => {
   }
   assert.match(
     readFileSync(resolve("commitlint.config.mjs"), "utf8"),
-    /@commitlint\/config-conventional/,
+    /@commitlint\/config-conventional/u,
     "commitlint must extend the conventional config"
   );
 });

@@ -517,8 +517,8 @@ void test("Go coverage merges duplicated package blocks and rejects inconsistent
     });
     assert.deepEqual(checkCoverage(root, 0, fs).go, {
       covered: 100,
-      total: 100,
       percent: 100,
+      total: 100,
     });
     reports(fs, root, {
       go: "mode: set\n" + row + " 100 0\n" + row + " 99 1\n",

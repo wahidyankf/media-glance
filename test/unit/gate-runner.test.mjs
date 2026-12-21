@@ -141,7 +141,7 @@ void test("commit-msg needs the message file and lints exactly that file", () =>
     /gate commit-msg: entry commit-message failed: --message-file is required/u
   );
   const deps = fakeDeps();
-  runSurface({ surface: "commit-msg", messageFile: "/repo/.git/MSG" }, deps);
+  runSurface({ messageFile: "/repo/.git/MSG", surface: "commit-msg" }, deps);
   const [call] = commandsOf(deps);
   assert.ok(call);
   assert.deepEqual(call.args, ["exec", "commitlint", "--edit", "/repo/.git/MSG"]);
@@ -152,7 +152,7 @@ void test("pre-push scans each pushed range with the public-safety scanner", () 
   const deps = fakeDeps({
     readStdin: () => `refs/heads/x ${SHA_A} refs/heads/x ${SHA_B}\n`,
   });
-  runSurface({ surface: "pre-push", pushUpdatesStdin: true }, deps);
+  runSurface({ pushUpdatesStdin: true, surface: "pre-push" }, deps);
   const [scan] = commandsOf(deps);
   assert.ok(scan?.options.env);
   assert.equal(scan.args.length, 0);
@@ -167,7 +167,7 @@ void test("pre-push with a new branch scans from the merge base the git reader r
   const deps = fakeDeps({
     readStdin: () => `refs/heads/new ${SHA_A} refs/heads/new ${ZERO}`,
   });
-  runSurface({ surface: "pre-push", pushUpdatesStdin: true }, deps);
+  runSurface({ pushUpdatesStdin: true, surface: "pre-push" }, deps);
   const git = deps.calls.find((call) => call.git);
   assert.ok(git);
   assert.deepEqual(git.git, ["merge-base", SHA_A, "origin/main"]);
@@ -179,7 +179,7 @@ void test("pre-push with a new branch scans from the merge base the git reader r
 void test("an unknown surface or entry is refused by name", () => {
   assert.throws(() => runSurface({ surface: "nightly" }, fakeDeps()), /Unknown gate surface: nightly/u);
   assert.throws(
-    () => runSurface({ surface: "pull-request", entry: "ghost" }, fakeDeps()),
+    () => runSurface({ entry: "ghost", surface: "pull-request" }, fakeDeps()),
     /pull-request has no entry ghost/u
   );
 });
@@ -205,7 +205,7 @@ void test("lint-format hands the captured Neovim runtime to the Lua language ser
       return { status: 0, stdout: command === "nvim" ? "/rt\n" : "" };
     },
   });
-  runSurface({ surface: "pull-request", entry: "lint-format" }, deps);
+  runSurface({ entry: "lint-format", surface: "pull-request" }, deps);
   const server = commandsOf(deps).find((call) => call.command.endsWith("lua-language-server"));
   assert.ok(server?.options.env);
   assert.equal(server.options.env.VIMRUNTIME, "/rt");
@@ -220,7 +220,7 @@ void test("lint-format refuses formatter output on a tree that should be clean",
     },
   });
   assert.throws(
-    () => runSurface({ surface: "pull-request", entry: "lint-format" }, deps),
+    () => runSurface({ entry: "lint-format", surface: "pull-request" }, deps),
     /printed output on a clean tree: main.go/
   );
 });
@@ -229,7 +229,7 @@ void test("lint-format refuses a Neovim runtime that prints nothing", () => {
   assert.throws(
     () =>
       runSurface(
-        { surface: "pull-request", entry: "lint-format" },
+        { entry: "lint-format", surface: "pull-request" },
         fakeDeps({
           run: () => ({ status: 0, stdout: "" }),
         })
@@ -241,7 +241,7 @@ void test("lint-format refuses a Neovim runtime that prints nothing", () => {
 void test("a coverage entry clears its own report, then checks it", () => {
   const deps = fakeDeps();
   assert.throws(
-    () => runSurface({ surface: "pull-request", entry: "unit-go" }, deps),
+    () => runSurface({ entry: "unit-go", surface: "pull-request" }, deps),
     /gate pull-request: entry unit-go failed/u
   );
   assert.ok(deps.calls.some((call) => call.mkdir === "/repo/.coverage"));
@@ -250,11 +250,11 @@ void test("a coverage entry clears its own report, then checks it", () => {
 
 void test("commit-messages and leak-scan-range need the declared base and head", () => {
   assert.throws(
-    () => runSurface({ surface: "pull-request", entry: "commit-messages" }, fakeDeps()),
+    () => runSurface({ entry: "commit-messages", surface: "pull-request" }, fakeDeps()),
     /--base is required/u
   );
   assert.throws(
-    () => runSurface({ surface: "pull-request", entry: "leak-scan-range", base: SHA_A }, fakeDeps()),
+    () => runSurface({ base: SHA_A, entry: "leak-scan-range", surface: "pull-request" }, fakeDeps()),
     /--head is required/u
   );
 });
@@ -263,10 +263,10 @@ void test("leak-scan-range screens the tree, then the declared range", () => {
   const deps = fakeDeps();
   runSurface(
     {
-      surface: "pull-request",
-      entry: "leak-scan-range",
       base: SHA_A,
+      entry: "leak-scan-range",
       head: SHA_B,
+      surface: "pull-request",
     },
     deps
   );
@@ -283,10 +283,10 @@ void test("commit-messages lints the declared range and wiring runs the runner c
   const deps = fakeDeps();
   runSurface(
     {
-      surface: "pull-request",
-      entry: "commit-messages",
       base: SHA_A,
+      entry: "commit-messages",
       head: SHA_B,
+      surface: "pull-request",
     },
     deps
   );
@@ -294,7 +294,7 @@ void test("commit-messages lints the declared range and wiring runs the runner c
   assert.ok(message);
   assert.deepEqual(message.args.slice(-4), ["--from", SHA_A, "--to", SHA_B]);
   const wiring = fakeDeps();
-  runSurface({ surface: "pull-request", entry: "wiring" }, wiring);
+  runSurface({ entry: "wiring", surface: "pull-request" }, wiring);
   const [call] = commandsOf(wiring);
   assert.ok(call);
   assert.deepEqual(call.args, ["scripts/cli.mjs", "wiring"]);

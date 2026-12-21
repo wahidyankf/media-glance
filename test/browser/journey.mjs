@@ -378,7 +378,7 @@ export async function mediaViewerBrowserSpec(page) {
     await button("Zoom in Mermaid diagram").waitFor();
     await requireNativeMathML(test);
     await test.goto(address("broken.md"));
-    await test.getByText(/Diagram could not be rendered:/).waitFor();
+    await test.getByText(/Diagram could not be rendered:/u).waitFor();
     assert((await test.locator(".media-viewer").count()) === 0, "Invalid diagram must not leave zoom controls");
     await test.goto(address("current.md"));
     await ready();

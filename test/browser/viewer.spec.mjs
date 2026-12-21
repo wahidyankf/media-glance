@@ -268,8 +268,8 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect.poll(() => page.locator(".mermaid svg").count()).toBe(1);
     expect(await colors()).toEqual({
-      page: "#fffefc",
       ink: "#37352f",
+      page: "#fffefc",
       sidebar: "#f7f7f5",
     });
     await expect.poll(diagramPalette).toEqual({
@@ -715,8 +715,8 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
         })
       )
       .toEqual({
-        fontSizeInherited: true,
         background: "rgba(0, 0, 0, 0)",
+        fontSizeInherited: true,
       });
     await expect(code).toContainText(python.trim());
     await expect(code.locator("span").first()).toBeVisible();
@@ -890,9 +890,9 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
       )
       .toEqual({
         color: "rgb(224, 232, 242)",
-        weight: "600",
         height: expect.any(Number),
         text: "Default first line\nDefault second line",
+        weight: "600",
       });
     expect(
       await defaultLabel.evaluate((label) => {
@@ -907,7 +907,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
           fits: box.top >= container.top - 1 && box.bottom <= container.bottom + 1,
         };
       })
-    ).toEqual({ height: expect.any(Number), fits: true });
+    ).toEqual({ fits: true, height: expect.any(Number) });
     for (const [selector, text] of [
       ["svg text", "Default title"],
       [".edgeLabels span.edgeLabel", "Default edge"],

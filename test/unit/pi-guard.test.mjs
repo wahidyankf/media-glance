@@ -134,7 +134,7 @@ void test("any other tool is judged as a read of its whole input", () => {
 void test("an argument that a built-in tool does not declare is refused unasked", () => {
   const io = host();
   const reason = ask("read", { path: "a", cwd: "/" }, io);
-  assert.match(reason, /Pi's read tool does not declare: cwd/);
+  assert.match(reason, /Pi's read tool does not declare: cwd/u);
   assert.equal(io.calls.length, 0);
 });
 
@@ -146,7 +146,7 @@ void test("grep runs only without an including glob", () => {
   for (const glob of ["*", " !x", null, 7]) {
     const io = host();
     const reason = ask("grep", { pattern: "x", glob }, io);
-    assert.match(reason, /without an including glob/, String(glob));
+    assert.match(reason, /without an including glob/u, String(glob));
     assert.equal(io.calls.length, 0);
   }
 });

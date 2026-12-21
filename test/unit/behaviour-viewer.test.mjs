@@ -719,9 +719,9 @@ void test("behaviour theme: switching the theme keeps the file, both scroll posi
   assert.equal(requiredValue(f.w.document.querySelector("nav")).scrollTop, 80);
   assert.equal(f.mediaStates.at(-1), f.mediaStates[0]);
   assert.deepEqual(requiredValue(f.mediaStates.at(-1)).items.get("saved"), {
-    zoom: 2,
     left: 10,
     top: 20,
+    zoom: 2,
   });
   app.dispose();
   f.close();

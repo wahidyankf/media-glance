@@ -144,8 +144,8 @@ export const media = {
       await page.locator('img[alt="image.png"]').waitFor();
       await page.getByRole("button", { name: "Zoom in image.png" }).click();
       assert.deepEqual(await imageSize(page, "image.png"), {
-        width: "500px",
         height: "375px",
+        width: "500px",
       });
     });
   },
@@ -223,8 +223,8 @@ export const media = {
       await page.locator('img[alt="image.png"]').waitFor();
       await page.getByRole("button", { name: "Fit image.png" }).click();
       assert.deepEqual(await imageSize(page, "image.png"), {
-        width: "400px",
         height: "300px",
+        width: "400px",
       });
       const box = await page.locator('img[alt="image.png"]').boundingBox();
       assert.ok(box, "Expected image bounds");

@@ -129,7 +129,7 @@ test("a raw HTML file is served as sandboxed plain text", async ({ request }) =>
   try {
     const response = await request.get(goaAt(server.ready, "api/raw?path=page.html"));
     expect(response.headers()["content-type"]).toBe("text/plain; charset=utf-8");
-    expect(response.headers()["content-security-policy"]).toMatch(/^sandbox/);
+    expect(response.headers()["content-security-policy"]).toMatch(/^sandbox/u);
     expect(await response.text()).toBe("<script>bad()</script>");
   } finally {
     expect(await server.stop()).toBe(0);

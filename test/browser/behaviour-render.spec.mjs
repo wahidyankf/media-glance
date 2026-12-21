@@ -303,8 +303,8 @@ test("behaviour render: diagram labels are drawn in Source Sans 3 at weight 600"
       })
     )
     .toEqual({
-      weight: "600",
       family: expect.stringContaining("Source Sans 3"),
+      weight: "600",
     });
 });
 

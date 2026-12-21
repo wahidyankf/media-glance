@@ -4,7 +4,7 @@ import openCode from "../../.opencode/plugins/generate-adapters.ts";
 import piGuard from "../../.pi/extensions/agent-policy.js";
 import piGeneration from "../../.pi/extensions/generate-adapters.js";
 
-const generator = /\/scripts\/generate-local-adapters\.sh$/;
+const generator = /\/scripts\/generate-local-adapters\.sh$/u;
 const refused = "Repository secret policy could not judge this call; tool refused.";
 
 /**
@@ -148,11 +148,11 @@ void test("the Pi guard asks the judgement about the call and obeys it", async (
     block: true,
     reason: "denied",
   });
-  assert.match(loaded, /\/scripts\/pi-guard\.mjs$/);
+  assert.match(loaded, /\/scripts\/pi-guard\.mjs$/u);
   const call = calls[0];
   assert.ok(call);
   const [root, ...rest] = call;
-  assert.match(root, /\/$/);
+  assert.match(root, /\/$/u);
   assert.deepEqual(rest, ["/work", "read", { path: "a" }]);
   assert.equal(await judged(answering("")), undefined);
 });
@@ -180,7 +180,7 @@ void test("by default the Pi guard loads the repository's judgement", async () =
   const answer = await handler({ toolName: "read", input: { path: "a", cwd: "/" } }, { cwd: "/work" });
   assert.ok(answer);
   assert.equal(answer.block, true);
-  assert.match(answer.reason, /read tool does not declare: cwd/);
+  assert.match(answer.reason, /read tool does not declare: cwd/u);
 });
 
 // Load the OpenCode plugin on a host double. created() is one session-created

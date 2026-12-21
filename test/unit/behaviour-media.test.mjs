@@ -81,7 +81,7 @@ void test("A PDF file is shown in an embedded frame titled with the file name", 
   assert.equal(frame.title, "report.pdf");
   const src = frame.getAttribute("src");
   assert.ok(src, "Expected a PDF source");
-  assert.match(src, /api\/raw\?path=report\.pdf/);
+  assert.match(src, /api\/raw\?path=report\.pdf/u);
   app.dispose();
   f.close();
 });
@@ -306,7 +306,7 @@ void test("A video keeps a Download file link after its player", async () => {
   assert.ok(link, "a Download file link is offered");
   assert.equal(link.parentElement, player.parentElement);
   assert.ok(player.compareDocumentPosition(link) & f.w.Node.DOCUMENT_POSITION_FOLLOWING);
-  assert.match(link.href, /download=1$/);
+  assert.match(link.href, /download=1$/u);
   app.dispose();
   f.close();
 });

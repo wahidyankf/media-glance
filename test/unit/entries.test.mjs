@@ -32,7 +32,7 @@ void test("browser module entry initializes and releases the native window contr
     await start(host);
     const panel = w.document.querySelector("#panel");
     assert.ok(panel);
-    assert.match(panel.textContent, /Choose a file/);
+    assert.match(panel.textContent, /Choose a file/u);
     w.dispatchEvent(new w.Event("pagehide"));
   } finally {
     dom.window.close();
@@ -46,7 +46,7 @@ void test("CLI invalid usage produces failure status and diagnostic", () => {
   assert.equal(code, 1);
   const [message] = messages;
   assert.ok(typeof message === "string");
-  assert.match(message, /Usage/);
+  assert.match(message, /Usage/u);
 });
 
 await test("viewer reports a missing required control before starting", async () => {
