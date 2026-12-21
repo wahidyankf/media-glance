@@ -75,15 +75,18 @@ export async function boot(host) {
   let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   try {
     const saved = host.localStorage.getItem("media-glance.theme");
-    if (saved === "dark" || saved === "light") theme = saved;
+    if (saved === "dark" || saved === "light") {
+      theme = saved;
+    }
   } catch {
     // Storage can be denied; the system preference still works.
   }
   themeToggle.dataset.themeControl = "";
   function applyTheme() {
     document.documentElement.dataset.theme = theme;
-    for (const control of document.querySelectorAll("[data-theme-control]"))
+    for (const control of document.querySelectorAll("[data-theme-control]")) {
       control.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+    }
   }
   applyTheme();
   const sidebarToggle = requiredElement("#sidebar-toggle");
@@ -103,7 +106,9 @@ export async function boot(host) {
   let sidebar = "shown";
   try {
     const saved = host.localStorage.getItem("media-glance.sidebar");
-    if (saved === "hidden" || saved === "shown") sidebar = saved;
+    if (saved === "hidden" || saved === "shown") {
+      sidebar = saved;
+    }
   } catch {
     // Storage can be denied; the explorer stays visible for this tab.
   }
@@ -128,21 +133,29 @@ export async function boot(host) {
     // Storage can be denied; the stylesheet default still works for this tab.
   }
   function currentSidebarWidth(limits = sidebarLimits()) {
-    if (sidebarWidth !== null) return sidebarWidth;
+    if (sidebarWidth !== null) {
+      return sidebarWidth;
+    }
     return host.matchMedia("(max-width: 700px)").matches ? limits.min : limits.fallback;
   }
   function applySidebarWidth() {
     const limits = sidebarLimits();
-    if (sidebarWidth === null) layout.style.removeProperty("--sidebar-width");
-    else layout.style.setProperty("--sidebar-width", `${sidebarWidth}px`);
+    if (sidebarWidth === null) {
+      layout.style.removeProperty("--sidebar-width");
+    } else {
+      layout.style.setProperty("--sidebar-width", `${sidebarWidth}px`);
+    }
     sidebarResizer.setAttribute("aria-valuemin", String(limits.min));
     sidebarResizer.setAttribute("aria-valuemax", String(limits.max));
     sidebarResizer.setAttribute("aria-valuenow", String(currentSidebarWidth(limits)));
   }
   function saveSidebarWidth() {
     try {
-      if (sidebarWidth === null) host.localStorage.removeItem(SIDEBAR_WIDTH_KEY);
-      else host.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
+      if (sidebarWidth === null) {
+        host.localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+      } else {
+        host.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth));
+      }
     } catch {
       // Keep the width for this tab when persistence is denied.
     }
@@ -178,7 +191,9 @@ export async function boot(host) {
       cache: "no-store",
       signal: lifetime.signal,
     });
-    if (!response.ok) throw new Error(await response.text());
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
     return response.json();
   }
 
@@ -186,7 +201,9 @@ export async function boot(host) {
   function message(text, error = false) {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
-    if (error) paragraph.className = "error";
+    if (error) {
+      paragraph.className = "error";
+    }
     return paragraph;
   }
 
@@ -208,7 +225,9 @@ export async function boot(host) {
   /** @param {HTMLElement} container */
   function addCopyActions(container) {
     for (const code of container.querySelectorAll("pre > code")) {
-      if (code.parentElement) addCopyAction(code.parentElement);
+      if (code.parentElement) {
+        addCopyAction(code.parentElement);
+      }
     }
   }
 
@@ -241,27 +260,38 @@ export async function boot(host) {
           "click",
           async () => {
             if (expanded.has(entry.path)) {
-              for (const value of expanded)
-                if (value === entry.path || value.startsWith(`${entry.path}/`)) expanded.delete(value);
-            } else expanded.add(entry.path);
+              for (const value of expanded) {
+                if (value === entry.path || value.startsWith(`${entry.path}/`)) {
+                  expanded.delete(value);
+                }
+              }
+            } else {
+              expanded.add(entry.path);
+            }
             await refreshTree();
             if (disposed) return;
             subscribe();
             tree.querySelectorAll(".folder").forEach((folder) => {
-              if (folder instanceof host.HTMLElement && folder.textContent === entry.name) folder.focus();
+              if (folder instanceof host.HTMLElement && folder.textContent === entry.name) {
+                folder.focus();
+              }
             });
           },
           { signal: lifetime.signal }
         );
       } else {
-        if (entry.path === selected) button.setAttribute("aria-current", "page");
+        if (entry.path === selected) {
+          button.setAttribute("aria-current", "page");
+        }
         button.addEventListener("click", () => navigate(entry.path), {
           signal: lifetime.signal,
         });
       }
       fragment.append(wrapper);
     }
-    if (!disposed) container.replaceChildren(fragment);
+    if (!disposed) {
+      container.replaceChildren(fragment);
+    }
   }
 
   async function refreshTree(reveal = false) {
@@ -285,18 +315,24 @@ export async function boot(host) {
     const currentParent = tree.parentElement;
     if (!currentParent) throw new Error("Viewer tree has no parent");
     currentParent.scrollTop = scroll;
-    if (reveal) tree.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (reveal) {
+      tree.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   /** @param {HTMLElement} container @param {number} revision */
   async function diagrams(container, revision) {
     const nodes = [...container.querySelectorAll(".mermaid")];
-    if (!nodes.length) return;
+    if (!nodes.length) {
+      return;
+    }
     try {
       if (!mermaid) {
         mermaid = (await loadMermaid()).default;
       }
-      if (disposed || revision !== generation) return;
+      if (disposed || revision !== generation) {
+        return;
+      }
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict",
@@ -380,7 +416,9 @@ export async function boot(host) {
       }
     } catch (error) {
       if (disposed || revision !== generation) return;
-      for (const node of nodes) node.replaceChildren(message(errorMessage(error), true));
+      for (const node of nodes) {
+        node.replaceChildren(message(errorMessage(error), true));
+      }
     }
   }
 
@@ -402,7 +440,9 @@ export async function boot(host) {
     }
     try {
       const file = await api(`file?path=${encodeURIComponent(selected)}`);
-      if (revision !== generation) return;
+      if (revision !== generation) {
+        return;
+      }
       /** @type {unknown} */
       const kind = file.kind;
       const title = document.createElement("div");
@@ -465,9 +505,15 @@ export async function boot(host) {
       } else if (kind === "image" || kind === "pdf" || kind === "audio" || kind === "video") {
         const element = document.createElement({ image: "img", pdf: "iframe", audio: "audio", video: "video" }[kind]);
         element.setAttribute("src", `${file.url}&revision=${revision}`);
-        if (kind === "image") element.setAttribute("alt", file.name);
-        if (kind === "pdf") element.setAttribute("title", file.name);
-        if (kind === "audio" || kind === "video") element.setAttribute("controls", "");
+        if (kind === "image") {
+          element.setAttribute("alt", file.name);
+        }
+        if (kind === "pdf") {
+          element.setAttribute("title", file.name);
+        }
+        if (kind === "audio" || kind === "video") {
+          element.setAttribute("controls", "");
+        }
         container.append(element);
       } else {
         container.append(message("This file is available to download."));
@@ -478,20 +524,28 @@ export async function boot(host) {
       container.append(download);
       const keepMedia = preserve && renderedFile === file.path;
       viewers?.dispose(keepMedia);
-      if (!keepMedia) mediaState = { items: new Map(), expanded: null };
+      if (!keepMedia) {
+        mediaState = { items: new Map(), expanded: null };
+      }
       renderedFile = file.path;
       panel.replaceChildren(container);
       await fontsReady;
       await document.fonts?.ready;
-      if (disposed || revision !== generation) return;
+      if (disposed || revision !== generation) {
+        return;
+      }
       viewers = makeViewers(mediaState);
-      for (const image of container.querySelectorAll("img")) viewers.image(image);
+      for (const image of container.querySelectorAll("img")) {
+        viewers.image(image);
+      }
       panel.scrollTop = scroll;
       await diagrams(container, revision);
       if (revision === generation) {
         viewers.complete();
         panel.scrollTop = scroll;
-        if (anchor) container.querySelector(`[id="${CSS.escape(anchor)}"]`)?.scrollIntoView();
+        if (anchor) {
+          container.querySelector(`[id="${CSS.escape(anchor)}"]`)?.scrollIntoView();
+        }
       }
     } catch (error) {
       if (revision !== generation) return;
@@ -505,9 +559,13 @@ export async function boot(host) {
 
   /** @param {string} path @param {string} [anchor] @param {boolean} [push] @param {boolean} [record] */
   async function navigate(path, anchor = "", push = true, record = true) {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     selected = path;
-    if (record) fileHistory.visit(path);
+    if (record) {
+      fileHistory.visit(path);
+    }
     if (push) {
       const address = new URL(location.href);
       address.searchParams.set("file", selected);
@@ -533,9 +591,13 @@ export async function boot(host) {
       } catch {
         opened = false;
       }
-      if (disposed) return;
+      if (disposed) {
+        return;
+      }
       // Another visit may have changed the history while the probe ran.
-      if (fileHistory.peek(step) !== target) continue;
+      if (fileHistory.peek(step) !== target) {
+        continue;
+      }
       if (!opened) {
         fileHistory.drop(target);
         continue;
@@ -550,10 +612,16 @@ export async function boot(host) {
   // they move the position instead of recording a visit.
   /** @param {string} path */
   function syncHistoryPosition(path) {
-    if (path === fileHistory.current) return;
-    if (fileHistory.peek(-1) === path) fileHistory.move(-1);
-    else if (fileHistory.peek(1) === path) fileHistory.move(1);
-    else fileHistory.visit(path);
+    if (path === fileHistory.current) {
+      return;
+    }
+    if (fileHistory.peek(-1) === path) {
+      fileHistory.move(-1);
+    } else if (fileHistory.peek(1) === path) {
+      fileHistory.move(1);
+    } else {
+      fileHistory.visit(path);
+    }
   }
 
   const finder = createFileFinder({
@@ -567,7 +635,9 @@ export async function boot(host) {
   });
 
   async function refresh() {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     if (refreshing) {
       refreshAgain = true;
       return;
@@ -584,19 +654,25 @@ export async function boot(host) {
   }
 
   function subscribe(force = false) {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     const query = new URLSearchParams({
       dirs: JSON.stringify([...expanded]),
       path: selected,
     });
-    if (query.toString() === subscription && !force) return;
+    if (query.toString() === subscription && !force) {
+      return;
+    }
     subscription = query.toString();
     clearTimeout(reconnectTimer);
     source?.close();
     const stream = new EventSource(`api/events?${query}`);
     source = stream;
     stream.addEventListener("open", () => {
-      if (disposed || source !== stream) return;
+      if (disposed || source !== stream) {
+        return;
+      }
       clearTimeout(reconnectTimer);
       reconnectDelay = 1000;
       watchFailure = "";
@@ -604,7 +680,9 @@ export async function boot(host) {
       refresh();
     });
     stream.addEventListener("change", () => {
-      if (!disposed && source === stream) refresh();
+      if (!disposed && source === stream) {
+        refresh();
+      }
     });
     stream.addEventListener("watch-error", (event) => {
       if (disposed || source !== stream) return;
@@ -616,7 +694,9 @@ export async function boot(host) {
       status.textContent = watchFailure;
     });
     stream.addEventListener("error", () => {
-      if (disposed || source !== stream) return;
+      if (disposed || source !== stream) {
+        return;
+      }
       status.textContent = watchFailure || "Reconnecting…";
       stream.close();
       clearTimeout(reconnectTimer);
@@ -660,8 +740,9 @@ export async function boot(host) {
       event.key.toLowerCase() !== "b" ||
       finderDialog.open ||
       (event.target instanceof host.Element && event.target.closest(editableTarget))
-    )
+    ) {
       return;
+    }
     event.preventDefault();
     toggleSidebar();
   }
@@ -682,8 +763,9 @@ export async function boot(host) {
       (key !== "o" && key !== "i") ||
       finderDialog.open ||
       (event.target instanceof host.Element && event.target.closest(editableTarget))
-    )
+    ) {
       return;
+    }
     event.preventDefault();
     void stepHistory(key === "o" ? -1 : 1);
   }
@@ -695,7 +777,9 @@ export async function boot(host) {
   sidebarResizer.addEventListener(
     "pointerdown",
     (event) => {
-      if (!event.isPrimary || event.button !== 0) return;
+      if (!event.isPrimary || event.button !== 0) {
+        return;
+      }
       drag = {
         pointerId: event.pointerId,
         startX: event.clientX,
@@ -710,7 +794,9 @@ export async function boot(host) {
   sidebarResizer.addEventListener(
     "pointermove",
     (event) => {
-      if (drag?.pointerId !== event.pointerId) return;
+      if (drag?.pointerId !== event.pointerId) {
+        return;
+      }
       sidebarWidth = clampWidth(drag.startWidth + event.clientX - drag.startX, sidebarLimits());
       applySidebarWidth();
     },
@@ -718,7 +804,9 @@ export async function boot(host) {
   );
   /** @param {PointerEvent} event */
   function endDrag(event) {
-    if (drag?.pointerId !== event.pointerId) return;
+    if (drag?.pointerId !== event.pointerId) {
+      return;
+    }
     drag = null;
     delete layout.dataset.resizing;
     try {
@@ -748,7 +836,9 @@ export async function boot(host) {
     (event) => {
       const limits = sidebarLimits();
       const next = nextWidth(currentSidebarWidth(limits), event.key, event.shiftKey, limits);
-      if (next === null) return;
+      if (next === null) {
+        return;
+      }
       event.preventDefault();
       sidebarWidth = next;
       applySidebarWidth();
@@ -759,7 +849,9 @@ export async function boot(host) {
   window.addEventListener(
     "resize",
     () => {
-      if (sidebarWidth !== null) sidebarWidth = clampWidth(sidebarWidth, sidebarLimits());
+      if (sidebarWidth !== null) {
+        sidebarWidth = clampWidth(sidebarWidth, sidebarLimits());
+      }
       applySidebarWidth();
     },
     { signal: lifetime.signal }
@@ -767,12 +859,18 @@ export async function boot(host) {
   document.addEventListener(
     "click",
     async (event) => {
-      if (!(event.target instanceof host.Element)) return;
+      if (!(event.target instanceof host.Element)) {
+        return;
+      }
       const button = event.target.closest("[data-copy-code]");
-      if (!(button instanceof host.HTMLButtonElement)) return;
+      if (!(button instanceof host.HTMLButtonElement)) {
+        return;
+      }
       const code = button.parentElement?.querySelector(":scope > code");
       const feedback = button.parentElement?.querySelector("[role=status]");
-      if (!code || !feedback) return;
+      if (!code || !feedback) {
+        return;
+      }
       const revision = generation;
       button.disabled = true;
       let result;
@@ -794,8 +892,15 @@ export async function boot(host) {
     (event) => {
       if (!(event.target instanceof host.Element)) return;
       const link = event.target.closest("a[data-file]");
-      if (!(link instanceof host.HTMLAnchorElement) || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      if (
+        !(link instanceof host.HTMLAnchorElement) ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
         return;
+      }
       const file = link.dataset.file;
       if (file === undefined) return;
       event.preventDefault();
@@ -813,7 +918,9 @@ export async function boot(host) {
     { signal: lifetime.signal }
   );
   function dispose() {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     disposed = true;
     finder.dispose();
     lifetime.abort();
@@ -829,7 +936,9 @@ export async function boot(host) {
   const controller = { dispose, navigate, refresh, subscribe };
   try {
     const info = await api("info");
-    if (disposed) return controller;
+    if (disposed) {
+      return controller;
+    }
     const workspace = document.querySelector("#workspace");
     if (!workspace) throw new Error("Viewer workspace label is missing");
     workspace.textContent = info.root.split("/").filter(Boolean).at(-1) ?? "";
