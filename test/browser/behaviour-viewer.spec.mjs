@@ -64,8 +64,11 @@ async function behaviourSession(request) {
  */
 function behaviourAt(session, file, hash = "") {
   const url = new URL(session.viewer.href);
-  if (file === null) url.searchParams.delete("file");
-  else url.searchParams.set("file", file);
+  if (file === null) {
+    url.searchParams.delete("file");
+  } else {
+    url.searchParams.set("file", file);
+  }
   url.hash = hash;
   return url.href;
 }
@@ -90,7 +93,9 @@ async function behaviourRoot(request, session) {
  */
 function behaviourRgb(color) {
   const values = color.match(/\d+/g);
-  if (!values) throw new Error("Expected RGB components");
+  if (!values) {
+    throw new Error("Expected RGB components");
+  }
   const [red, green, blue] = values.map(Number);
   if (red === undefined || green === undefined || blue === undefined) {
     throw new Error("Expected three RGB components");
@@ -112,7 +117,9 @@ function behaviourNavWidth(page) {
  */
 async function behaviourDrag(page, distance) {
   const box = await page.locator("#sidebar-resizer").boundingBox();
-  if (!box) throw new Error("Expected a visible sidebar resizer");
+  if (!box) {
+    throw new Error("Expected a visible sidebar resizer");
+  }
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
@@ -130,13 +137,14 @@ async function behaviourDrag(page, distance) {
 async function behaviourScheme(browser, colorScheme, options = {}) {
   const context = await browser.newContext({ colorScheme });
   const page = await context.newPage();
-  if (options.storage)
+  if (options.storage) {
     await page.addInitScript((entry) => {
       if (!globalThis.sessionStorage.getItem("behaviour-seeded")) {
         globalThis.localStorage.setItem(entry[0], entry[1]);
         globalThis.sessionStorage.setItem("behaviour-seeded", "1");
       }
     }, options.storage);
+  }
   return { context, page };
 }
 
@@ -350,7 +358,9 @@ test("behaviour viewer shell: every font face the page uses is served from the v
   /** @type {import("@playwright/test").Response[]} */
   const faces = [];
   page.on("response", (response) => {
-    if (response.url().endsWith(".woff2")) faces.push(response);
+    if (response.url().endsWith(".woff2")) {
+      faces.push(response);
+    }
   });
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
@@ -361,8 +371,9 @@ test("behaviour viewer shell: every font face the page uses is served from the v
         '16px "Source Sans 3"',
         '16px "Source Code Pro"',
         '16px "STIX Two Math"',
-      ])
+      ]) {
         await globalThis.document.fonts.load(face);
+      }
     });
     await expect.poll(() => faces.length).toBeGreaterThanOrEqual(4);
     for (const face of faces) {

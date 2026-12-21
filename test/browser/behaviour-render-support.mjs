@@ -11,6 +11,11 @@ export const behaviourRenderPixel = Buffer.from(
 );
 
 const FENCE = "```";
+const BYTES_PER_KIB = 1024;
+const EXACT_PREVIEW_KIB = 128;
+const FIRST_BUDGET_BLOCK_KIB = 120;
+const SECOND_BUDGET_BLOCK_KIB = 16;
+const BINARY_GO_BYTES = [0x70, 0x6b, 0x67, 0x20, 0xff, 0xfe, 0x0a];
 /**
  * @param {number} bytes
  * @param {string} fill
@@ -19,7 +24,9 @@ const FENCE = "```";
 const behaviourRenderKiB = (bytes, fill) => fill.repeat(bytes);
 const behaviourRenderHead = "package main\n//";
 const behaviourRenderExact =
-  behaviourRenderHead + behaviourRenderKiB(128 * 1024 - behaviourRenderHead.length - 1, "x") + "\n";
+  behaviourRenderHead +
+  behaviourRenderKiB(EXACT_PREVIEW_KIB * BYTES_PER_KIB - behaviourRenderHead.length - 1, "x") +
+  "\n";
 
 export const behaviourRenderFiles = {
   "notes.md":
@@ -34,18 +41,18 @@ export const behaviourRenderFiles = {
   "main.go": 'package main\r\n\r\nfunc main() {\r\n\tprintln("hello")\r\n}\r\n',
   "exact.go": behaviourRenderExact,
   "over.go": behaviourRenderExact + "x",
-  "binary.go": Buffer.from([0x70, 0x6b, 0x67, 0x20, 0xff, 0xfe, 0x0a]),
+  "binary.go": Buffer.from(BINARY_GO_BYTES),
   "fences.md": "```go\nfunc main() {}\n```\n\n```no-such-language\n<safe>\n```\n",
   "budget.md":
     FENCE +
     "go\n" +
-    behaviourRenderKiB(120 * 1024, "a") +
+    behaviourRenderKiB(FIRST_BUDGET_BLOCK_KIB * BYTES_PER_KIB, "a") +
     "\n" +
     FENCE +
     "\n\n" +
     FENCE +
     "go\n" +
-    behaviourRenderKiB(16 * 1024, "b") +
+    behaviourRenderKiB(SECOND_BUDGET_BLOCK_KIB * BYTES_PER_KIB, "b") +
     "\n" +
     FENCE +
     "\n",

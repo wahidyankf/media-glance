@@ -169,8 +169,8 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
         };
       });
     expect(await colors()).toEqual({
-      page: "#182331",
       ink: "#e0e8f2",
+      page: "#182331",
       sidebar: "#202e3e",
     });
     await expect.poll(() => page.evaluate(mediaFitReady, {})).toBeTruthy();
@@ -193,11 +193,11 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       };
     });
     expect(icon).toEqual({
-      status: 200,
-      mime: "image/svg+xml",
-      viewBox: "0 0 32 32",
-      scripts: 0,
       decoded: true,
+      mime: "image/svg+xml",
+      scripts: 0,
+      status: 200,
+      viewBox: "0 0 32 32",
     });
     const diagramPalette = () =>
       page.locator(".mermaid svg").evaluate((svg) => {
@@ -966,7 +966,7 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
         clear: control.bottom <= code.top,
       };
     });
-    expect(placement).toEqual({ topRight: true, clear: true });
+    expect(placement).toEqual({ clear: true, topRight: true });
     expect(await page.locator("pre code").evaluate((code) => globalThis.getComputedStyle(code).fontFamily)).toContain(
       "Source Code Pro"
     );

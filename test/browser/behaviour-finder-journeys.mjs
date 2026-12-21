@@ -138,7 +138,9 @@ export const finder = {
       /** @type {string[]} */
       const sent = [];
       page.on("request", (request) => {
-        if (request.url().includes("api/search?")) sent.push(request.url());
+        if (request.url().includes("api/search?")) {
+          sent.push(request.url());
+        }
       });
       await openFinder(page);
       await searchFor(page, "x".repeat(256));
@@ -296,7 +298,9 @@ export const finder = {
     for (const [count, text] of cases) {
       /** @type {Record<string, string>} */
       const files = { "doc.md": "# Doc\n" };
-      for (let index = 0; index < count; index += 1) files[`report-${index}.md`] = "# Report\n";
+      for (let index = 0; index < count; index += 1) {
+        files[`report-${index}.md`] = "# Report\n";
+      }
       await withBehaviourViewer({ files, initial: "doc.md" }, async (viewer) => {
         await openBehaviourFile(page, viewer, "doc.md");
         await openFinder(page);
@@ -311,7 +315,9 @@ export const finder = {
   async fiftyResults(page) {
     /** @type {Record<string, string>} */
     const files = { "doc.md": "# Doc\n" };
-    for (let index = 0; index < 60; index += 1) files[`report-${String(index).padStart(2, "0")}.md`] = "# Report\n";
+    for (let index = 0; index < 60; index += 1) {
+      files[`report-${String(index).padStart(2, "0")}.md`] = "# Report\n";
+    }
     await withBehaviourViewer({ files, initial: "doc.md" }, async (viewer) => {
       await openBehaviourFile(page, viewer, "doc.md");
       await openFinder(page);
@@ -328,7 +334,9 @@ export const finder = {
       await openFinder(page);
       await searchFor(page, "md");
       await waitForStatus(page, "3 files found.");
-      for (let press = 0; press < 4; press += 1) await page.keyboard.press("ArrowDown");
+      for (let press = 0; press < 4; press += 1) {
+        await page.keyboard.press("ArrowDown");
+      }
       const selected = () =>
         page
           .locator('[role="option"]')
@@ -356,7 +364,9 @@ export const finder = {
         await openFinder(page);
         await searchFor(page, "md");
         await waitForStatus(page, "3 files found.");
-        for (let press = 0; press < downPresses; press += 1) await page.keyboard.press("ArrowDown");
+        for (let press = 0; press < downPresses; press += 1) {
+          await page.keyboard.press("ArrowDown");
+        }
         await page.keyboard.press("Enter");
         await page.locator(".file-title", { hasText: opened }).waitFor();
         assert.equal(await dialogIsOpen(page, "#file-finder"), false);
@@ -401,7 +411,9 @@ export const finder = {
       /** @type {PromiseWithResolvers<void>} */
       const { promise: gate, resolve: release } = Promise.withResolvers();
       await page.route("**/api/search?**", async (route) => {
-        if (new URL(route.request().url()).searchParams.get("q") !== "notes") return route.continue();
+        if (new URL(route.request().url()).searchParams.get("q") !== "notes") {
+          return route.continue();
+        }
         await gate;
         await route.fulfill({
           contentType: "application/json",

@@ -39,7 +39,9 @@ function fakeIo(files) {
 function luaSpecs(overrides = {}) {
   /** @type {Record<string, string>} */
   const files = {};
-  for (const spec of luaUnitSpecs) files[spec] = "";
+  for (const spec of luaUnitSpecs) {
+    files[spec] = "";
+  }
   return { ...files, ...overrides };
 }
 
@@ -62,9 +64,9 @@ void test("a Lua spec that calls io or os is a finding that names the path, the 
       "test/lua/core.lua": "local ok = true\nlocal f = io.open('x')\n",
     })
   );
-  assert.deepEqual(hermeticFindings(io), [{ path: "test/lua/core.lua", line: 2, call: "io.open" }]);
+  assert.deepEqual(hermeticFindings(io), [{ call: "io.open", line: 2, path: "test/lua/core.lua" }]);
   const osUse = fakeIo(luaSpecs({ "test/lua/copy.lua": "print(os.getenv('HOME'))" }));
-  assert.deepEqual(hermeticFindings(osUse), [{ path: "test/lua/copy.lua", line: 1, call: "os.getenv" }]);
+  assert.deepEqual(hermeticFindings(osUse), [{ call: "os.getenv", line: 1, path: "test/lua/copy.lua" }]);
 });
 
 void test("a dotted call of a real host API is a finding, while an assignment of a stub is allowed", () => {

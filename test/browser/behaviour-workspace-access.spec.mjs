@@ -159,9 +159,9 @@ test("a caller holding the viewer URL reads the details and content of notes.md"
   try {
     const details = await (await request.get(goaAt(server.ready, "api/file?path=notes.md"))).json();
     expect(details).toMatchObject({
-      path: "notes.md",
-      name: "notes.md",
       kind: "markdown",
+      name: "notes.md",
+      path: "notes.md",
     });
     expect(details.html).toContain("secret words");
   } finally {
@@ -236,7 +236,7 @@ test("a file in an excluded folder is still readable by its path", async ({ requ
   try {
     const path = encodeURIComponent("node_modules/pkg/readme.md");
     const details = await (await request.get(goaAt(server.ready, "api/file?path=" + path))).json();
-    expect(details).toMatchObject({ name: "readme.md", kind: "markdown" });
+    expect(details).toMatchObject({ kind: "markdown", name: "readme.md" });
     expect(details.html).toContain("package words");
   } finally {
     expect(await server.stop()).toBe(0);

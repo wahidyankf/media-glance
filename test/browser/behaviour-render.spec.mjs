@@ -269,7 +269,9 @@ test("behaviour render: a page without a diagram never requests the diagram rend
   /** @type {string[]} */
   const requested = [];
   page.on("request", (request) => {
-    if (request.url().includes("mermaid.esm")) requested.push(request.url());
+    if (request.url().includes("mermaid.esm")) {
+      requested.push(request.url());
+    }
   });
   await page.goto(viewer.address("no-diagram.md"));
   await expect(page.locator("article h1")).toHaveText("Plain page");
@@ -293,7 +295,9 @@ test("behaviour render: diagram labels are drawn in Source Sans 3 at weight 600"
         const label = [...document.querySelectorAll(".mermaid .nodeLabel")].find((element) =>
           element.textContent.includes("Start")
         );
-        if (!label) return null;
+        if (!label) {
+          return null;
+        }
         const computed = getComputedStyle(label);
         return { weight: computed.fontWeight, family: computed.fontFamily };
       })

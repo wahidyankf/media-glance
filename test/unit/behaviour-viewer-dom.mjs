@@ -12,7 +12,9 @@ export { boot };
 
 export async function settle() {
   // The viewer runs its events on promise chains, not timers, so yielding a fixed number of turns drains them.
-  for (let turn = 0; turn < 100; turn += 1) await null;
+  for (let turn = 0; turn < 100; turn += 1) {
+    await null;
+  }
 }
 
 /**
@@ -82,14 +84,18 @@ export function behaviourViewer(files = {}, options = {}) {
     assert.ok(typeof route === "string", "Viewer requests use string routes");
     requests.push(route);
     const url = new URL(route, w.location.href);
-    if (url.pathname.endsWith("/search")) return options.search ? options.search(url) : searchResponse([]);
+    if (url.pathname.endsWith("/search")) {
+      return options.search ? options.search(url) : searchResponse([]);
+    }
     const path = url.searchParams.get("path") ?? "";
     const result = url.pathname.endsWith("/info")
       ? { root: "/synthetic/workspace" }
       : url.pathname.endsWith("/tree")
         ? { entries: options.tree ?? [] }
         : files[path];
-    if (result instanceof Error) return new Response(result.message, { status: 500 });
+    if (result instanceof Error) {
+      return new Response(result.message, { status: 500 });
+    }
     if (typeof result === "function") {
       const response = await result();
       assert.ok(response instanceof Response);

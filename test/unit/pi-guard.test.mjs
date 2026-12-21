@@ -162,7 +162,9 @@ void test("a call the endpoint cannot judge is refused", () => {
     { status: null, stdout: "" },
     { status: 0, stdout: "", error: new Error("timed out") },
   ];
-  for (const answer of answers) assert.equal(ask("read", { path: "a" }, host({ answer })), refused);
+  for (const answer of answers) {
+    assert.equal(ask("read", { path: "a" }, host({ answer })), refused);
+  }
   assert.equal(ask("bash", {}, host()), refused);
   assert.equal(ask("read", { path: "file://other/x" }, host()), refused);
 });

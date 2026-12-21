@@ -25,7 +25,9 @@ async function watchViewer(files = {}) {
   const root = join(scratch, "workspace");
   const state = await mkdtemp(join(tmpdir(), "media-glance-watch-state-"));
   await mkdir(root);
-  for (const [name, content] of Object.entries(files)) await watchWrite({ root }, name, content);
+  for (const [name, content] of Object.entries(files)) {
+    await watchWrite({ root }, name, content);
+  }
   const child = spawn(binary, ["serve", "--root", root, "--state-dir", state, "--owner-pid", String(process.pid)], {
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -86,7 +88,9 @@ function watchPage(ready, file = "") {
     throw new Error("Expected a viewer readiness URL");
   }
   const address = new URL(url);
-  if (file) address.searchParams.set("file", file);
+  if (file) {
+    address.searchParams.set("file", file);
+  }
   return address.href;
 }
 
@@ -203,7 +207,9 @@ test("behaviour watch: changes during a held refresh cause exactly one more refr
     let treeRequests = 0;
     await page.route("**/api/tree**", async (route) => {
       treeRequests += 1;
-      if (holding) await gate;
+      if (holding) {
+        await gate;
+      }
       await route.continue();
     });
     await page.goto(watchPage(viewer.ready));
@@ -231,7 +237,9 @@ test("behaviour watch: changes during a held refresh cause exactly one more refr
 test("behaviour watch: a refresh keeps the sidebar scroll position", async ({ page }) => {
   /** @type {Record<string, string>} */
   const files = {};
-  for (let index = 0; index < 120; index += 1) files[`entry-${String(index).padStart(3, "0")}.md`] = "# Entry\n";
+  for (let index = 0; index < 120; index += 1) {
+    files[`entry-${String(index).padStart(3, "0")}.md`] = "# Entry\n";
+  }
   const viewer = await watchViewer(files);
   try {
     const sent = watchRequests(page);

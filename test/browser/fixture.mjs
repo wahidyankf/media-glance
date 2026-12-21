@@ -9,8 +9,22 @@ import { createInterface } from "node:readline";
 import { deflateSync } from "node:zlib";
 import { parseRenderReadiness } from "./owned-viewer-process.mjs";
 
-const args = process.argv.slice(2);
-if (args.length !== 2 || args[0] !== "--binary" || args[1] === undefined || !isAbsolute(args[1])) {
+const CRC_BITS_PER_BYTE = 8;
+const CRC_POLYNOMIAL = 0xedb8_8320;
+const CRC_MASK = 0xffff_ffff;
+
+const PNG_WORD_BYTES = 4;
+const PNG_HEADER_BYTES = 13;
+const PNG_HEIGHT_OFFSET = 4;
+const PNG_COLOR_CHANNELS = 3;
+const PNG_BLUE_CHANNEL_OFFSET = 2;
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+const ARGUMENT_OFFSET = 2;
+const BINARY_ARGUMENT_COUNT = 2;
+
+const args = process.argv.slice(ARGUMENT_OFFSET);
+if (args.length !== BINARY_ARGUMENT_COUNT || args[0] !== "--binary" || args[1] === undefined || !isAbsolute(args[1])) {
   console.error("Usage: node test/browser/fixture.mjs --binary ABS");
   process.exitCode = 2;
 } else {
@@ -22,12 +36,14 @@ if (args.length !== 2 || args[0] !== "--binary" || args[1] === undefined || !isA
  * @returns {number} The CRC-32 checksum.
  */
 function checksum(bytes) {
-  let crc = 0xffff_ffff;
+  let crc = CRC_MASK;
   for (const byte of bytes) {
     crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb8_8320 : 0);
+    for (let bit = 0; bit < CRC_BITS_PER_BYTE; bit++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? CRC_POLYNOMIAL : 0);
+    }
   }
-  return (crc ^ 0xffff_ffff) >>> 0;
+  return (crc ^ CRC_MASK) >>> 0;
 }
 
 /**
@@ -46,28 +62,28 @@ function png(red, green, blue) {
    */
   function chunk(type, payload) {
     const content = Buffer.concat([Buffer.from(type), payload]);
-    const length = Buffer.alloc(4);
+    const length = Buffer.alloc(PNG_WORD_BYTES);
     length.writeUInt32BE(payload.length);
-    const crc = Buffer.alloc(4);
+    const crc = Buffer.alloc(PNG_WORD_BYTES);
     crc.writeUInt32BE(checksum(content));
     return Buffer.concat([length, content, crc]);
   }
-  const header = Buffer.alloc(13);
+  const header = Buffer.alloc(PNG_HEADER_BYTES);
   header.writeUInt32BE(width);
-  header.writeUInt32BE(height, 4);
+  header.writeUInt32BE(height, PNG_HEIGHT_OFFSET);
   header[8] = 8;
   header[9] = 2;
-  const pixels = Buffer.alloc((width * 3 + 1) * height);
+  const pixels = Buffer.alloc((width * PNG_COLOR_CHANNELS + 1) * height);
   for (let row = 0; row < height; row++) {
     for (let column = 0; column < width; column++) {
-      const offset = row * (width * 3 + 1) + column * 3 + 1;
+      const offset = row * (width * PNG_COLOR_CHANNELS + 1) + column * PNG_COLOR_CHANNELS + 1;
       pixels[offset] = red;
       pixels[offset + 1] = green;
-      pixels[offset + 2] = blue;
+      pixels[offset + PNG_BLUE_CHANNEL_OFFSET] = blue;
     }
   }
   return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    Buffer.from(PNG_SIGNATURE),
     chunk("IHDR", header),
     chunk("IDAT", deflateSync(pixels)),
     chunk("IEND", Buffer.alloc(0)),
@@ -108,9 +124,13 @@ async function run(binary) {
         "        string synthetic_primary_id PK",
         "        string parent_reference FK"
       );
-      for (let field = 0; field < 8; field++) diagram.push(`        string descriptive_field_${field}`);
+      for (let field = 0; field < 8; field++) {
+        diagram.push(`        string descriptive_field_${field}`);
+      }
       diagram.push("    }");
-      if (index) diagram.push(`    TABLE_0 ||--o{ TABLE_${index} : contains`);
+      if (index) {
+        diagram.push(`    TABLE_0 ||--o{ TABLE_${index} : contains`);
+      }
     }
     const markdown =
       "# Selected current file\n\nSynthetic baseline prose remains readable.\n\n```mermaid\n" +
@@ -319,11 +339,14 @@ async function run(binary) {
       }
     }
     const remaining = await readdir(state).catch((error) => {
-      if (error.code === "ENOENT") return [];
+      if (error.code === "ENOENT") {
+        return [];
+      }
       throw error;
     });
-    if ((await readFile(marker, "utf8")) !== "synthetic browser regression fixture\n")
+    if ((await readFile(marker, "utf8")) !== "synthetic browser regression fixture\n") {
       throw new Error("Cleanup ownership marker changed");
+    }
     await rm(scratch, { recursive: true });
     console.log(
       JSON.stringify({
@@ -331,7 +354,8 @@ async function run(binary) {
         viewerExit: child?.exitCode ?? null,
       })
     );
-    if (forcedShutdown || remaining.some((name) => name.endsWith(".json")))
+    if (forcedShutdown || remaining.some((name) => name.endsWith(".json"))) {
       throw new Error("Viewer teardown required escalation or left registry records");
+    }
   }
 }

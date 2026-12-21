@@ -176,7 +176,9 @@ export function pngBytes(width, height, [red, green, blue]) {
     let crc = 0xffff_ffff;
     for (const byte of bytes) {
       crc ^= byte;
-      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb8_8320 : 0);
+      for (let bit = 0; bit < 8; bit++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb8_8320 : 0);
+      }
     }
     return (crc ^ 0xffff_ffff) >>> 0;
   }
@@ -199,13 +201,14 @@ export function pngBytes(width, height, [red, green, blue]) {
   header[8] = 8;
   header[9] = 2;
   const pixels = Buffer.alloc((width * 3 + 1) * height);
-  for (let row = 0; row < height; row++)
+  for (let row = 0; row < height; row++) {
     for (let column = 0; column < width; column++) {
       const offset = row * (width * 3 + 1) + column * 3 + 1;
       pixels[offset] = red;
       pixels[offset + 1] = green;
       pixels[offset + 2] = blue;
     }
+  }
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", header),

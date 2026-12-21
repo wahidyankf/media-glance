@@ -169,7 +169,9 @@ void test("the Pi guard refuses a call it cannot judge", async () => {
       },
     }),
   ];
-  for (const load of broken) assert.deepEqual(await judged(load), { block: true, reason: refused });
+  for (const load of broken) {
+    assert.deepEqual(await judged(load), { block: true, reason: refused });
+  }
 });
 
 void test("by default the Pi guard loads the repository's judgement", async () => {
@@ -272,7 +274,9 @@ void test("OpenCode warns with the generator's words, else the run's error", asy
     [[new Error("cannot run"), "", ""], ["cannot run"]],
     [[null, "", ""], []],
   ];
-  for (const [answer, warnings] of cases) assert.deepEqual((await load({ answer })).warnings, warnings);
+  for (const [answer, warnings] of cases) {
+    assert.deepEqual((await load({ answer })).warnings, warnings);
+  }
 });
 
 void test("OpenCode warns when it can no longer watch for sessions", async () => {

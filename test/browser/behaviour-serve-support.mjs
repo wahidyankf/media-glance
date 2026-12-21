@@ -89,14 +89,18 @@ export async function goaStart(
   try {
     workspace = ownsWorkspace ? await mkdtemp(join(scratchBase, "goa-root-")) : root;
     state = await mkdtemp(join(scratchBase, "goa-state-"));
-    for (const dir of dirs) await mkdir(join(workspace, dir), { recursive: true });
+    for (const dir of dirs) {
+      await mkdir(join(workspace, dir), { recursive: true });
+    }
     for (const [name, content] of Object.entries(files)) {
       await mkdir(dirname(join(workspace, name)), { recursive: true });
       await writeFile(join(workspace, name), content);
     }
     cleanups = await prepare(workspace);
     const args = ["serve", "--root", workspace, "--state-dir", state, "--owner-pid", String(process.pid)];
-    if (initial) args.push("--initial-file", initial.startsWith("/") ? initial : join(workspace, initial));
+    if (initial) {
+      args.push("--initial-file", initial.startsWith("/") ? initial : join(workspace, initial));
+    }
     owned = createOwnedViewerProcess({ binary, args, forwardStderr: true });
     onSpawn?.(owned.child);
     const readyRecord = await owned.ready();

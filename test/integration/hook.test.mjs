@@ -185,17 +185,22 @@ test("workflows install pinned tools and use frozen pnpm dependencies", () => {
 
 test("lint-staged pins Oxc tooling and formats staged sources and documents", () => {
   const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
-  for (const name of ["husky", "lint-staged", "oxfmt", "oxlint"])
+  for (const name of ["husky", "lint-staged", "oxfmt", "oxlint"]) {
     assert.ok(pkg.devDependencies[name], `${name} must be a pinned devDependency`);
-  for (const name of ["@biomejs/biome", "prettier", "eslint"]) assert.equal(pkg.devDependencies[name], undefined);
+  }
+  for (const name of ["@biomejs/biome", "prettier", "eslint"]) {
+    assert.equal(pkg.devDependencies[name], undefined);
+  }
   const staged = pkg["lint-staged"];
   assert.ok(staged, "package.json must declare a lint-staged map");
-  for (const pattern of ["*.{js,mjs,cjs,json,css,html}", "*.{md,yml,yaml}"])
+  for (const pattern of ["*.{js,mjs,cjs,json,css,html}", "*.{md,yml,yaml}"]) {
     assert.ok(staged[pattern].some(includes("oxfmt")), `staged ${pattern} files must be formatted with oxfmt`);
+  }
   assert.ok(staged["*.go"].some(includes("gofmt -w")), "staged go sources must be formatted with gofmt");
   assert.ok(staged["*.sh"].some(includes("shfmt -w")), "staged shell scripts must be formatted with shfmt");
-  for (const hook of [".husky/pre-commit", ".husky/pre-push"])
+  for (const hook of [".husky/pre-commit", ".husky/pre-push"]) {
     assert.ok(staged[hook].some(includes("shfmt -w")), `extensionless hook ${hook} must be formatted with shfmt`);
+  }
   assert.ok(
     staged["go.mod"].some(includes("go mod edit -fmt")),
     "staged go module files must be formatted with go mod edit"
@@ -205,8 +210,9 @@ test("lint-staged pins Oxc tooling and formats staged sources and documents", ()
 
 test("commitlint pins conventional config for commit messages", () => {
   const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
-  for (const name of ["@commitlint/cli", "@commitlint/config-conventional"])
+  for (const name of ["@commitlint/cli", "@commitlint/config-conventional"]) {
     assert.ok(pkg.devDependencies[name], `${name} must be a pinned devDependency`);
+  }
   assert.match(
     readFileSync(resolve("commitlint.config.mjs"), "utf8"),
     /@commitlint\/config-conventional/,

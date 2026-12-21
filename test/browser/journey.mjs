@@ -1,11 +1,16 @@
 /** @import { Page } from "@playwright/test" */
 
+const FIXTURE_PORT_MIN = 57_300;
+const FIXTURE_PORT_MAX = 57_399;
+
 /**
  * @param {{viewerUrl: string, type: string, version: number, runId: string, initialFile: string}} info
  * @param {URL} fixture
  */
 export function validateFixture(info, fixture) {
-  if (fixture.hostname !== "127.0.0.1") throw new Error("Expected loopback synthetic fixture");
+  if (fixture.hostname !== "127.0.0.1") {
+    throw new Error("Expected loopback synthetic fixture");
+  }
   const viewer = new URL(info.viewerUrl);
   if (
     info.type !== "owned-media-viewer-browser-fixture" ||
@@ -13,8 +18,8 @@ export function validateFixture(info, fixture) {
     !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(info.runId) ||
     viewer.protocol !== "http:" ||
     viewer.hostname !== "127.0.0.1" ||
-    Number(viewer.port) < 57_300 ||
-    Number(viewer.port) > 57_399 ||
+    Number(viewer.port) < FIXTURE_PORT_MIN ||
+    Number(viewer.port) > FIXTURE_PORT_MAX ||
     !/^\/v\/[0-9a-f]{64}\/$/.test(viewer.pathname) ||
     [...viewer.searchParams.keys()].length !== 1 ||
     viewer.searchParams.get("file") !== info.initialFile ||
@@ -30,14 +35,22 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
     document.querySelectorAll(".media-viewer").length === 3 &&
     [...document.querySelectorAll("img")].every((image) => {
       const wrapper = image.closest(".media-viewer");
-      if (!wrapper) return false;
+      if (!wrapper) {
+        return false;
+      }
       const percent = wrapper.querySelector("output")?.textContent;
       const width = Number.parseFloat(image.style.width);
       const height = Number.parseFloat(image.style.height);
-      if (!image.complete || !image.naturalWidth || !percent || !(width > 0 && height > 0)) return false;
-      if (!requireFit) return true;
+      if (!image.complete || !image.naturalWidth || !percent || !(width > 0 && height > 0)) {
+        return false;
+      }
+      if (!requireFit) {
+        return true;
+      }
       const viewport = wrapper.querySelector(".media-viewport");
-      if (!viewport) return false;
+      if (!viewport) {
+        return false;
+      }
       const fit = Math.min(
         1,
         viewport.clientWidth / image.naturalWidth,
@@ -48,7 +61,9 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
       fittedStyle.height = `${image.naturalHeight * fit}px`;
       return percent === "100%" && image.style.width === fittedStyle.width && image.style.height === fittedStyle.height;
     });
-  if (!ready || !snapshot) return ready;
+  if (!ready || !snapshot) {
+    return ready;
+  }
 
   const selected = document.querySelector('[aria-current="page"]');
   const nav = document.querySelector("nav");
@@ -126,19 +141,27 @@ export async function requireNativeMathML(page) {
 export async function mediaViewerBrowserSpec(page) {
   // The supplied tab must point at our synthetic fixture controller, never a user's workspace.
   const fixture = new URL(page.url());
-  if (fixture.hostname !== "127.0.0.1") throw new Error("Expected loopback synthetic fixture tab");
+  if (fixture.hostname !== "127.0.0.1") {
+    throw new Error("Expected loopback synthetic fixture tab");
+  }
   const infoResponse = await page.request.get(new URL("info", fixture).href);
-  if (!infoResponse.ok()) throw new Error("Synthetic fixture controller unavailable");
+  if (!infoResponse.ok()) {
+    throw new Error("Synthetic fixture controller unavailable");
+  }
   const info = await infoResponse.json();
   validateFixture(info, fixture);
   const browser = page.context().browser();
-  if (!browser) throw new Error("Expected an attached browser");
+  if (!browser) {
+    throw new Error("Expected an attached browser");
+  }
   const context = await browser.newContext({ viewport: { width: 1640, height: 1100 } });
   const test = await context.newPage();
   const outcomes = [];
   /** @param {unknown} condition @param {string} message */
   const assert = (condition, message) => {
-    if (!condition) throw new Error(message);
+    if (!condition) {
+      throw new Error(message);
+    }
   };
   /** @param {string} file */
   const address = (file) => {
@@ -168,13 +191,17 @@ export async function mediaViewerBrowserSpec(page) {
       initial.panelScroll === 0 && initial.font === "16px" && initial.declaredWidth === "123ch",
       "Content width/font or initial document position changed"
     );
-    for (let index = 0; index < 5; index++) await button("Zoom in Mermaid diagram").click();
+    for (let index = 0; index < 5; index++) {
+      await button("Zoom in Mermaid diagram").click();
+    }
     const zoom = await test.evaluate(() => {
       const viewport = document.querySelector(".mermaid .media-viewport");
       const svg = viewport?.querySelector("svg");
       const article = document.querySelector("article");
       const image = document.querySelector("img");
-      if (!viewport || !svg || !article || !image) throw new Error("Expected zoom fixture elements");
+      if (!viewport || !svg || !article || !image) {
+        throw new Error("Expected zoom fixture elements");
+      }
       viewport.scrollLeft = viewport.scrollWidth;
       viewport.scrollTop = viewport.scrollHeight;
       return {
@@ -205,7 +232,9 @@ export async function mediaViewerBrowserSpec(page) {
     const fitted = await test.locator(".mermaid .media-viewport").evaluate((viewport) => {
       const output = viewport.previousElementSibling?.querySelector("output");
       const svg = viewport.querySelector("svg");
-      if (!output || !svg) throw new Error("Expected fitted diagram controls");
+      if (!output || !svg) {
+        throw new Error("Expected fitted diagram controls");
+      }
       return {
         percent: output.textContent,
         left: viewport.scrollLeft,
@@ -219,7 +248,9 @@ export async function mediaViewerBrowserSpec(page) {
       "Fit must reset scale and pan"
     );
     for (let index = 0; index < 12; index++) {
-      if (await button("Zoom out Mermaid diagram").isDisabled()) break;
+      if (await button("Zoom out Mermaid diagram").isDisabled()) {
+        break;
+      }
       await button("Zoom out Mermaid diagram").click();
     }
     assert(
@@ -228,7 +259,9 @@ export async function mediaViewerBrowserSpec(page) {
       "Minimum zoom must stop at 25 percent"
     );
     for (let index = 0; index < 20; index++) {
-      if (await button("Zoom in Mermaid diagram").isDisabled()) break;
+      if (await button("Zoom in Mermaid diagram").isDisabled()) {
+        break;
+      }
       await button("Zoom in Mermaid diagram").click();
     }
     assert(
@@ -274,12 +307,18 @@ export async function mediaViewerBrowserSpec(page) {
     await mutate("edit-image");
     await test.waitForFunction(() => {
       const image = document.querySelector(".media-dialog img");
-      if (!(image instanceof HTMLImageElement)) return false;
-      if (!image?.complete || !image.naturalWidth) return false;
+      if (!(image instanceof HTMLImageElement)) {
+        return false;
+      }
+      if (!image?.complete || !image.naturalWidth) {
+        return false;
+      }
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1;
       const drawing = canvas.getContext("2d");
-      if (!drawing) return false;
+      if (!drawing) {
+        return false;
+      }
       drawing.drawImage(image, 0, 0, 1, 1);
       return drawing.getImageData(0, 0, 1, 1).data[0] === 187;
     });
@@ -384,7 +423,9 @@ export async function mediaViewerBrowserSpec(page) {
     await test.setViewportSize({ width: 600, height: 800 });
     const narrow = await test.evaluate(() => {
       const article = document.querySelector("article");
-      if (!article) throw new Error("Expected document article");
+      if (!article) {
+        throw new Error("Expected document article");
+      }
       return {
         body: document.body.scrollWidth,
         viewport: innerWidth,

@@ -73,15 +73,15 @@ await test("command records must include their arguments and options", () => {
 
 void test("parseGateArgs reads the surface and each selector flag", () => {
   assert.deepEqual(parseGateArgs(["pull-request", "--entry", "lint-format", "--base", SHA_A, "--head", SHA_B]), {
-    surface: "pull-request",
-    entry: "lint-format",
     base: SHA_A,
+    entry: "lint-format",
     head: SHA_B,
+    surface: "pull-request",
   });
   assert.deepEqual(parseGateArgs(["commit-msg", "--message-file", "/tmp/m", "--push-updates-stdin"]), {
-    surface: "commit-msg",
     messageFile: "/tmp/m",
     pushUpdatesStdin: true,
+    surface: "commit-msg",
   });
 });
 

@@ -173,10 +173,14 @@ export const history = {
       assert.equal(await shownFile(page), "two.md", "a text field has focus");
       await page.evaluate(() => {
         const field = document.querySelector("#behaviour-history-field");
-        if (!field) throw new Error("Expected the history input");
+        if (!field) {
+          throw new Error("Expected the history input");
+        }
         field.remove();
         const active = document.activeElement;
-        if (active instanceof HTMLElement) active.blur();
+        if (active instanceof HTMLElement) {
+          active.blur();
+        }
       });
       for (const key of ["Control+Shift+O", "Control+Alt+O", "Meta+O"]) {
         await page.keyboard.press(key);

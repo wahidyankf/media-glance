@@ -4,16 +4,35 @@ import { binaryBytes, openBehaviourFile, pdfBytes, pngBytes, withBehaviourViewer
 
 /** @import { Page } from "@playwright/test" */
 
+const PHOTO_WIDTH_PX = 64;
+const PHOTO_HEIGHT_PX = 48;
+/** @type {[number, number, number]} */
+const PHOTO_RGB = [35, 112, 187];
+const IMAGE_WIDTH_PX = 400;
+const IMAGE_HEIGHT_PX = 300;
+/** @type {[number, number, number]} */
+const INITIAL_IMAGE_RGB = [35, 112, 187];
+/** @type {[number, number, number]} */
+const FIRST_GALLERY_RGB = [200, 90, 30];
+/** @type {[number, number, number]} */
+const SECOND_GALLERY_RGB = [30, 160, 90];
+/** @type {[number, number, number]} */
+const REPLACEMENT_IMAGE_RGB = [200, 40, 40];
+const ZOOM_STOP_CLICKS = 10;
+const DISABLE_OUT_CLICKS = 10;
+const DISABLE_IN_CLICKS = 20;
+const FIT_SETUP_CLICKS = 6;
+
 const mediaFiles = {
-  "photo.png": pngBytes(64, 48, [35, 112, 187]),
+  "photo.png": pngBytes(PHOTO_WIDTH_PX, PHOTO_HEIGHT_PX, PHOTO_RGB),
   "diagram.svg":
     '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="0 0 160 90"><rect width="160" height="90" fill="#668822"/></svg>\n',
   "report.pdf": pdfBytes,
   "clip.mp3": "ID3 synthetic audio fixture\n",
   "clip.mp4": "synthetic video fixture\n",
-  "image.png": pngBytes(400, 300, [35, 112, 187]),
-  "first.png": pngBytes(400, 300, [200, 90, 30]),
-  "second.png": pngBytes(400, 300, [30, 160, 90]),
+  "image.png": pngBytes(IMAGE_WIDTH_PX, IMAGE_HEIGHT_PX, INITIAL_IMAGE_RGB),
+  "first.png": pngBytes(IMAGE_WIDTH_PX, IMAGE_HEIGHT_PX, FIRST_GALLERY_RGB),
+  "second.png": pngBytes(IMAGE_WIDTH_PX, IMAGE_HEIGHT_PX, SECOND_GALLERY_RGB),
   "gallery.md": "# Gallery\n\n![first.png](first.png)\n\n![second.png](second.png)\n",
   "data.bin": binaryBytes,
   "archive.zip": binaryBytes,
@@ -39,7 +58,9 @@ async function clickUntilLimit(page, label, times) {
       if (!(button instanceof HTMLButtonElement)) {
         throw new TypeError("Expected media control button");
       }
-      for (let press = 0; press < count; press += 1) button.click();
+      for (let press = 0; press < count; press += 1) {
+        button.click();
+      }
     },
     { count: times, name: label }
   );
@@ -134,11 +155,11 @@ export const media = {
     await withMedia(async (viewer) => {
       await openBehaviourFile(page, viewer, "image.png");
       await page.locator('img[alt="image.png"]').waitFor();
-      await clickUntilLimit(page, "Zoom in image.png", 10);
+      await clickUntilLimit(page, "Zoom in image.png", ZOOM_STOP_CLICKS);
       assert.equal(await zoomReadout(page), "800%");
       await openBehaviourFile(page, viewer, "image.png");
       await page.locator('img[alt="image.png"]').waitFor();
-      await clickUntilLimit(page, "Zoom out image.png", 10);
+      await clickUntilLimit(page, "Zoom out image.png", ZOOM_STOP_CLICKS);
       assert.equal(await zoomReadout(page), "25%");
     });
   },
@@ -159,12 +180,12 @@ export const media = {
     await withMedia(async (viewer) => {
       await openBehaviourFile(page, viewer, "image.png");
       await page.locator('img[alt="image.png"]').waitFor();
-      await clickUntilLimit(page, "Zoom out image.png", 10);
+      await clickUntilLimit(page, "Zoom out image.png", DISABLE_OUT_CLICKS);
       assert.equal(await page.getByRole("button", { name: "Zoom out image.png" }).isDisabled(), true);
       assert.equal(await page.getByRole("button", { name: "Zoom in image.png" }).isDisabled(), false);
       await openBehaviourFile(page, viewer, "image.png");
       await page.locator('img[alt="image.png"]').waitFor();
-      await clickUntilLimit(page, "Zoom in image.png", 20);
+      await clickUntilLimit(page, "Zoom in image.png", DISABLE_IN_CLICKS);
       assert.equal(await page.getByRole("button", { name: "Zoom in image.png" }).isDisabled(), true);
       assert.equal(await page.getByRole("button", { name: "Zoom out image.png" }).isDisabled(), false);
     });
@@ -175,7 +196,7 @@ export const media = {
     await withMedia(async (viewer) => {
       await openBehaviourFile(page, viewer, "image.png");
       await page.locator('img[alt="image.png"]').waitFor();
-      await clickUntilLimit(page, "Zoom in image.png", 6);
+      await clickUntilLimit(page, "Zoom in image.png", FIT_SETUP_CLICKS);
       const viewport = page.locator(".media-viewport").first();
       const scrolled = await viewport.evaluate((element) => {
         element.scrollTop = 40;
@@ -230,8 +251,11 @@ export const media = {
       for (const action of ["Escape", "Close"]) {
         await page.getByRole("button", { name: "Expand image.png" }).click();
         await page.locator(".media-dialog[open]").waitFor();
-        if (action === "Escape") await page.keyboard.press("Escape");
-        else await page.getByRole("button", { name: "Close expanded view" }).click();
+        if (action === "Escape") {
+          await page.keyboard.press("Escape");
+        } else {
+          await page.getByRole("button", { name: "Close expanded view" }).click();
+        }
         await page.locator(".media-dialog").waitFor({ state: "detached" });
         assert.equal(await page.locator("#panel .media-viewer").count(), 1, action);
         assert.equal(
@@ -252,7 +276,7 @@ export const media = {
       await page.getByRole("button", { name: "Expand image.png" }).click();
       await page.locator(".media-dialog[open]").waitFor();
       const before = await page.locator('img[alt="image.png"]').getAttribute("src");
-      await viewer.write("image.png", pngBytes(400, 300, [200, 40, 40]));
+      await viewer.write("image.png", pngBytes(IMAGE_WIDTH_PX, IMAGE_HEIGHT_PX, REPLACEMENT_IMAGE_RGB));
       await page.waitForFunction(
         (previous) => document.querySelector('img[alt="image.png"]')?.getAttribute("src") !== previous,
         before
