@@ -382,29 +382,8 @@ pre {
     13px / 1.5 "Source Sans 3",
     sans-serif;
 }
-.mermaid
-  svg
-  :is(
-    .nodeLabel,
-    .edgeLabel,
-    .cluster-label,
-    .titleText,
-    .labelText,
-    .messageText,
-    .actor,
-    text
-  ),
-.media-viewer
-  :is(
-    .nodeLabel,
-    .edgeLabel,
-    .cluster-label,
-    .titleText,
-    .labelText,
-    .messageText,
-    .actor,
-    text
-  ) {
+.mermaid svg :is(.nodeLabel, .edgeLabel, .cluster-label, .titleText, .labelText, .messageText, .actor, text),
+.media-viewer :is(.nodeLabel, .edgeLabel, .cluster-label, .titleText, .labelText, .messageText, .actor, text) {
   font-family: "Source Sans 3", sans-serif;
   font-weight: 600;
 }

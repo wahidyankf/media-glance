@@ -22,14 +22,7 @@ formatters:
       local-prefixes: [github.com/wahidyankf/media-glance]
   exclusions:
     generated: disable
-    paths:
-      [
-        "^local-tmp/",
-        "^worktrees/",
-        "^web/vendor/",
-        "^node_modules/",
-        "^\\.deps/",
-      ]
+    paths: ["^local-tmp/", "^worktrees/", "^web/vendor/", "^node_modules/", "^\\.deps/"]
 
 linters:
   default: all
@@ -162,22 +155,11 @@ linters:
         render:
           list-mode: strict
           files: ["**/internal/adapters/out/render/**"]
-          allow:
-            [
-              $gostd,
-              github.com/wahidyankf/media-glance,
-              github.com/yuin/goldmark,
-              github.com/alecthomas/chroma/v2,
-            ]
+          allow: [$gostd, github.com/wahidyankf/media-glance, github.com/yuin/goldmark, github.com/alecthomas/chroma/v2]
         fswatch:
           list-mode: strict
           files: ["**/internal/adapters/out/fswatch/**"]
-          allow:
-            [
-              $gostd,
-              github.com/wahidyankf/media-glance,
-              github.com/fsnotify/fsnotify,
-            ]
+          allow: [$gostd, github.com/wahidyankf/media-glance, github.com/fsnotify/fsnotify]
         tests:
           list-mode: strict
           files:
@@ -189,10 +171,7 @@ linters:
         unit-scope:
           files: [$test, "!**/*_integration_test.go"]
           deny:
-            - {
-                pkg: os/exec,
-                desc: "unit scope starts no process; inject a runner double",
-              }
+            - { pkg: os/exec, desc: "unit scope starts no process; inject a runner double" }
             - { pkg: net$, desc: "unit scope opens no socket" }
             - { pkg: database/sql, desc: "unit scope opens no database" }
             - { pkg: math/rand, desc: "unit scope is deterministic" }
@@ -213,22 +192,13 @@ linters:
                 pkg: github.com/wahidyankf/media-glance/internal/wiring,
                 desc: "the domain depends on nothing outside it",
               }
-            - {
-                pkg: github.com/wahidyankf/media-glance/web,
-                desc: "the domain depends on nothing outside it",
-              }
+            - { pkg: github.com/wahidyankf/media-glance/web, desc: "the domain depends on nothing outside it" }
             - { pkg: os, desc: "the domain does no I/O" }
             - { pkg: io/fs, desc: "the domain does no I/O" }
             - { pkg: net$, desc: "the domain does no I/O" }
             - { pkg: syscall, desc: "the domain does no I/O" }
-            - {
-                pkg: crypto/rand,
-                desc: "the domain takes randomness as a reader",
-              }
-            - {
-                pkg: math/rand,
-                desc: "the domain takes randomness as a reader",
-              }
+            - { pkg: crypto/rand, desc: "the domain takes randomness as a reader" }
+            - { pkg: math/rand, desc: "the domain takes randomness as a reader" }
             - { pkg: database/sql, desc: "the domain does no I/O" }
         application-layer:
           files: ["**/internal/application/**", "!$test"]
@@ -237,32 +207,14 @@ linters:
                 pkg: github.com/wahidyankf/media-glance/internal/adapters,
                 desc: "the application reaches adapters only through ports",
               }
-            - {
-                pkg: github.com/wahidyankf/media-glance/internal/wiring,
-                desc: "only main imports wiring",
-              }
-            - {
-                pkg: github.com/wahidyankf/media-glance/web,
-                desc: "only wiring imports web",
-              }
+            - { pkg: github.com/wahidyankf/media-glance/internal/wiring, desc: "only main imports wiring" }
+            - { pkg: github.com/wahidyankf/media-glance/web, desc: "only wiring imports web" }
             - { pkg: os, desc: "the application does I/O only through ports" }
             - { pkg: net$, desc: "the application does I/O only through ports" }
-            - {
-                pkg: syscall,
-                desc: "the application does I/O only through ports",
-              }
-            - {
-                pkg: crypto/rand,
-                desc: "the application takes randomness from a port",
-              }
-            - {
-                pkg: math/rand,
-                desc: "the application takes randomness from a port",
-              }
-            - {
-                pkg: database/sql,
-                desc: "the application does I/O only through ports",
-              }
+            - { pkg: syscall, desc: "the application does I/O only through ports" }
+            - { pkg: crypto/rand, desc: "the application takes randomness from a port" }
+            - { pkg: math/rand, desc: "the application takes randomness from a port" }
+            - { pkg: database/sql, desc: "the application does I/O only through ports" }
         adapter-layer:
           files: ["**/internal/adapters/**", "!$test"]
           deny:
@@ -270,14 +222,8 @@ linters:
                 pkg: github.com/wahidyankf/media-glance/internal/adapters,
                 desc: "an adapter does not import another adapter",
               }
-            - {
-                pkg: github.com/wahidyankf/media-glance/internal/wiring,
-                desc: "only main imports wiring",
-              }
-            - {
-                pkg: github.com/wahidyankf/media-glance/web,
-                desc: "only wiring imports web",
-              }
+            - { pkg: github.com/wahidyankf/media-glance/internal/wiring, desc: "only main imports wiring" }
+            - { pkg: github.com/wahidyankf/media-glance/web, desc: "only wiring imports web" }
         main-package:
           files: ["**/main.go"]
           deny:
@@ -289,10 +235,7 @@ linters:
                 pkg: github.com/wahidyankf/media-glance/internal/application,
                 desc: "main runs the program through wiring",
               }
-            - {
-                pkg: github.com/wahidyankf/media-glance/internal/domain,
-                desc: "main runs the program through wiring",
-              }
+            - { pkg: github.com/wahidyankf/media-glance/internal/domain, desc: "main runs the program through wiring" }
   exclusions:
     generated: disable
     warn-unused: true

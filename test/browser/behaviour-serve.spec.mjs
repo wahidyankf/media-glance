@@ -5,17 +5,13 @@ import { expect, test } from "@playwright/test";
 import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
 
 // @scenario specs/behaviours/command-line.feature: Serve opens the initial file when it is a regular file in the root
-test("the browser opens the initial file that the ready record selects", async ({
-  page,
-}) => {
+test("the browser opens the initial file that the ready record selects", async ({ page }) => {
   const server = await goaStart({
     files: { "notes/today.md": "# Today\n\nfocused notes\n" },
     initial: "notes/today.md",
   });
   try {
-    expect(new URL(server.ready.url).searchParams.get("file")).toBe(
-      "notes/today.md",
-    );
+    expect(new URL(server.ready.url).searchParams.get("file")).toBe("notes/today.md");
     await page.goto(server.ready.url);
     await expect(page.locator(".document")).toContainText("focused notes");
   } finally {
@@ -24,9 +20,7 @@ test("the browser opens the initial file that the ready record selects", async (
 });
 
 // @scenario specs/behaviours/command-line.feature: Serve selects README.md when the initial file is not usable
-test("the browser opens README.md when the initial file is not usable", async ({
-  page,
-}) => {
+test("the browser opens README.md when the initial file is not usable", async ({ page }) => {
   const outside = await mkdtemp(join(tmpdir(), "goa-outside-"));
   await writeFile(join(outside, "notes.md"), "# Outside\n");
   const rows = [
@@ -50,14 +44,9 @@ test("the browser opens README.md when the initial file is not usable", async ({
         initial: row.initial,
       });
       try {
-        expect(
-          new URL(server.ready.url).searchParams.get("file"),
-          row.condition,
-        ).toBe("README.md");
+        expect(new URL(server.ready.url).searchParams.get("file"), row.condition).toBe("README.md");
         await page.goto(server.ready.url);
-        await expect(page.locator(".document"), row.condition).toContainText(
-          "readme words",
-        );
+        await expect(page.locator(".document"), row.condition).toContainText("readme words");
       } finally {
         expect(await server.stop()).toBe(0);
       }
@@ -68,9 +57,7 @@ test("the browser opens README.md when the initial file is not usable", async ({
 });
 
 // @scenario specs/behaviours/server-lifecycle.feature: Each start gets a new instance identity and access token
-test("two starts on one workspace get different identities and 64-character tokens", async ({
-  page,
-}) => {
+test("two starts on one workspace get different identities and 64-character tokens", async ({ page }) => {
   const first = await goaStart({ files: { "a.md": "# A" } });
   const second = await goaStart({ root: first.root });
   try {
@@ -88,10 +75,7 @@ test("two starts on one workspace get different identities and 64-character toke
 });
 
 // @scenario specs/behaviours/server-lifecycle.feature: Closing the browser tab leaves the server running
-test("closing the browser tab leaves the server answering", async ({
-  browser,
-  request,
-}) => {
+test("closing the browser tab leaves the server answering", async ({ browser, request }) => {
   const server = await goaStart({
     files: { "notes.md": "# Notes" },
     initial: "notes.md",
@@ -102,9 +86,7 @@ test("closing the browser tab leaves the server answering", async ({
     await page.goto(server.ready.url);
     await expect(page.locator(".document")).toContainText("Notes");
     await context.close();
-    expect((await request.get(goaAt(server.ready, "api/info"))).status()).toBe(
-      200,
-    );
+    expect((await request.get(goaAt(server.ready, "api/info"))).status()).toBe(200);
   } finally {
     expect(await server.stop()).toBe(0);
   }
