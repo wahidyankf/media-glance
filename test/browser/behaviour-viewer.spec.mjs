@@ -53,7 +53,12 @@ async function behaviourSession(request) {
     throw error;
   }
   const response = await request.get(new URL("info", ready.fixtureUrl).href);
+  /** @type {unknown} */
   const info = await response.json();
+  if (typeof info !== "object" || info === null || !("viewerUrl" in info) || typeof info.viewerUrl !== "string") {
+    await fixture.stop();
+    throw new TypeError("Expected viewer URL in fixture information");
+  }
   return {
     viewer: new URL(info.viewerUrl),
     async close() {

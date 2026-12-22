@@ -52,17 +52,24 @@ async function watchViewer(files = {}) {
   });
   child.stderr.resume();
   const lines = createInterface({ input: child.stdout });
-  const [line] = await Promise.race([
+  /** @type {unknown[]} */
+  const readyEvent = await Promise.race([
     once(lines, "line"),
     once(child, "exit").then(() => {
       throw new Error("viewer exited before its readiness record");
     }),
   ]);
+  const [line] = readyEvent;
+  if (typeof line !== "string") {
+    throw new TypeError("Expected a viewer readiness line");
+  }
+  /** @type {unknown} */
+  const ready = JSON.parse(line);
   return {
     child,
     root,
     scratch,
-    ready: JSON.parse(line),
+    ready,
     async stop() {
       lines.close();
       await chmod(scratch, OWNER_DIRECTORY_MODE).catch(() => {});

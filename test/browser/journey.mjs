@@ -12,13 +12,40 @@ const NAVIGATION_INTERCEPT_WAIT_MS = 5000;
 const MINIMUM_TARGET_SIZE_PX = 44;
 const NARROW_VIEWPORT_WIDTH_PX = 600;
 
+/** @typedef {{viewerUrl: string, type: string, version: number, runId: string, initialFile: string}} FixtureInfo */
+
 /**
- * @param {{viewerUrl: string, type: string, version: number, runId: string, initialFile: string}} info
+ * @param {unknown} info
+ * @returns {info is FixtureInfo} Whether the response has the declared fixture fields.
+ */
+function isFixtureInfo(info) {
+  return (
+    typeof info === "object" &&
+    info !== null &&
+    "viewerUrl" in info &&
+    typeof info.viewerUrl === "string" &&
+    "type" in info &&
+    typeof info.type === "string" &&
+    "version" in info &&
+    typeof info.version === "number" &&
+    "runId" in info &&
+    typeof info.runId === "string" &&
+    "initialFile" in info &&
+    typeof info.initialFile === "string"
+  );
+}
+
+/**
+ * @param {unknown} info
  * @param {URL} fixture
+ * @returns {asserts info is FixtureInfo} The validated fixture information.
  */
 export function validateFixture(info, fixture) {
   if (fixture.hostname !== "127.0.0.1") {
     throw new Error("Expected loopback synthetic fixture");
+  }
+  if (!isFixtureInfo(info)) {
+    throw new Error("Fixture ownership or viewer boundary invalid");
   }
   const viewer = new URL(info.viewerUrl);
   if (
@@ -160,6 +187,7 @@ export async function mediaViewerBrowserSpec(page) {
   if (!infoResponse.ok()) {
     throw new Error("Synthetic fixture controller unavailable");
   }
+  /** @type {unknown} */
   const info = await infoResponse.json();
   validateFixture(info, fixture);
   const browser = page.context().browser();

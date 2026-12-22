@@ -24,4 +24,13 @@ await test("fixture URL preserves exactly its declared focused file and rejects 
     assert.throws(() => validateFixture({ ...valid, viewerUrl: url.href }, fixture), /invalid/u);
   }
   assert.throws(() => validateFixture(valid, new URL("https://example.invalid/")), /loopback/u);
+  for (const malformed of [
+    null,
+    {},
+    { ...valid, viewerUrl: 42 },
+    { ...valid, runId: [] },
+    { ...valid, version: "1" },
+  ]) {
+    assert.throws(() => validateFixture(malformed, fixture), /invalid/u);
+  }
 });

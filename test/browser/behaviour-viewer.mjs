@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 
 /** @import { Page } from "@playwright/test" */
@@ -162,9 +162,6 @@ export function dialogIsOpen(page, selector) {
   }, selector);
 }
 
-const CRC_BITS_PER_BYTE = 8;
-const CRC_POLYNOMIAL = 0xedb8_8320;
-const CRC_MASK = 0xffff_ffff;
 const PNG_WORD_BYTES = 4;
 const PNG_HEADER_BYTES = 13;
 const PNG_HEIGHT_OFFSET = 4;
@@ -187,20 +184,6 @@ const BINARY_FIXTURE_BYTES = Buffer.from("504b030400ff0001", "hex");
  */
 export function pngBytes(width, height, [red, green, blue]) {
   /**
-   * @param {Uint8Array} bytes
-   * @returns {number} The PNG chunk checksum.
-   */
-  function checksum(bytes) {
-    let crc = CRC_MASK;
-    for (const byte of bytes) {
-      crc ^= byte;
-      for (let bit = 0; bit < CRC_BITS_PER_BYTE; bit++) {
-        crc = (crc >>> 1) ^ (crc & 1 ? CRC_POLYNOMIAL : 0);
-      }
-    }
-    return (crc ^ CRC_MASK) >>> 0;
-  }
-  /**
    * @param {string} type
    * @param {Uint8Array} payload
    * @returns {Buffer} The encoded PNG chunk.
@@ -210,7 +193,7 @@ export function pngBytes(width, height, [red, green, blue]) {
     const length = Buffer.alloc(PNG_WORD_BYTES);
     length.writeUInt32BE(payload.length);
     const crc = Buffer.alloc(PNG_WORD_BYTES);
-    crc.writeUInt32BE(checksum(content));
+    crc.writeUInt32BE(crc32(content));
     return Buffer.concat([length, content, crc]);
   }
   const header = Buffer.alloc(PNG_HEADER_BYTES);

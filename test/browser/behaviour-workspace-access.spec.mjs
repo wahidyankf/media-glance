@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
@@ -164,12 +165,14 @@ test("a caller holding the viewer URL reads the details and content of notes.md"
   });
   try {
     const response = await request.get(goaAt(server.ready, "api/file?path=notes.md"));
+    /** @type {unknown} */
     const details = await response.json();
     expect(details).toMatchObject({
       kind: "markdown",
       name: "notes.md",
       path: "notes.md",
     });
+    assert.ok(typeof details === "object" && details !== null && "html" in details && typeof details.html === "string");
     expect(details.html).toContain("secret words");
   } finally {
     expect(await server.stop()).toBe(0);
@@ -248,8 +251,10 @@ test("a file in an excluded folder is still readable by its path", async ({ requ
   try {
     const path = encodeURIComponent("node_modules/pkg/readme.md");
     const response = await request.get(goaAt(server.ready, `api/file?path=${path}`));
+    /** @type {unknown} */
     const details = await response.json();
     expect(details).toMatchObject({ kind: "markdown", name: "readme.md" });
+    assert.ok(typeof details === "object" && details !== null && "html" in details && typeof details.html === "string");
     expect(details.html).toContain("package words");
   } finally {
     expect(await server.stop()).toBe(0);
@@ -336,7 +341,9 @@ test("a file that cannot be shown inline is offered as a download", async ({ req
     for (const content of variants) {
       await writeFile(nodePath.join(server.root, "sample.dat"), content);
       const response = await request.get(goaAt(server.ready, "api/file?path=sample.dat"));
+      /** @type {unknown} */
       const details = await response.json();
+      assert.ok(typeof details === "object" && details !== null && "kind" in details);
       expect(details.kind).toBe("download");
       expect(details).not.toHaveProperty("html");
       expect(details).not.toHaveProperty("text");

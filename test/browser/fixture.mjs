@@ -6,12 +6,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { createInterface } from "node:readline";
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 import { parseRenderReadiness } from "./owned-viewer-process.mjs";
-
-const CRC_BITS_PER_BYTE = 8;
-const CRC_POLYNOMIAL = 0xedb8_8320;
-const CRC_MASK = 0xffff_ffff;
 
 const PNG_WORD_BYTES = 4;
 const PNG_HEADER_BYTES = 13;
@@ -60,21 +56,6 @@ if (
 }
 
 /**
- * @param {Uint8Array} bytes
- * @returns {number} The CRC-32 checksum.
- */
-function checksum(bytes) {
-  let crc = CRC_MASK;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < CRC_BITS_PER_BYTE; bit++) {
-      crc = (crc >>> 1) ^ (crc & 1 ? CRC_POLYNOMIAL : 0);
-    }
-  }
-  return (crc ^ CRC_MASK) >>> 0;
-}
-
-/**
  * @param {number} red
  * @param {number} green
  * @param {number} blue
@@ -93,7 +74,7 @@ function png(red, green, blue) {
     const length = Buffer.alloc(PNG_WORD_BYTES);
     length.writeUInt32BE(payload.length);
     const crc = Buffer.alloc(PNG_WORD_BYTES);
-    crc.writeUInt32BE(checksum(content));
+    crc.writeUInt32BE(crc32(content));
     return Buffer.concat([length, content, crc]);
   }
   const header = Buffer.alloc(PNG_HEADER_BYTES);
@@ -116,6 +97,29 @@ function png(red, green, blue) {
     chunk("IDAT", deflateSync(pixels)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
+}
+
+/**
+ * @param {Buffer} bytes
+ * @returns {void}
+ */
+function writeViewerStderr(bytes) {
+  process.stderr.write(bytes);
+}
+
+/**
+ * @param {string} state
+ * @returns {Promise<string[]>} Remaining registry entries, if the state directory still exists.
+ */
+async function remainingStateFiles(state) {
+  try {
+    return await readdir(state);
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  }
 }
 
 /**
@@ -237,9 +241,18 @@ async function run(binary) {
       ],
       { stdio: ["pipe", "pipe", "pipe"] }
     );
-    child.stderr.on("data", (bytes) => process.stderr.write(bytes));
+    child.stderr.on("data", writeViewerStderr);
     const lines = createInterface({ input: child.stdout });
+    /** @type {ReturnType<typeof parseRenderReadiness> & {port: number}} */
     let startup;
+    /** @returns {Promise<never>} The fixture readiness deadline. */
+    const waitForStartupDeadline = () =>
+      new Promise((_, reject) => {
+        startupTimer = setTimeout(
+          () => reject(new Error("Viewer readiness exceeded 10 seconds")),
+          VIEWER_READINESS_TIMEOUT_MS
+        );
+      });
     try {
       startup = await Promise.race([
         once(lines, "line").then(([line]) => {
@@ -260,12 +273,7 @@ async function run(binary) {
         once(child, "exit").then(() => {
           throw new Error("Viewer exited before readiness");
         }),
-        new Promise((_, reject) => {
-          startupTimer = setTimeout(
-            () => reject(new Error("Viewer readiness exceeded 10 seconds")),
-            VIEWER_READINESS_TIMEOUT_MS
-          );
-        }),
+        waitForStartupDeadline(),
       ]);
     } finally {
       clearTimeout(startupTimer);
@@ -375,12 +383,7 @@ async function run(binary) {
         clearTimeout(kill);
       }
     }
-    const remaining = await readdir(state).catch((error) => {
-      if (error.code === "ENOENT") {
-        return [];
-      }
-      throw error;
-    });
+    const remaining = await remainingStateFiles(state);
     if ((await readFile(marker, "utf8")) !== "synthetic browser regression fixture\n") {
       throw new Error("Cleanup ownership marker changed");
     }

@@ -234,7 +234,7 @@ for (const [mode, colour] of [
   ["light", "#24292f"],
   ["dark", "#e0e8f2"],
 ]) {
-  test(`behaviour render: diagram text is ${colour} in ${mode} mode`, async () => {
+  void test(`behaviour render: diagram text is ${colour} in ${mode} mode`, async () => {
     const mermaid = behaviourRenderMermaid();
     const f = behaviourRenderFixture({
       files: {
@@ -325,7 +325,7 @@ const linkCases = [
 ];
 // @scenario specs/behaviours/markdown-and-code.feature: A local link resolves from its document or from the workspace root
 for (const [link, target] of linkCases) {
-  test(`behaviour render: a link to ${target} opens ${target} in the viewer`, async () => {
+  void test(`behaviour render: a link to ${target} opens ${target} in the viewer`, async () => {
     const f = behaviourRenderFixture({
       files: {
         "docs/guide.md": behaviourRenderMarkdown(
@@ -380,7 +380,7 @@ const copyCases = [
 ];
 // @scenario specs/behaviours/markdown-and-code.feature: Code blocks and plain text previews have a Copy button
 for (const [label, file] of copyCases) {
-  test(`behaviour render: ${label} has a Copy button`, async () => {
+  void test(`behaviour render: ${label} has a Copy button`, async () => {
     const f = behaviourRenderFixture({
       files: label.startsWith("a document") ? { "doc.md": file } : { "notes.txt": file },
       location: `http://127.0.0.1:57300/v/token/?file=${label.startsWith("a document") ? "doc.md" : "notes.txt"}`,
