@@ -200,7 +200,11 @@ export async function boot(host) {
     return response.json();
   }
 
-  /** @param {string} text @param {boolean} [error] */
+  /**
+   * @param {string} text
+   * @param {boolean} [error]
+   * @returns {HTMLParagraphElement} The message element.
+   */
   function message(text, error = false) {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
@@ -234,12 +238,20 @@ export async function boot(host) {
     }
   }
 
-  /** @param {string} path @param {HTMLElement} container */
+  /**
+   * @param {string} path
+   * @param {HTMLElement} container
+   * @returns {Promise<void>} When the directory is rendered.
+   */
   async function directory(path, container) {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     /** @type {unknown} */
     const result = await api(`tree?path=${encodeURIComponent(path)}`);
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     if (typeof result !== "object" || result === null || !("entries" in result) || !Array.isArray(result.entries)) {
       throw new TypeError("Invalid tree response");
     }
@@ -291,7 +303,9 @@ export async function boot(host) {
               expanded.add(entryPath);
             }
             await refreshTree();
-            if (disposed) return;
+            if (disposed) {
+              return;
+            }
             subscribe();
             tree.querySelectorAll(".folder").forEach((folder) => {
               if (folder instanceof host.HTMLElement && folder.textContent === name) {
@@ -317,7 +331,9 @@ export async function boot(host) {
   }
 
   async function refreshTree(reveal = false) {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     const revision = ++treeRevision;
     if (reveal) {
       const ancestors = selected.split("/").slice(0, -1);
@@ -333,18 +349,26 @@ export async function boot(host) {
       return;
     }
     const parent = tree.parentElement;
-    if (!parent) throw new Error("Viewer tree has no parent");
+    if (!parent) {
+      throw new Error("Viewer tree has no parent");
+    }
     const scroll = parent.scrollTop;
     tree.replaceChildren(...content.childNodes);
     const currentParent = tree.parentElement;
-    if (!currentParent) throw new Error("Viewer tree has no parent");
+    if (!currentParent) {
+      throw new Error("Viewer tree has no parent");
+    }
     currentParent.scrollTop = scroll;
     if (reveal) {
       tree.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }
 
-  /** @param {HTMLElement} container @param {number} revision */
+  /**
+   * @param {HTMLElement} container
+   * @param {number} revision
+   * @returns {Promise<void>} When diagram rendering has settled.
+   */
   async function diagrams(container, revision) {
     const nodes = [...container.querySelectorAll(".mermaid")];
     if (!nodes.length) {
@@ -439,7 +463,9 @@ export async function boot(host) {
         }
       }
     } catch (error) {
-      if (disposed || revision !== generation) return;
+      if (disposed || revision !== generation) {
+        return;
+      }
       for (const node of nodes) {
         node.replaceChildren(message(errorMessage(error), true));
       }
@@ -447,7 +473,9 @@ export async function boot(host) {
   }
 
   async function display(preserve = false, anchor = "") {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     const revision = ++generation;
     const scroll = preserve ? panel.scrollTop : 0;
     const container = document.createElement("div");
@@ -512,7 +540,9 @@ export async function boot(host) {
         const rawPath = new URL("api/raw", location.href).pathname;
         for (const image of content.querySelectorAll("img")) {
           const imageSource = image.getAttribute("src");
-          if (imageSource === null) continue;
+          if (imageSource === null) {
+            continue;
+          }
           const asset = new URL(imageSource, location.href);
           if (asset.origin === location.origin && asset.pathname === rawPath) {
             asset.searchParams.set("revision", String(revision));
@@ -590,7 +620,9 @@ export async function boot(host) {
         }
       }
     } catch (error) {
-      if (revision !== generation) return;
+      if (revision !== generation) {
+        return;
+      }
       viewers?.dispose();
       viewers = undefined;
       container.append(message(errorMessage(error), true));
@@ -599,7 +631,13 @@ export async function boot(host) {
     }
   }
 
-  /** @param {string} path @param {string} [anchor] @param {boolean} [push] @param {boolean} [record] */
+  /**
+   * @param {string} path
+   * @param {string} [anchor]
+   * @param {boolean} [push]
+   * @param {boolean} [record]
+   * @returns {Promise<void>} When navigation has settled.
+   */
   async function navigate(path, anchor = "", push = true, record = true) {
     if (disposed) {
       return;
@@ -727,7 +765,9 @@ export async function boot(host) {
       }
     });
     stream.addEventListener("watch-error", (event) => {
-      if (disposed || source !== stream) return;
+      if (disposed || source !== stream) {
+        return;
+      }
       try {
         /** @type {unknown} */
         const payload = typeof event.data === "string" ? JSON.parse(event.data) : undefined;
@@ -956,7 +996,9 @@ export async function boot(host) {
         return;
       }
       const file = link.dataset.file;
-      if (file === undefined) return;
+      if (file === undefined) {
+        return;
+      }
       event.preventDefault();
       navigate(file, decodeURIComponent(new URL(link.href).hash.slice(1)));
     },
