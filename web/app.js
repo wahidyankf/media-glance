@@ -185,7 +185,10 @@ export async function boot(host) {
   let treeRevision = 0;
   let disposed = false;
 
-  /** @param {string} route */
+  /**
+   * @param {string} route
+   * @returns {Promise<unknown>} The decoded API response.
+   */
   async function api(route) {
     const response = await fetch(`api/${route}`, {
       cache: "no-store",
@@ -464,15 +467,35 @@ export async function boot(host) {
       if (revision !== generation) {
         return;
       }
-      /** @type {unknown} */
+      if (file === undefined) {
+        throw new TypeError("Invalid file response: undefined");
+      }
+      if (
+        typeof file !== "object" ||
+        file === null ||
+        !("kind" in file) ||
+        typeof file.kind !== "string" ||
+        !("path" in file) ||
+        typeof file.path !== "string" ||
+        !("url" in file) ||
+        typeof file.url !== "string" ||
+        ("html" in file && typeof file.html !== "string") ||
+        ("text" in file && typeof file.text !== "string") ||
+        ("name" in file && typeof file.name !== "string")
+      ) {
+        throw new TypeError("Invalid file response");
+      }
       const kind = file.kind;
+      const html = "html" in file && typeof file.html === "string" ? file.html : "";
+      const text = "text" in file && typeof file.text === "string" ? file.text : "";
+      const name = "name" in file && typeof file.name === "string" ? file.name : undefined;
       const title = document.createElement("div");
       title.className = "file-title";
       title.textContent = file.path;
       container.append(title);
       if (kind === "markdown") {
         const content = document.createElement("article");
-        content.innerHTML = file.html;
+        content.innerHTML = html;
         addCopyActions(content);
         for (const link of content.querySelectorAll("a[href]")) {
           const href = link.getAttribute("href");
@@ -499,17 +522,12 @@ export async function boot(host) {
         container.append(content);
       } else if (kind === "text") {
         let highlighted;
-        if (typeof file.html === "string" && file.html) {
+        if (html) {
           const template = document.createElement("template");
-          template.innerHTML = file.html;
+          template.innerHTML = html;
           const pre = template.content.firstElementChild;
           const code = pre?.matches("pre") ? pre.querySelector(":scope > code") : null;
-          if (
-            template.content.children.length === 1 &&
-            pre?.matches("pre") &&
-            code &&
-            code.textContent === (file.text ?? "")
-          ) {
+          if (template.content.children.length === 1 && pre?.matches("pre") && code && code.textContent === text) {
             addCopyAction(pre);
             container.append(template.content);
             highlighted = true;
@@ -518,7 +536,7 @@ export async function boot(host) {
         if (!highlighted) {
           const pre = document.createElement("pre");
           const code = document.createElement("code");
-          code.textContent = file.text ?? "";
+          code.textContent = text;
           pre.append(code);
           addCopyAction(pre);
           container.append(pre);
@@ -526,11 +544,14 @@ export async function boot(host) {
       } else if (kind === "image" || kind === "pdf" || kind === "audio" || kind === "video") {
         const element = document.createElement({ image: "img", pdf: "iframe", audio: "audio", video: "video" }[kind]);
         element.setAttribute("src", `${file.url}&revision=${revision}`);
-        if (kind === "image") {
-          element.setAttribute("alt", file.name);
+        if ((kind === "image" || kind === "pdf") && name === undefined) {
+          throw new TypeError("Invalid file response");
         }
-        if (kind === "pdf") {
-          element.setAttribute("title", file.name);
+        if (kind === "image" && name !== undefined) {
+          element.setAttribute("alt", name);
+        }
+        if (kind === "pdf" && name !== undefined) {
+          element.setAttribute("title", name);
         }
         if (kind === "audio" || kind === "video") {
           element.setAttribute("controls", "");
@@ -708,7 +729,17 @@ export async function boot(host) {
     stream.addEventListener("watch-error", (event) => {
       if (disposed || source !== stream) return;
       try {
-        watchFailure = JSON.parse(event.data).message;
+        /** @type {unknown} */
+        const payload = typeof event.data === "string" ? JSON.parse(event.data) : undefined;
+        if (
+          typeof payload !== "object" ||
+          payload === null ||
+          !("message" in payload) ||
+          typeof payload.message !== "string"
+        ) {
+          throw new TypeError("Invalid watcher error");
+        }
+        watchFailure = payload.message;
       } catch {
         watchFailure = "Live update watcher failed; reconnecting";
       }
@@ -961,6 +992,9 @@ export async function boot(host) {
     const info = await api("info");
     if (disposed) {
       return controller;
+    }
+    if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string") {
+      throw new TypeError("Invalid info response");
     }
     const workspace = document.querySelector("#workspace");
     if (!workspace) {

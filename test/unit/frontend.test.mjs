@@ -2672,3 +2672,57 @@ await test("empty and valid tree responses render their entries", async () => {
   await checkTreeEntries([]);
   await checkTreeEntries([{ kind: "file", name: "notes.md", path: "notes.md" }]);
 });
+
+await test("malformed info uses the existing startup error surface", async () => {
+  const badInfo = fixture({ "doc.md": markdown("visible") });
+  const originalFetch = badInfo.w.fetch;
+  badInfo.w.fetch = async (route, options) => {
+    const url = new URL(stringRoute(route), badInfo.w.location.href);
+    if (url.pathname.endsWith("/info")) {
+      return jsonResponse({ root: 42 });
+    }
+    return originalFetch(route, options);
+  };
+  const first = await boot(badInfo.w);
+  try {
+    assert.equal(requiredElement(badInfo.w.document.querySelector("#status")).textContent, "Unavailable");
+    assert.match(
+      requiredElement(badInfo.w.document.querySelector("#panel .error")).textContent,
+      /Invalid info response/u
+    );
+  } finally {
+    first.dispose();
+    badInfo.dom.window.close();
+  }
+});
+
+await test("malformed file response uses the existing preview error surface", async () => {
+  const badFile = fixture({ "doc.md": { html: 42, kind: "markdown", path: "doc.md", url: "api/raw?path=doc.md" } });
+  const second = await boot(badFile.w);
+  try {
+    assert.match(
+      requiredElement(badFile.w.document.querySelector("#panel .error")).textContent,
+      /Invalid file response/u
+    );
+  } finally {
+    second.dispose();
+    badFile.dom.window.close();
+  }
+});
+
+await test("a malformed watcher error uses the reconnecting fallback message", async () => {
+  const f = fixture({ "doc.md": markdown("visible") });
+  const app = await boot(f.w);
+  try {
+    const [stream] = f.streams;
+    assert.ok(stream);
+    await stream.emit("watch-error", JSON.stringify({ message: 42 }));
+    assert.equal(
+      requiredElement(f.w.document.querySelector("#status")).textContent,
+      "Live update watcher failed; reconnecting"
+    );
+  } finally {
+    app.dispose();
+    f.dom.window.close();
+  }
+});
