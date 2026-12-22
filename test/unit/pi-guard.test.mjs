@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { judge } from "#scripts/pi-guard.mjs";
 
+const INVALID_NUMERIC_GLOB = 7;
+const NON_BREAKING_SPACE_CODE_POINT = 160;
+
 const refused = "Repository secret policy could not judge this call; tool refused.";
 
 // A host double: the paths that exist, where links lead, and what the endpoint answers.
@@ -87,7 +90,7 @@ void test("a path is rewritten as Pi rewrites it before it opens the file", () =
     ["~", "../home/u"],
     ["~/a", "../home/u/a"],
     ["file:///repo/a%20b", "a b"],
-    [`a${String.fromCharCode(160)}b`, "a b"],
+    [`a${String.fromCharCode(NON_BREAKING_SPACE_CODE_POINT)}b`, "a b"],
   ];
   for (const [path, judged] of cases) {
     const io = host();
@@ -143,7 +146,7 @@ void test("grep runs only without an including glob", () => {
     const io = host();
     assert.equal(ask("grep", { glob, pattern: "x" }, io), "", glob);
   }
-  for (const glob of ["*", " !x", null, 7]) {
+  for (const glob of ["*", " !x", null, INVALID_NUMERIC_GLOB]) {
     const io = host();
     const reason = ask("grep", { glob, pattern: "x" }, io);
     assert.match(reason, /without an including glob/u, String(glob));

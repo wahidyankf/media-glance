@@ -154,7 +154,7 @@ export async function mediaViewerBrowserSpec(page) {
   if (!browser) {
     throw new Error("Expected an attached browser");
   }
-  const context = await browser.newContext({ viewport: { width: 1640, height: 1100 } });
+  const context = await browser.newContext({ viewport: { height: 1100, width: 1640 } });
   const test = await context.newPage();
   const outcomes = [];
   /** @param {unknown} condition @param {string} message */
@@ -170,7 +170,7 @@ export async function mediaViewerBrowserSpec(page) {
     return url.href;
   };
   /** @param {string} name */
-  const button = (name) => test.getByRole("button", { name, exact: true });
+  const button = (name) => test.getByRole("button", { exact: true, name });
   /** @param {string} operation */
   const mutate = async (operation) => {
     const response = await context.request.post(new URL(operation, fixture).href);
@@ -420,7 +420,7 @@ export async function mediaViewerBrowserSpec(page) {
       outcome: "passed",
     });
 
-    await test.setViewportSize({ width: 600, height: 800 });
+    await test.setViewportSize({ height: 800, width: 600 });
     const narrow = await test.evaluate(() => {
       const article = document.querySelector("article");
       if (!article) {
@@ -430,8 +430,8 @@ export async function mediaViewerBrowserSpec(page) {
         body: document.body.scrollWidth,
         viewport: innerWidth,
         buttons: [...document.querySelectorAll(".media-toolbar button")].map((control) => ({
-          width: control.getBoundingClientRect().width,
           height: control.getBoundingClientRect().height,
+          width: control.getBoundingClientRect().width,
         })),
         font: getComputedStyle(article).fontSize,
       };

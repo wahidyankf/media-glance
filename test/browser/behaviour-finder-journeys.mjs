@@ -431,11 +431,11 @@ export const finder = {
         }
         await gate;
         await route.fulfill({
-          contentType: "application/json",
           body: JSON.stringify({
             entries: [{ name: "notes.md", path: "notes.md" }],
             incomplete: false,
           }),
+          contentType: "application/json",
         });
       });
       await openFinder(page);
@@ -457,9 +457,9 @@ export const finder = {
       await openBehaviourFile(page, viewer, "doc.md");
       await page.route("**/api/search?**", (route) =>
         route.fulfill({
-          status: 500,
-          contentType: "text/plain",
           body: "search denied",
+          contentType: "text/plain",
+          status: 500,
         })
       );
       await openFinder(page);

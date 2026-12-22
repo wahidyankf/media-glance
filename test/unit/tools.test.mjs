@@ -5,6 +5,10 @@ import { downloads, goAnalyzers, golangciLint, goToolchain, installTools, sha256
 import { golangciPinFindings } from "#scripts/wiring.mjs";
 import { memoryFs } from "./memory-fs.mjs";
 
+const EXECUTABLE_FILE_MODE = 0o755;
+const EXPECTED_TOOL_DOWNLOADS = 3;
+const FAILED_ANALYZER_STATUS = 3;
+
 const body = Buffer.from("synthetic archive");
 /** @type {[ReturnType<typeof downloads>[number], ReturnType<typeof downloads>[number], ReturnType<typeof downloads>[number]]} */
 const entries = [
@@ -96,8 +100,8 @@ void test("explicit development setup verifies bytes before extracting and alway
     });
     assert.equal(location, join(root, ".deps"));
     assert.ok(fs.existsSync(join(location, "bin/stylua")));
-    assert.equal(fs.modeOf(join(location, "bin/stylua")), 0o755);
-    assert.equal(calls.filter((c) => c.command === "curl").length, 3);
+    assert.equal(fs.modeOf(join(location, "bin/stylua")), EXECUTABLE_FILE_MODE);
+    assert.equal(calls.filter((c) => c.command === "curl").length, EXPECTED_TOOL_DOWNLOADS);
     assert.ok(calls.some((c) => c.args.includes("--strip-components=1")));
     assert.deepEqual(
       fs.list().filter((path) => path.includes("/download-")),
@@ -249,7 +253,7 @@ void test("vulncheck fails when the toolchain cannot be found or govulncheck rep
   for (const failing of ["go", "/repo/.deps/bin/govulncheck"]) {
     /** @type {NonNullable<NonNullable<Parameters<typeof installTools>[1]>["run"]>} */
     const run = (command) => ({
-      status: command === failing ? 3 : 0,
+      status: command === failing ? FAILED_ANALYZER_STATUS : 0,
       stdout: "/toolchains/go1.26.12\n",
     });
     assert.throws(() => vulncheck("/repo", { env: {}, run }), new RegExp(`${failing} exited 3`, "u"));

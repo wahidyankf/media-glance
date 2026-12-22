@@ -49,7 +49,7 @@ test.describe("behaviour render: notes.md and guide.markdown show their headings
   for (const [file, heading] of documents) {
     test(`${file} renders ${heading}`, async ({ page }) => {
       await page.goto(behaviourRenderAddress(file));
-      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { exact: true, name: heading })).toBeVisible();
       await expect(page.locator("article")).not.toContainText("# " + heading);
     });
   }
@@ -85,7 +85,7 @@ test.describe("behaviour render: links from docs/guide.md open plan.md and notes
   for (const [name, target] of links) {
     test(`${name} opens ${target}`, async ({ page }) => {
       await page.goto(behaviourRenderAddress("docs/guide.md"));
-      await page.getByRole("link", { name, exact: true }).click();
+      await page.getByRole("link", { exact: true, name }).click();
       await expect(page.locator(".file-title")).toHaveText(target);
     });
   }
@@ -105,15 +105,15 @@ test("behaviour render: HTTP and HTTPS links open a new tab with no opener or re
   const external = async (route) => {
     referrers.push(route.request().headers().referer ?? "");
     await route.fulfill({
-      contentType: "text/html",
       body: "<!doctype html><title>External fixture</title><h1>External</h1>",
+      contentType: "text/html",
     });
   };
   await context.route("http://docs.example.org/**", external);
   await context.route("https://docs.example.org/**", external);
   await page.goto(viewer.address("links.md"));
   for (const name of ["Read over HTTP", "Read over HTTPS"]) {
-    const link = page.getByRole("link", { name, exact: true });
+    const link = page.getByRole("link", { exact: true, name });
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     const opened = context.waitForEvent("page");
@@ -154,8 +154,8 @@ test("behaviour render: a remote image is requested from its own host", async ({
   await context.route("https://images.example.org/**", async (route) => {
     hosts.push(new URL(route.request().url()).hostname);
     await route.fulfill({
-      contentType: "image/png",
       body: behaviourRenderPixel,
+      contentType: "image/png",
     });
   });
   await page.goto(viewer.address("links.md"));
@@ -311,7 +311,7 @@ test("behaviour render: diagram labels are drawn in Source Sans 3 at weight 600"
           return null;
         }
         const computed = getComputedStyle(label);
-        return { weight: computed.fontWeight, family: computed.fontFamily };
+        return { family: computed.fontFamily, weight: computed.fontWeight };
       })
     )
     .toEqual({

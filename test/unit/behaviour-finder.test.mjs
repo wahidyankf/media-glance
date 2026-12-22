@@ -13,6 +13,13 @@ import {
   settle,
 } from "./behaviour-viewer-dom.mjs";
 
+const DOWN_PRESSES_FOR_SECOND_MATCH = 2;
+const DOWN_PRESSES_TO_WRAP = 4;
+const REPORT_INDEX_DIGITS = 2;
+const SEARCH_DEBOUNCE_MILLISECONDS = 150;
+const SEARCH_RESULT_LIMIT = 50;
+const SEVERAL_MATCHES = 3;
+
 /**
  * @param {ReturnType<typeof behaviourViewer>} f
  * @returns {HTMLInputElement} The finder search field.
@@ -157,7 +164,7 @@ void test("Typing shows Waiting to search, then Searching once the 150 ms deboun
   behaviourFinderInput(f).value = "notes";
   behaviourFinderInput(f).dispatchEvent(new f.w.Event("input", { bubbles: true }));
   assert.equal(behaviourFinderStatus(f), "Waiting to search…");
-  assert.equal(f.delays.at(-1), 150);
+  assert.equal(f.delays.at(-1), SEARCH_DEBOUNCE_MILLISECONDS);
   assert.equal(behaviourFinderSearches(f).length, 0);
   await f.advanceTimers();
   assert.equal(behaviourFinderStatus(f), "Searching…");
@@ -175,7 +182,7 @@ void test("The status reports no matches, one file, or several files", async () 
   const rows = [
     [0, "No matching files."],
     [1, "1 file found."],
-    [3, "3 files found."],
+    [SEVERAL_MATCHES, "3 files found."],
   ];
   for (const [count, text] of rows) {
     const names = Array.from({ length: count }, (_, index) => `report-${index}.md`);
@@ -194,7 +201,10 @@ void test("The status reports no matches, one file, or several files", async () 
 
 // @scenario specs/behaviours/file-finder.feature: Search lists at most 50 results and says results may be incomplete
 void test("Search lists at most 50 results and says that results may be incomplete", async () => {
-  const names = Array.from({ length: 60 }, (_, index) => `report-${String(index).padStart(2, "0")}.md`);
+  const names = Array.from(
+    { length: 60 },
+    (_, index) => `report-${String(index).padStart(REPORT_INDEX_DIGITS, "0")}.md`
+  );
   const f = behaviourViewer(
     { "doc.md": markdownFile("doc.md") },
     { search: () => searchResponse(fileEntries(names), true) }
@@ -202,7 +212,7 @@ void test("Search lists at most 50 results and says that results may be incomple
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "report");
   const options = behaviourFinderOptions(f);
-  assert.equal(options.length, 50);
+  assert.equal(options.length, SEARCH_RESULT_LIMIT);
   const first = options.at(0);
   const last = options.at(-1);
   assert.ok(first);
@@ -223,7 +233,7 @@ void test("Down and Up move the highlight through the results and wrap around", 
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "md");
   const selected = () => behaviourFinderOptions(f).map((option) => option.getAttribute("aria-selected") === "true");
-  for (let press = 0; press < 4; press += 1) {
+  for (let press = 0; press < DOWN_PRESSES_TO_WRAP; press += 1) {
     await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
   }
   assert.deepEqual(selected(), [true, false, false]);
@@ -238,7 +248,7 @@ void test("Enter opens the highlighted result, or the first match when none is h
   /** @type {Array<[number, string]>} */
   const rows = [
     [0, "a.md"],
-    [2, "b.md"],
+    [DOWN_PRESSES_FOR_SECOND_MATCH, "b.md"],
   ];
   for (const [downPresses, opened] of rows) {
     const f = behaviourViewer(

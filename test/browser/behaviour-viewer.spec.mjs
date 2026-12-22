@@ -107,7 +107,7 @@ function behaviourRgb(color) {
   if (red === undefined || green === undefined || blue === undefined) {
     throw new Error("Expected three RGB components");
   }
-  return { red, green, blue };
+  return { blue, green, red };
 }
 
 /**
@@ -241,9 +241,9 @@ test("behaviour viewer shell: the status reads Unavailable and the panel shows t
   try {
     await page.route("**/api/info", (route) =>
       route.fulfill({
-        status: 500,
-        contentType: "text/plain",
         body: "workspace info failed",
+        contentType: "text/plain",
+        status: 500,
       })
     );
     await page.goto(behaviourAt(session, behaviourCurrent));
@@ -413,14 +413,14 @@ test("behaviour viewer shell: the document column is at most 123 characters wide
         }
         const column = documentColumn.getBoundingClientRect().width;
         const text = globalThis.getComputedStyle(paragraph).fontSize;
-        return { column, ch, text };
+        return { ch, column, text };
       });
-    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.setViewportSize({ height: 900, width: 1600 });
     await page.goto(behaviourAt(session, "zz-selected/nested/second.md"));
     await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/second.md");
     const wide = await measure();
     expect(wide.column).toBeLessThanOrEqual(123 * wide.ch + 1);
-    await page.setViewportSize({ width: 900, height: 900 });
+    await page.setViewportSize({ height: 900, width: 900 });
     await page.reload();
     await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/second.md");
     const narrow = await measure();
@@ -528,10 +528,10 @@ test("behaviour explorer sidebar: opening a file expands its folders and scrolls
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar shortcut uses Cmd on macOS and Ctrl on other platforms
 test.describe("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl on other platforms", () => {
   const rows = [
-    { platform: "Linux x86_64", keys: "Control+b", result: "collapsed" },
-    { platform: "Win32", keys: "Control+b", result: "collapsed" },
-    { platform: "MacIntel", keys: "Meta+b", result: "collapsed" },
-    { platform: "MacIntel", keys: "Control+b", result: "shown" },
+    { keys: "Control+b", platform: "Linux x86_64", result: "collapsed" },
+    { keys: "Control+b", platform: "Win32", result: "collapsed" },
+    { keys: "Meta+b", platform: "MacIntel", result: "collapsed" },
+    { keys: "Control+b", platform: "MacIntel", result: "shown" },
   ];
   for (const row of rows) {
     test(`${row.platform}: ${row.keys} gives ${row.result}`, async ({ browser, request }) => {
@@ -605,14 +605,14 @@ test("behaviour explorer sidebar: the header button reads Hide or Show sidebar a
   try {
     await page.goto(behaviourAt(session, behaviourCurrent));
     const toggle = page.getByRole("button", {
-      name: "Hide sidebar",
       exact: true,
+      name: "Hide sidebar",
     });
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await toggle.click();
     const shown = page.getByRole("button", {
-      name: "Show sidebar",
       exact: true,
+      name: "Show sidebar",
     });
     await expect(shown).toHaveAttribute("aria-expanded", "false");
   } finally {
@@ -641,7 +641,7 @@ test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pi
 }) => {
   const session = await behaviourSession(request);
   try {
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ height: 800, width: 1200 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await behaviourDrag(page, SIDEBAR_DRAG_DISTANCE_PX);
@@ -659,7 +659,7 @@ test("behaviour explorer sidebar: double-clicking the right edge restores the 27
 }) => {
   const session = await behaviourSession(request);
   try {
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ height: 800, width: 1200 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await behaviourDrag(page, SIDEBAR_DRAG_DISTANCE_PX);
@@ -675,9 +675,9 @@ test("behaviour explorer sidebar: double-clicking the right edge restores the 27
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar width stays between 176 and the smaller of 640 pixels or 60 percent of the window
 test.describe("behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window", () => {
   const rows = [
-    { window: 1200, target: 900, width: 640 },
-    { window: 800, target: 900, width: 480 },
-    { window: 800, target: 50, width: 176 },
+    { target: 900, width: 640, window: 1200 },
+    { target: 900, width: 480, window: 800 },
+    { target: 50, width: 176, window: 800 },
   ];
   for (const row of rows) {
     test(`window ${row.window}, target ${row.target} gives ${row.width}`, async ({ browser, request }) => {
@@ -685,7 +685,7 @@ test.describe("behaviour explorer sidebar: the width stops at 176 pixels and at 
       try {
         const context = await browser.newContext();
         const page = await context.newPage();
-        await page.setViewportSize({ width: row.window, height: 800 });
+        await page.setViewportSize({ height: 800, width: row.window });
         await page.goto(behaviourAt(session, behaviourCurrent));
         await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
         await behaviourDrag(page, row.target - SIDEBAR_DRAG_START_PX);
@@ -701,15 +701,15 @@ test.describe("behaviour explorer sidebar: the width stops at 176 pixels and at 
 // @scenario specs/behaviours/explorer-sidebar.feature: The default sidebar width is 17rem and 11rem in a window 700 pixels wide or narrower
 test.describe("behaviour explorer sidebar: the default width is 272 pixels, or 176 pixels in a window 700 pixels wide or narrower", () => {
   const rows = [
-    { window: 1200, width: 272 },
-    { window: 701, width: 272 },
-    { window: 700, width: 176 },
+    { width: 272, window: 1200 },
+    { width: 272, window: 701 },
+    { width: 176, window: 700 },
   ];
   for (const row of rows) {
     test(`window ${row.window} gives ${row.width}`, async ({ page, request }) => {
       const session = await behaviourSession(request);
       try {
-        await page.setViewportSize({ width: row.window, height: 800 });
+        await page.setViewportSize({ height: 800, width: row.window });
         await page.goto(behaviourAt(session, behaviourCurrent));
         await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
         await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(row.width, 0);
@@ -736,7 +736,7 @@ test.describe("behaviour explorer sidebar: the arrow, Shift, Home and End keys r
       try {
         const context = await browser.newContext();
         const page = await context.newPage();
-        await page.setViewportSize({ width: 1200, height: 800 });
+        await page.setViewportSize({ height: 800, width: 1200 });
         await page.goto(behaviourAt(session, behaviourCurrent));
         await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
         await page.locator("#sidebar-resizer").focus();
@@ -758,7 +758,7 @@ test("behaviour explorer sidebar: a dragged width of 322 pixels is kept after th
 }) => {
   const session = await behaviourSession(request);
   try {
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ height: 800, width: 1200 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await behaviourDrag(page, SIDEBAR_DRAG_DISTANCE_PX);
@@ -778,7 +778,7 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
 }) => {
   const session = await behaviourSession(request);
   try {
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ height: 800, width: 1200 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     for (const saved of ["wide", "12px", "16rem"]) {
@@ -848,8 +848,8 @@ test("behaviour theme: an invalid saved theme value falls back to a dark system 
 test.describe("behaviour theme: the header button names the mode it switches to", () => {
   /** @type {Array<{system: "light" | "dark", label: string}>} */
   const rows = [
-    { system: "light", label: "Dark mode" },
-    { system: "dark", label: "Light mode" },
+    { label: "Dark mode", system: "light" },
+    { label: "Light mode", system: "dark" },
   ];
   for (const row of rows) {
     test(`system ${row.system} gives ${row.label}`, async ({ browser, request }) => {
@@ -929,9 +929,9 @@ test("behaviour theme: switching the theme keeps the file, both scroll positions
           throw new Error("Expected panel, navigation, and viewport");
         }
         return {
-          panel: panel.scrollTop,
           explorer: nav.scrollTop,
           left: mediaViewport.scrollLeft,
+          panel: panel.scrollTop,
           top: mediaViewport.scrollTop,
         };
       });

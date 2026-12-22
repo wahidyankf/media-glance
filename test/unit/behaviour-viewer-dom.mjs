@@ -3,6 +3,11 @@ import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import { boot } from "#web/app.js";
 
+const DEFAULT_MEDIA_HEIGHT = 300;
+const DEFAULT_MEDIA_WIDTH = 400;
+const MEDIA_VIEWPORT_SIZE = 1000;
+const SETTLE_MICROTASK_TURNS = 100;
+
 /** @import { DOMWindow } from "jsdom" */
 
 const markup =
@@ -12,7 +17,7 @@ export { boot };
 
 export async function settle() {
   // The viewer runs its events on promise chains, not timers, so yielding a fixed number of turns drains them.
-  for (let turn = 0; turn < 100; turn += 1) {
+  for (let turn = 0; turn < SETTLE_MICROTASK_TURNS; turn += 1) {
     await null;
   }
 }
@@ -259,7 +264,7 @@ export function deferred() {
   return { release: gate.resolve, response: gate.promise };
 }
 
-export function mediaFixture({ alt = "Example", width = 400, height = 300 } = {}) {
+export function mediaFixture({ alt = "Example", width = DEFAULT_MEDIA_WIDTH, height = DEFAULT_MEDIA_HEIGHT } = {}) {
   const f = behaviourViewer({});
   const image = f.w.document.createElement("img");
   image.src = `api/raw?path=${alt}&revision=2`;
@@ -274,6 +279,6 @@ export function mediaFixture({ alt = "Example", width = 400, height = 300 } = {}
     throw new Error("Expected the viewer panel");
   }
   panel.append(image);
-  setViewport(f.w, 1000, 1000);
+  setViewport(f.w, MEDIA_VIEWPORT_SIZE, MEDIA_VIEWPORT_SIZE);
   return { ...f, image };
 }

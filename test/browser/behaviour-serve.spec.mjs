@@ -24,23 +24,23 @@ test("the browser opens README.md when the initial file is not usable", async ({
   const outside = await mkdtemp(join(tmpdir(), "goa-outside-"));
   await writeFile(join(outside, "notes.md"), "# Outside\n");
   const rows = [
-    { condition: "no initial file", initial: "", dirs: [] },
+    { condition: "no initial file", dirs: [], initial: "" },
     {
       condition: "a regular file outside the workspace",
-      initial: join(outside, "notes.md"),
       dirs: [],
+      initial: join(outside, "notes.md"),
     },
     {
       condition: "a directory inside the workspace",
-      initial: "docs",
       dirs: ["docs"],
+      initial: "docs",
     },
   ];
   try {
     for (const row of rows) {
       const server = await goaStart({
-        files: { "README.md": "# Readme\n\nreadme words\n" },
         dirs: row.dirs,
+        files: { "README.md": "# Readme\n\nreadme words\n" },
         initial: row.initial,
       });
       try {
@@ -52,7 +52,7 @@ test("the browser opens README.md when the initial file is not usable", async ({
       }
     }
   } finally {
-    await rm(outside, { recursive: true, force: true });
+    await rm(outside, { force: true, recursive: true });
   }
 });
 

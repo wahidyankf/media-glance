@@ -3,6 +3,9 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
 
+const FAILING_DIAGRAM_COUNT = 2;
+const RENDER_SETTLE_MICROTASK_TURNS = 100;
+
 /** @this {HTMLDialogElement} */
 function showModal() {
   this.open = true;
@@ -134,7 +137,7 @@ function behaviourRenderFixture({
 
 async function behaviourRenderSettle() {
   // The fixture runs its events on promise chains, so yielding a fixed number of turns drains them.
-  for (let turn = 0; turn < 100; turn += 1) {
+  for (let turn = 0; turn < RENDER_SETTLE_MICROTASK_TURNS; turn += 1) {
     await null;
   }
 }
@@ -284,7 +287,7 @@ void test("behaviour render: a renderer that fails to load puts the error in eve
   const app = await boot(f.w);
   await behaviourRenderSettle();
   const blocks = [...f.w.document.querySelectorAll(".mermaid")];
-  assert.equal(blocks.length, 2);
+  assert.equal(blocks.length, FAILING_DIAGRAM_COUNT);
   for (const block of blocks) {
     assert.equal(block.querySelector("svg"), null);
     assert.equal(required(block.querySelector("p.error")).textContent, "renderer module failed");

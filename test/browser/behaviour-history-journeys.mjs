@@ -22,7 +22,7 @@ const shownFile = (page) => page.locator(".file-title").textContent();
  * @param {string} name
  */
 async function clickLink(page, name) {
-  await page.getByRole("link", { name, exact: true }).click();
+  await page.getByRole("link", { exact: true, name }).click();
 }
 
 /**

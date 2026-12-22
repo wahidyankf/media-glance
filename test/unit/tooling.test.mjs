@@ -4,6 +4,11 @@ import test from "node:test";
 import { build, checkCoverage, checked, dispatch, inventory, main, release, vendor } from "#scripts/tooling.mjs";
 import { memoryFs } from "./memory-fs.mjs";
 
+const EXPECTED_JS_LINE_COUNT = 200;
+const EXPECTED_LUA_COVERAGE_PERCENT = 99;
+const EXPECTED_RELEASE_ARCHIVES = 4;
+const STALE_REPORT_START_TIME = 1000;
+
 // The host every dispatch test runs on, given in full so no test reads the process.
 /** @type {{platform: NodeJS.Platform, arch: string, env: NodeJS.ProcessEnv, execPath: string}} */
 const host = { arch: "x64", env: {}, execPath: "/node", platform: "linux" };
@@ -140,8 +145,8 @@ void test("coverage uses raw independent metrics and rejects every language belo
     const result = checkCoverage(root, 0, fs);
     assert.ok(result.lua);
     assert.ok(result.js);
-    assert.equal(result.lua.percent, 99);
-    assert.equal(result.js.total, 200);
+    assert.equal(result.lua.percent, EXPECTED_LUA_COVERAGE_PERCENT);
+    assert.equal(result.js.total, EXPECTED_JS_LINE_COUNT);
     for (const lang of ["go", "lua", "js"]) {
       const bad =
         lang === "go"
@@ -192,7 +197,7 @@ void test("coverage rejects stale, missing, malformed, zero and unloaded reports
   scratch((root, fs) => {
     source(fs, root);
     reports(fs, root);
-    assert.throws(() => checkCoverage(root, 1000, fs), /stale/u);
+    assert.throws(() => checkCoverage(root, STALE_REPORT_START_TIME, fs), /stale/u);
     reports(fs, root, { go: "mode: set\nmalformed" });
     assert.throws(() => checkCoverage(root, 0, fs), /Malformed/u);
     reports(fs, root, {
@@ -326,7 +331,7 @@ void test("source and release builds select targets, checksums and stop on build
     assert.equal(darwin.opts.env.GOARCH, "amd64");
     assert.equal(linux.opts.env.GOARCH, "arm64");
     const checksums = fs.readFileSync(join(root, "dist/checksums.txt"), "utf8");
-    assert.equal(checksums.trim().split("\n").length, 4);
+    assert.equal(checksums.trim().split("\n").length, EXPECTED_RELEASE_ARCHIVES);
     assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/u);
     assert.throws(() => release(root, () => ({ status: 3 }), fs, {}), /exited 3/u);
   }));

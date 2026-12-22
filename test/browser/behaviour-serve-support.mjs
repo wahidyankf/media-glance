@@ -73,7 +73,7 @@ export async function goaStart(
       for (const directory of [state, ownsWorkspace ? workspace : undefined]) {
         if (directory) {
           try {
-            await rm(directory, { recursive: true, force: true });
+            await rm(directory, { force: true, recursive: true });
           } catch (error) {
             failures.push(error);
           }
@@ -101,7 +101,7 @@ export async function goaStart(
     if (initial) {
       args.push("--initial-file", initial.startsWith("/") ? initial : join(workspace, initial));
     }
-    owned = createOwnedViewerProcess({ binary, args, forwardStderr: true });
+    owned = createOwnedViewerProcess({ args, binary, forwardStderr: true });
     onSpawn?.(owned.child);
     const readyRecord = await owned.ready();
     /** @type {unknown} */

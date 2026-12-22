@@ -3,6 +3,14 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
 
+const DEFAULT_TEST_WINDOW_WIDTH = 1024;
+const DOCUMENT_SCROLL_POSITION = 120;
+const DRAGGED_SIDEBAR_WIDTH = 322;
+const INITIAL_SIDEBAR_WIDTH = 272;
+const NARROW_LAYOUT_BREAKPOINT = 700;
+const SHELL_SETTLE_MICROTASK_TURNS = 300;
+const SIDEBAR_SCROLL_POSITION = 80;
+
 /** @this {HTMLDialogElement} */
 function showModal() {
   this.open = true;
@@ -67,7 +75,7 @@ function behaviourShellWindow({
   files = {},
   tree = [],
   info,
-  width = 1024,
+  width = DEFAULT_TEST_WINDOW_WIDTH,
   platform = "Linux x86_64",
   dark = false,
   storage = {},
@@ -90,7 +98,12 @@ function behaviourShellWindow({
   Object.defineProperty(w.navigator, "platform", { value: platform });
   /** @type {import("../../web/app.js").AppHost["matchMedia"]} */
   const matchMedia = (query) => ({
-    matches: query === "(prefers-color-scheme: dark)" ? dark : query === "(max-width: 700px)" ? width <= 700 : false,
+    matches:
+      query === "(prefers-color-scheme: dark)"
+        ? dark
+        : query === "(max-width: 700px)"
+          ? width <= NARROW_LAYOUT_BREAKPOINT
+          : false,
   });
   for (const [key, value] of Object.entries(storage)) {
     w.localStorage.setItem(key, value);
@@ -205,7 +218,7 @@ function behaviourShellWindow({
 }
 
 async function behaviourShellSettle() {
-  for (let turn = 0; turn < 300; turn += 1) {
+  for (let turn = 0; turn < SHELL_SETTLE_MICROTASK_TURNS; turn += 1) {
     await null;
   }
 }
@@ -599,7 +612,7 @@ void test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 12
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
   const handle = requiredHtmlElement(f.w, "#sidebar-resizer");
-  behaviourShellDrag(f.w, handle, 272, 322);
+  behaviourShellDrag(f.w, handle, INITIAL_SIDEBAR_WIDTH, DRAGGED_SIDEBAR_WIDTH);
   assert.equal(behaviourShellWidth(f.w), "322px");
   assert.equal(handle.getAttribute("aria-valuenow"), "322");
   app.dispose();
@@ -611,7 +624,7 @@ void test("behaviour explorer sidebar: double-clicking the right edge returns a 
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
   const handle = requiredHtmlElement(f.w, "#sidebar-resizer");
-  behaviourShellDrag(f.w, handle, 272, 322);
+  behaviourShellDrag(f.w, handle, INITIAL_SIDEBAR_WIDTH, DRAGGED_SIDEBAR_WIDTH);
   assert.equal(behaviourShellWidth(f.w), "322px");
   handle.dispatchEvent(new f.w.MouseEvent("dblclick", { bubbles: true }));
   assert.equal(behaviourShellWidth(f.w), "");
@@ -630,7 +643,7 @@ void test("behaviour explorer sidebar: the width stops at 176 pixels and at the 
   for (const row of rows) {
     const f = behaviourShellWindow({ width: row.window });
     const app = await boot(f.w);
-    behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), 272, row.target);
+    behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), INITIAL_SIDEBAR_WIDTH, row.target);
     assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
     app.dispose();
     f.close();
@@ -669,7 +682,7 @@ void test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resiz
 void test("behaviour explorer sidebar: a dragged width is saved and is kept after the page reloads", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
-  behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), 272, 322);
+  behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), INITIAL_SIDEBAR_WIDTH, DRAGGED_SIDEBAR_WIDTH);
   assert.equal(f.w.localStorage.getItem("media-glance.sidebar-width"), "322");
   app.dispose();
   const reloaded = await boot(f.w);
@@ -725,15 +738,15 @@ void test("behaviour theme: switching the theme keeps the file, both scroll posi
   };
   const app = await boot(f.w);
   const address = f.w.location.href;
-  requiredHtmlElement(f.w, "#panel").scrollTop = 120;
-  requiredValue(f.w.document.querySelector("nav")).scrollTop = 80;
+  requiredHtmlElement(f.w, "#panel").scrollTop = DOCUMENT_SCROLL_POSITION;
+  requiredValue(f.w.document.querySelector("nav")).scrollTop = SIDEBAR_SCROLL_POSITION;
   requiredHtmlElement(f.w, "#theme-toggle").click();
   await behaviourShellSettle();
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
   assert.equal(f.w.location.href, address);
   assert.equal(requiredValue(f.w.document.querySelector("#panel .file-title")).textContent, "doc.md");
-  assert.equal(requiredHtmlElement(f.w, "#panel").scrollTop, 120);
-  assert.equal(requiredValue(f.w.document.querySelector("nav")).scrollTop, 80);
+  assert.equal(requiredHtmlElement(f.w, "#panel").scrollTop, DOCUMENT_SCROLL_POSITION);
+  assert.equal(requiredValue(f.w.document.querySelector("nav")).scrollTop, SIDEBAR_SCROLL_POSITION);
   assert.equal(f.mediaStates.at(-1), f.mediaStates[0]);
   assert.deepEqual(requiredValue(f.mediaStates.at(-1)).items.get("saved"), {
     left: 10,

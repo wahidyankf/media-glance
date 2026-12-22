@@ -4,6 +4,8 @@ import openCode from "../../.opencode/plugins/generate-adapters.ts";
 import piGuard from "../../.pi/extensions/agent-policy.js";
 import piGeneration from "../../.pi/extensions/generate-adapters.js";
 
+const REPEATED_GENERATION_CALLS = 2;
+
 const generator = /\/scripts\/generate-local-adapters\.sh$/u;
 const refused = "Repository secret policy could not judge this call; tool refused.";
 
@@ -253,7 +255,7 @@ void test("OpenCode generates when it loads the project and for each new session
   assert.equal(host.calls[0].command, "bash");
   assert.match(host.calls[0].args[0], generator);
   await host.created();
-  assert.equal(host.calls.length, 2);
+  assert.equal(host.calls.length, REPEATED_GENERATION_CALLS);
   assert.deepEqual(host.warnings, []);
 });
 
@@ -264,7 +266,7 @@ void test("OpenCode never runs two generations at once", async () => {
   assert.ok(host.calls[0]);
   host.calls[0].done(null, "", "");
   await host.created();
-  assert.equal(host.calls.length, 2);
+  assert.equal(host.calls.length, REPEATED_GENERATION_CALLS);
 });
 
 void test("OpenCode warns with the generator's words, else the run's error", async () => {

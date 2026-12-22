@@ -172,8 +172,8 @@ test("a caller holding the viewer URL reads the details and content of notes.md"
 // @scenario specs/behaviours/workspace-access.feature: Folders are listed before files in case-insensitive name order
 test("folders are listed before files in case-insensitive name order", async ({ page }) => {
   const server = await goaStart({
-    files: { "beta.md": "b", "Alpha.md": "a" },
     dirs: ["docs", "Assets"],
+    files: { "beta.md": "b", "Alpha.md": "a" },
   });
   try {
     await page.goto(server.ready.url);
@@ -277,7 +277,7 @@ test("a symbolic link that points outside the workspace is refused", async ({ re
     expect(await response.text()).toContain("file is unavailable");
   } finally {
     expect(await server.stop()).toBe(0);
-    await rm(outside, { recursive: true, force: true });
+    await rm(outside, { force: true, recursive: true });
   }
 });
 

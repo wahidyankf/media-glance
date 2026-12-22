@@ -3,10 +3,14 @@ import test from "node:test";
 import { parseGateArgs, pushRanges, runSurface, runTarget } from "#scripts/gate-runner.mjs";
 import { registry } from "#scripts/gates.mjs";
 
-const ZERO = "0".repeat(40);
-const SHA_A = "a".repeat(40);
-const SHA_B = "b".repeat(40);
-const SHA_C = "c".repeat(40);
+const COMMIT_RANGE_ARGUMENT_COUNT = 4;
+const COMMIT_SHA_LENGTH = 40;
+const EXPECTED_PUSHED_RANGES = 2;
+
+const ZERO = "0".repeat(COMMIT_SHA_LENGTH);
+const SHA_A = "a".repeat(COMMIT_SHA_LENGTH);
+const SHA_B = "b".repeat(COMMIT_SHA_LENGTH);
+const SHA_C = "c".repeat(COMMIT_SHA_LENGTH);
 const scanner = "scripts/public-safety/check.sh";
 
 // A dependency set that records every process, directory change, and git read.
@@ -119,7 +123,7 @@ void test("pushRanges adds no range for a deleted ref and refuses an empty or ma
   assert.deepEqual(
     pushRanges(`refs/heads/a ${SHA_A} refs/heads/a ${SHA_B}\nrefs/heads/b ${SHA_B} refs/heads/b ${SHA_C}`, unused)
       .length,
-    2
+    EXPECTED_PUSHED_RANGES
   );
   assert.throws(() => pushRanges(" \n ", unused), /no pushed range/u);
   assert.throws(() => pushRanges("only two", unused), /malformed update line/u);
@@ -292,7 +296,7 @@ void test("commit-messages lints the declared range and wiring runs the runner c
   );
   const [message] = commandsOf(deps);
   assert.ok(message);
-  assert.deepEqual(message.args.slice(-4), ["--from", SHA_A, "--to", SHA_B]);
+  assert.deepEqual(message.args.slice(-COMMIT_RANGE_ARGUMENT_COUNT), ["--from", SHA_A, "--to", SHA_B]);
   const wiring = fakeDeps();
   runSurface({ entry: "wiring", surface: "pull-request" }, wiring);
   const [call] = commandsOf(wiring);

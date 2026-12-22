@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 
+const CUSTOMER_ATTRIBUTE_ROWS = 2;
+const DIAGNOSTIC_PREVIEW_LENGTH = 160;
+
 // The vendored renderer measures text and reads layout through browser APIs that jsdom lacks, so this supplies fixed
 // measurements. Nothing here reaches the network, the file system, or the clock.
 const behaviourRenderErDom = new JSDOM("<!doctype html><html><body></body></html>", {
@@ -90,9 +93,9 @@ void test("behaviour render: an explicit fill on an ER entity reaches every attr
   const rows = [...host.querySelectorAll(".row-rect-odd path, .row-rect-even path")].filter(
     (path) => path.getAttribute("fill") !== "none"
   );
-  assert.equal(rows.length, 2, "CUSTOMER has two attribute rows");
+  assert.equal(rows.length, CUSTOMER_ATTRIBUTE_ROWS, "CUSTOMER has two attribute rows");
   for (const row of rows) {
     const painted = row.getAttribute("fill") === "#604080" || /fill:\s*#604080/u.test(row.getAttribute("style") ?? "");
-    assert.ok(painted, `an attribute row lost the explicit fill: ${row.outerHTML.slice(0, 160)}`);
+    assert.ok(painted, `an attribute row lost the explicit fill: ${row.outerHTML.slice(0, DIAGNOSTIC_PREVIEW_LENGTH)}`);
   }
 });

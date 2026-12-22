@@ -110,8 +110,8 @@ test("external Markdown links open safe new contexts while local navigation stay
   await context.route("https://example.test/**", async (route) => {
     referrers.push(route.request().headers().referer ?? "");
     await route.fulfill({
-      contentType: "text/html",
       body: "<!doctype html><title>External guide fixture</title><h1>External fixture</h1>",
+      contentType: "text/html",
     });
   });
   try {
@@ -344,8 +344,8 @@ test("sidebar toggle hides the explorer, keeps document scroll, and persists acr
     await page.waitForFunction(() => globalThis.liveSubscribed);
     const layout = page.locator(".layout");
     const shown = page.getByRole("button", {
-      name: "Hide sidebar",
       exact: true,
+      name: "Hide sidebar",
     });
     await expect(shown).toHaveAttribute("aria-controls", "sidebar");
     await expect(shown).toHaveAttribute("aria-expanded", "true");
@@ -555,7 +555,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
         svgs.map((svg) => {
           const node = svg.querySelector("g.node");
           if (!node) {
-            return { labels: [], rows: [], odd: [], even: [] };
+            return { even: [], labels: [], odd: [], rows: [] };
           }
           /**
            * @param {string} selector
@@ -709,8 +709,8 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
           const codeStyle = getComputedStyle(current);
           const preStyle = getComputedStyle(pre);
           return {
-            fontSizeInherited: preStyle.fontSize !== "" && codeStyle.fontSize === preStyle.fontSize,
             background: codeStyle.backgroundColor,
+            fontSizeInherited: preStyle.fontSize !== "" && codeStyle.fontSize === preStyle.fontSize,
           };
         })
       )
@@ -792,8 +792,8 @@ test("file finder searches closed folders, supports repeat searches, and stacks 
     const info = await fixtureInfo(page, ready.fixtureUrl);
     await page.goto(info.viewerUrl);
     const searchButton = page.getByRole("button", {
-      name: "Search files",
       exact: true,
+      name: "Search files",
     });
     const dialog = page.getByRole("dialog", { name: "Search files" });
     const query = page.getByRole("searchbox", { name: "File name or path" });
@@ -882,9 +882,9 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
           }
           return {
             color: getComputedStyle(label).color,
-            weight: getComputedStyle(label).fontWeight,
             height: label.getBoundingClientRect().height,
             text: label.innerText,
+            weight: getComputedStyle(label).fontWeight,
           };
         })
       )
@@ -903,8 +903,8 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
         }
         const container = foreign.getBoundingClientRect();
         return {
-          height: box.height,
           fits: box.top >= container.top - 1 && box.bottom <= container.bottom + 1,
+          height: box.height,
         };
       })
     ).toEqual({ fits: true, height: expect.any(Number) });
@@ -970,8 +970,8 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
       const control = copyControl.getBoundingClientRect();
       const code = codeElement.getBoundingClientRect();
       return {
-        topRight: control.top < code.top && control.right <= parent.right,
         clear: control.bottom <= code.top,
+        topRight: control.top < code.top && control.right <= parent.right,
       };
     });
     expect(placement).toEqual({ clear: true, topRight: true });
@@ -1065,10 +1065,10 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
         return false;
       }
       return {
+        diagram: globalThis.getComputedStyle(diagram).fontFamily,
+        math: globalThis.getComputedStyle(math).fontFamily,
         prose: globalThis.getComputedStyle(prose).fontFamily,
         ui: globalThis.getComputedStyle(ui).fontFamily,
-        math: globalThis.getComputedStyle(math).fontFamily,
-        diagram: globalThis.getComputedStyle(diagram).fontFamily,
       };
     });
     const families = await familiesHandle.jsonValue();
@@ -1304,7 +1304,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
         if (!output) {
           throw new Error("Expected the image zoom output");
         }
-        return { width: image.getBoundingClientRect().width, style: image.style.width, fit: output.textContent };
+        return { fit: output.textContent, style: image.style.width, width: image.getBoundingClientRect().width };
       });
     expect(await page.evaluate(mediaFitReady, { requireFit: true }), JSON.stringify(pending)).toBe(false);
     expect(pending.style).toBe("");

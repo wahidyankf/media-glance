@@ -11,6 +11,13 @@ import {
   standaloneFile,
 } from "./behaviour-viewer-dom.mjs";
 
+const CROSS_LIMIT_PRESSES = 20;
+const LARGE_MEDIA_VIEWPORT_SIZE = 3000;
+const LOADED_MEDIA_ITEMS = 2;
+const MEDIA_VIEWPORT_SIZE = 1000;
+const ZOOM_LIMIT_PRESSES = 10;
+const ZOOM_PRESSES_BEFORE_FIT = 3;
+
 /**
  * @param {ReturnType<typeof behaviourViewer>} f
  * @param {string} label
@@ -107,7 +114,7 @@ void test("Audio and video files get the browser's own player controls", async (
 // @scenario specs/behaviours/media-viewer.feature: Each image keeps its own zoom, pan and expanded state
 void test("Zooming one image leaves the other image at 100 percent of fit", () => {
   const f = behaviourViewer({});
-  setViewport(f.w, 1000, 1000);
+  setViewport(f.w, MEDIA_VIEWPORT_SIZE, MEDIA_VIEWPORT_SIZE);
   const first = f.w.document.createElement("img");
   const second = f.w.document.createElement("img");
   /** @type {Array<[HTMLImageElement, string]>} */
@@ -132,7 +139,7 @@ void test("Zooming one image leaves the other image at 100 percent of fit", () =
   behaviourMediaButton(f, "Zoom in first").click();
   const readouts = [...f.w.document.querySelectorAll("output")].map((output) => output.textContent);
   assert.deepEqual(readouts, ["125%", "100%"]);
-  assert.equal(state.items.size, 2);
+  assert.equal(state.items.size, LOADED_MEDIA_ITEMS);
   f.close();
 });
 
@@ -151,8 +158,8 @@ void test("One zoom step draws a 400 by 300 image at 500 by 375 pixels", () => {
 void test("Zoom stops at 800 percent after ten zoom-ins and at 25 percent after ten zoom-outs", () => {
   /** @type {Array<[string, number, string]>} */
   const zoomCases = [
-    ["Zoom in Example", 10, "800%"],
-    ["Zoom out Example", 10, "25%"],
+    ["Zoom in Example", ZOOM_LIMIT_PRESSES, "800%"],
+    ["Zoom out Example", ZOOM_LIMIT_PRESSES, "25%"],
   ];
   for (const [label, times, readout] of zoomCases) {
     const f = mediaFixture();
@@ -179,12 +186,12 @@ void test("The zoom readout starts at 100 percent and shows 125 percent after on
 void test("The zoom-out button is disabled at 25 percent and the zoom-in button at 800 percent", () => {
   const f = mediaFixture();
   mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
-  for (let press = 0; press < 10; press += 1) {
+  for (let press = 0; press < ZOOM_LIMIT_PRESSES; press += 1) {
     behaviourMediaButton(f, "Zoom out Example").click();
   }
   assert.equal(behaviourMediaButton(f, "Zoom out Example").disabled, true);
   assert.equal(behaviourMediaButton(f, "Zoom in Example").disabled, false);
-  for (let press = 0; press < 20; press += 1) {
+  for (let press = 0; press < CROSS_LIMIT_PRESSES; press += 1) {
     behaviourMediaButton(f, "Zoom in Example").click();
   }
   assert.equal(behaviourMediaButton(f, "Zoom in Example").disabled, true);
@@ -196,7 +203,7 @@ void test("The zoom-out button is disabled at 25 percent and the zoom-in button 
 void test("Fit resets the zoom to 100 percent and the scroll to the top left corner", () => {
   const f = mediaFixture();
   mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
-  for (let press = 0; press < 3; press += 1) {
+  for (let press = 0; press < ZOOM_PRESSES_BEFORE_FIT; press += 1) {
     behaviourMediaButton(f, "Zoom in Example").click();
   }
   const viewport = f.w.document.querySelector(".media-viewport");
@@ -215,7 +222,7 @@ void test("Fit resets the zoom to 100 percent and the scroll to the top left cor
 // @scenario specs/behaviours/media-viewer.feature: Fit never enlarges an image past its natural size
 void test("Fit draws a 400 by 300 image at 400 by 300 pixels in a much larger window", () => {
   const f = mediaFixture();
-  setViewport(f.w, 3000, 3000);
+  setViewport(f.w, LARGE_MEDIA_VIEWPORT_SIZE, LARGE_MEDIA_VIEWPORT_SIZE);
   mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
   behaviourMediaButton(f, "Fit Example").click();
   assert.equal(f.image.style.width, "400px");

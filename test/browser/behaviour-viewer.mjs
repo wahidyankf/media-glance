@@ -53,7 +53,7 @@ export async function withBehaviourViewer({ files, initial }, journey, options =
     const child = owned?.child;
     if (!child || typeof child.pid !== "number" || child.exitCode !== null || child.signalCode !== null) {
       try {
-        await rm(scratch, { recursive: true, force: true });
+        await rm(scratch, { force: true, recursive: true });
       } catch (error) {
         failures.push(error);
       }

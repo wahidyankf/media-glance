@@ -66,8 +66,8 @@ async function watchViewer(files = {}) {
         await exited;
         clearTimeout(killer);
       }
-      await rm(scratch, { recursive: true, force: true });
-      await rm(state, { recursive: true, force: true });
+      await rm(scratch, { force: true, recursive: true });
+      await rm(state, { force: true, recursive: true });
     },
   };
 }

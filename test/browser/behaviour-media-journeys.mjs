@@ -73,8 +73,8 @@ async function clickUntilLimit(page, label, times) {
  */
 async function imageSize(page, name) {
   return page.locator(`img[alt="${name}"]`).evaluate((image) => ({
-    width: image.style.width,
     height: image.style.height,
+    width: image.style.width,
   }));
 }
 
@@ -208,10 +208,10 @@ export const media = {
       assert.equal(await zoomReadout(page), "100%");
       assert.deepEqual(
         await viewport.evaluate((element) => ({
-          top: element.scrollTop,
           left: element.scrollLeft,
+          top: element.scrollTop,
         })),
-        { top: 0, left: 0 }
+        { left: 0, top: 0 }
       );
     });
   },
