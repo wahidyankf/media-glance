@@ -301,19 +301,19 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
   const makers = {
     "named pipe": async (path) => {
       await execFileAsync("mkfifo", [path]);
-      return async () => {};
+      return () => Promise.resolve();
     },
     "socket file": async (path) => {
       const listener = createServer();
       listener.listen(path);
       await once(listener, "listening");
       return () =>
-        new Promise((resolveClose, rejectClose) => {
+        new Promise((resolve, reject) => {
           listener.close((error) => {
             if (error) {
-              rejectClose(error);
+              reject(error);
             } else {
-              resolveClose();
+              resolve();
             }
           });
         });

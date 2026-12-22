@@ -260,7 +260,11 @@ test("behaviour render: Copy shows Copied when accepted and Copy failed when ref
 test("behaviour render: the Copy button is disabled while the clipboard has not answered", async ({ page }) => {
   await page.goto(viewer.address("copy.md"));
   await page.evaluate(() => {
-    navigator.clipboard.writeText = () => new Promise(() => {});
+    navigator.clipboard.writeText = () => {
+      /** @type {PromiseWithResolvers<void>} */
+      const pending = Promise.withResolvers();
+      return pending.promise;
+    };
   });
   const button = page.getByRole("button", { exact: true, name: "Copy code" });
   await button.click();

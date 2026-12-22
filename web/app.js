@@ -129,7 +129,7 @@ export async function boot(host) {
     const rootPx = parseFloat(host.getComputedStyle(document.documentElement).fontSize);
     return widthLimits(host.innerWidth, rootPx || FALLBACK_ROOT_FONT_PX);
   }
-  // null keeps the stylesheet default; a number is a dragged or saved width in px.
+  // A null value keeps the stylesheet default; a number is a dragged or saved width in px.
   /** @type {number | null} */
   let sidebarWidth = null;
   try {

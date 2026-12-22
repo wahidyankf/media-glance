@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, mock } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
+
+afterEach(() => {
+  mock.reset();
+});
 
 /** @this {HTMLDialogElement} */
 function showModal() {
@@ -14,8 +18,6 @@ function showModal() {
 function close() {
   this.open = false;
 }
-
-function scrollIntoView() {}
 
 /** @import { MediaState } from "#web/media.js" */
 
@@ -70,7 +72,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     url: base + (selected ? `?file=${encodeURIComponent(selected)}` : ""),
   });
   const w = dom.window;
-  w.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  w.HTMLElement.prototype.scrollIntoView = mock.fn();
   w.HTMLDialogElement.prototype.showModal = showModal;
   w.HTMLDialogElement.prototype.close = close;
   const CSS = {
@@ -200,10 +202,10 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     });
     return timers.length;
   };
-  w.clearTimeout = () => {};
+  w.clearTimeout = mock.fn();
   w.loadMermaid = async () => ({
     default: {
-      initialize() {},
+      initialize: mock.fn(),
       async render() {
         return { svg: "<svg></svg>" };
       },
@@ -215,7 +217,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
    */
   const mediaViewers = (state) => {
     states.push(state);
-    return { complete() {}, diagram() {}, dispose() {}, image() {} };
+    return { complete: mock.fn(), diagram: mock.fn(), dispose: mock.fn(), image: mock.fn() };
   };
   return Object.assign(fixture, {
     w: Object.assign(w, { CSS, EventSource, matchMedia: unmatchedMedia, mediaViewers }),

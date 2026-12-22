@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, mock } from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
+
+afterEach(() => {
+  mock.reset();
+});
 
 const DEFAULT_TEST_WINDOW_WIDTH = 1024;
 const DOCUMENT_SCROLL_POSITION = 120;
@@ -20,10 +24,6 @@ function showModal() {
 function close() {
   this.open = false;
 }
-
-function setPointerCapture() {}
-
-function releasePointerCapture() {}
 
 /** @import { DOMWindow } from "jsdom" */
 
@@ -87,8 +87,8 @@ function behaviourShellWindow({
   w.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {
     revealed.add(this);
   };
-  w.HTMLElement.prototype.setPointerCapture = setPointerCapture;
-  w.HTMLElement.prototype.releasePointerCapture = releasePointerCapture;
+  w.HTMLElement.prototype.setPointerCapture = mock.fn();
+  w.HTMLElement.prototype.releasePointerCapture = mock.fn();
   w.HTMLDialogElement.prototype.showModal = showModal;
   w.HTMLDialogElement.prototype.close = close;
   /** @type {import("../../web/app.js").AppHost["CSS"]} */
@@ -169,7 +169,7 @@ function behaviourShellWindow({
     timers.push(callback);
     return timers.length;
   };
-  w.clearTimeout = () => {};
+  w.clearTimeout = mock.fn();
 
   /** @type {Parameters<import("../../web/app.js").MermaidPort["initialize"]>[0][]} */
   const mermaidOptions = [];
@@ -195,9 +195,9 @@ function behaviourShellWindow({
   const mediaViewers = (state) => {
     mediaStates.push(state);
     return {
-      complete() {},
-      diagram() {},
-      dispose() {},
+      complete: mock.fn(),
+      diagram: mock.fn(),
+      dispose: mock.fn(),
       image() {
         mediaCalls.image += 1;
       },
@@ -734,7 +734,7 @@ void test("behaviour theme: switching the theme keeps the file, both scroll posi
     if (f.mediaStates.length === 1) {
       state.items.set("saved", { left: 10, top: 20, zoom: 2 });
     }
-    return { complete() {}, diagram() {}, dispose() {}, image() {} };
+    return { complete: mock.fn(), diagram: mock.fn(), dispose: mock.fn(), image: mock.fn() };
   };
   const app = await boot(f.w);
   const address = f.w.location.href;

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, mock } from "node:test";
 import { JSDOM } from "jsdom";
+
+afterEach(() => {
+  mock.reset();
+});
 
 const CUSTOMER_ATTRIBUTE_ROWS = 2;
 const DIAGNOSTIC_PREVIEW_LENGTH = 160;
@@ -53,11 +57,11 @@ Object.defineProperty(behaviourRenderErWindow.SVGElement.prototype, "getComputed
 behaviourRenderErWindow.HTMLElement.prototype.getBoundingClientRect = fixtureRect;
 behaviourRenderErWindow.matchMedia = (media) =>
   Object.assign(new behaviourRenderErWindow.EventTarget(), {
-    addListener() {},
+    addListener: mock.fn(),
     matches: false,
     media,
     onchange: null,
-    removeListener() {},
+    removeListener: mock.fn(),
   });
 Object.assign(globalThis, {
   window: behaviourRenderErWindow,

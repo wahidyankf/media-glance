@@ -4,7 +4,6 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 const OWNER_DIRECTORY_MODE = 0o700;
@@ -26,7 +25,7 @@ const MAX_RETRY_WAIT_MS = 5000;
 const SIDEBAR_SCROLL_PX = 200;
 const DOCUMENT_SCROLL_PX = 500;
 
-const repository = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const repository = nodePath.resolve(import.meta.dirname, "..", "..");
 const binary = nodePath.join(repository, "build", "media-glance");
 // A 1 by 1 transparent PNG, enough for the viewer to treat the file as an image.
 const picture = Buffer.from(
@@ -72,7 +71,11 @@ async function watchViewer(files = {}) {
     ready,
     async stop() {
       lines.close();
-      await chmod(scratch, OWNER_DIRECTORY_MODE).catch(() => {});
+      try {
+        await chmod(scratch, OWNER_DIRECTORY_MODE);
+      } catch {
+        // Continue stopping the child and removing its workspace even if restoring directory access failed.
+      }
       if (child.exitCode === null && child.signalCode === null) {
         const exited = once(child, "exit");
         child.stdin.end();

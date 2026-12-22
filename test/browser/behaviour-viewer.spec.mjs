@@ -459,7 +459,13 @@ test("behaviour viewer shell: media fitting and diagram drawing wait until the f
     });
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     const blockedFontObservationMs = 500;
-    await page.evaluate((duration) => new Promise((done) => setTimeout(done, duration)), blockedFontObservationMs);
+    await page.evaluate(
+      (duration) =>
+        new Promise((resolve) => {
+          setTimeout(resolve, duration);
+        }),
+      blockedFontObservationMs
+    );
     await expect(page.locator("#panel .media-viewer")).toHaveCount(0);
     await expect(page.locator("#panel .mermaid svg")).toHaveCount(0);
     release();

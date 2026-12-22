@@ -1,7 +1,12 @@
 // Shared jsdom boundary for the behaviour bindings of the file finder, file history and media viewer.
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
+import { afterEach, mock } from "node:test";
 import { boot } from "#web/app.js";
+
+afterEach(() => {
+  mock.reset();
+});
 
 const DEFAULT_MEDIA_HEIGHT = 300;
 const DEFAULT_MEDIA_WIDTH = 400;
@@ -134,7 +139,7 @@ export function behaviourViewer(files = {}, options = {}) {
     delays.push(ms ?? 0);
     return timers.length;
   };
-  w.clearTimeout = () => {};
+  w.clearTimeout = mock.fn();
   return {
     w: Object.assign(w, { CSS, EventSource, ResizeObserver, matchMedia }),
     dom,

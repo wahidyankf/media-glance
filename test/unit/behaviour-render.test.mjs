@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, mock } from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
+
+afterEach(() => {
+  mock.reset();
+});
 
 const FAILING_DIAGRAM_COUNT = 2;
 const RENDER_SETTLE_MICROTASK_TURNS = 100;
@@ -15,8 +19,6 @@ function showModal() {
 function close() {
   this.open = false;
 }
-
-function scrollIntoView() {}
 
 const behaviourRenderMarkup =
   '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>';
@@ -65,10 +67,10 @@ function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
 }
 
 const mediaViewers = () => ({
-  complete() {},
-  diagram() {},
-  dispose() {},
-  image() {},
+  complete: mock.fn(),
+  diagram: mock.fn(),
+  dispose: mock.fn(),
+  image: mock.fn(),
 });
 
 /**
@@ -92,7 +94,7 @@ function behaviourRenderFixture({
 } = {}) {
   const dom = new JSDOM(behaviourRenderMarkup, { url: location });
   const w = dom.window;
-  w.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  w.HTMLElement.prototype.scrollIntoView = mock.fn();
   w.HTMLDialogElement.prototype.showModal = showModal;
   w.HTMLDialogElement.prototype.close = close;
   /** @type {import("../../web/app.js").AppHost["CSS"]} */
@@ -104,8 +106,8 @@ function behaviourRenderFixture({
   /** @type {string[]} */
   const requests = [];
   w.ResizeObserver = class {
-    observe() {}
-    disconnect() {}
+    observe = mock.fn();
+    disconnect = mock.fn();
   };
   w.fetch = async (route) => {
     assert.ok(typeof route === "string", "Viewer requests use string routes");
@@ -125,11 +127,11 @@ function behaviourRenderFixture({
     return jsonResponse(result);
   };
   const EventSource = class {
-    addEventListener() {}
-    close() {}
+    addEventListener = mock.fn();
+    close = mock.fn();
   };
   w.setTimeout = () => 0;
-  w.clearTimeout = () => {};
+  w.clearTimeout = mock.fn();
   w.loadMermaid = mermaid.load;
 
   return { dom, mermaid, requests, w: Object.assign(w, { CSS, EventSource, matchMedia, mediaViewers }) };

@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, mock } from "node:test";
 import { PassThrough } from "node:stream";
 import { JSDOM } from "jsdom";
 import { runCli, runCliEntry } from "#scripts/cli.mjs";
 import { mediaViewers } from "#web/media.js";
+
+afterEach(() => {
+  mock.reset();
+});
 
 /** @type {import("#web/app.js").AppHost["matchMedia"]} */
 const fixtureMatchMedia = () => ({ matches: false });
@@ -11,8 +15,8 @@ const fixtureMatchMedia = () => ({ matches: false });
 const fixtureFetch = async (route) => Response.json(route === "api/info" ? { root: "/fixture" } : { entries: [] });
 
 class StubEventSource {
-  addEventListener() {}
-  close() {}
+  addEventListener = mock.fn();
+  close = mock.fn();
 }
 
 void test("browser module entry initializes and releases the native window controller", async () => {

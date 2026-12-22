@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import nodePath from "node:path";
-import test from "node:test";
+import test, { afterEach, mock } from "node:test";
 import { build, checkCoverage, checked, dispatch, inventory, main, release, vendor } from "#scripts/tooling.mjs";
 import { memoryFs } from "./memory-fs.mjs";
+
+afterEach(() => {
+  mock.reset();
+});
 
 const EXPECTED_JS_LINE_COUNT = 200;
 const EXPECTED_LUA_COVERAGE_PERCENT = 99;
@@ -366,7 +370,7 @@ void test("test targets run their entries in order with fresh reports and refuse
         stdout: command === "nvim" ? "/synthetic/runtime" : "",
       };
     };
-    const io = dispatchIo(fs, { out: () => {} });
+    const io = dispatchIo(fs, { out: mock.fn() });
     dispatch("test-quick", root, run, io, clock);
     /**
      * @param {(call: (typeof calls)[number]) => boolean} predicate
@@ -568,7 +572,7 @@ void test("wiring prints each finding and fails the run, and passes when none is
     assert.deepEqual(lines, ["scripts/gates.mjs:7 W07 pre-push entry unit"]);
     assert.deepEqual(dispatch("wiring", root, noSubprocess, dispatchIo(fs, { wiring: () => [] }), clock), []);
     assert.throws(
-      () => dispatch("wiring", root, noSubprocess, dispatchIo(fs, { out: () => {} }), clock),
+      () => dispatch("wiring", root, noSubprocess, dispatchIo(fs, { out: mock.fn() }), clock),
       /wiring: \d+ finding/u
     );
   }));

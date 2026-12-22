@@ -3,13 +3,12 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
-import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 
 /** @import { Page } from "@playwright/test" */
 
-const repository = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const repository = nodePath.resolve(import.meta.dirname, "..", "..");
 const binary = nodePath.join(repository, "build", "media-glance");
 
 const WORKSPACE_WRITE_BATCH_SIZE = 500;

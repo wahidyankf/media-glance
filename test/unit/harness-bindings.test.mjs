@@ -218,8 +218,8 @@ async function load({ answer, failure } = {}) {
       for (;;) {
         while (queue.length === 0) {
           /** @type {Promise<void>} */
-          const waiting = new Promise((done) => {
-            wake = done;
+          const waiting = new Promise((resolve) => {
+            wake = resolve;
           });
           await waiting;
         }
@@ -240,8 +240,8 @@ async function load({ answer, failure } = {}) {
   await openCode.setup({ event }, { run, warn });
   /** @returns {Promise<void>} A handled session-created event. */
   const created = () =>
-    new Promise((handled) => {
-      queue.push({ event: { type: "session.created" }, handled });
+    new Promise((resolve) => {
+      queue.push({ event: { type: "session.created" }, handled: resolve });
       wake?.();
     });
   return { calls, created, ended, filter: () => filter, warnings };

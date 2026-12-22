@@ -48,8 +48,8 @@ export async function goaStart(
           try {
             await Promise.race([
               exited,
-              new Promise((resolveWait) => {
-                timer = setTimeout(resolveWait, VIEWER_EXIT_WAIT_MS);
+              new Promise((resolve) => {
+                timer = setTimeout(resolve, VIEWER_EXIT_WAIT_MS);
               }),
             ]);
           } finally {
@@ -128,7 +128,7 @@ export async function goaStart(
   }
 }
 
-// goaAt resolves an API route against the viewer address, which carries the access token.
+// Resolve an API route against the viewer address, which carries the access token.
 /**
  * @param {{url: string}} ready
  * @param {string} route

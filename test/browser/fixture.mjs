@@ -127,7 +127,9 @@ async function remainingStateFiles(state) {
  * @returns {Promise<void>} When the owned fixture has exited.
  */
 async function run(binary) {
-  const parentClosed = new Promise((resolveStop) => process.stdin.once("end", resolveStop));
+  const parentClosed = new Promise((resolve) => {
+    process.stdin.once("end", resolve);
+  });
   process.stdin.resume();
   const scratch = await mkdtemp(nodePath.join(tmpdir(), "media-viewer-browser-"));
   const marker = nodePath.join(scratch, ".owned-media-viewer-browser");
@@ -247,7 +249,7 @@ async function run(binary) {
     let startup;
     /** @returns {Promise<never>} The fixture readiness deadline. */
     const waitForStartupDeadline = () =>
-      new Promise((_, reject) => {
+      new Promise((resolve, reject) => {
         startupTimer = setTimeout(
           () => reject(new Error("Viewer readiness exceeded 10 seconds")),
           VIEWER_READINESS_TIMEOUT_MS
@@ -350,17 +352,19 @@ async function run(binary) {
     const runningChild = child;
     await Promise.race([
       parentClosed,
-      new Promise((resolveStop) => {
-        process.once("SIGINT", resolveStop);
-        process.once("SIGTERM", resolveStop);
-        runningChild.once("exit", resolveStop);
+      new Promise((resolve) => {
+        process.once("SIGINT", resolve);
+        process.once("SIGTERM", resolve);
+        runningChild.once("exit", resolve);
       }),
     ]);
   } finally {
     let forcedShutdown = false;
     if (control) {
       const server = control;
-      const closed = new Promise((resolveClose) => server.close(resolveClose));
+      const closed = new Promise((resolve) => {
+        server.close(resolve);
+      });
       server.closeAllConnections();
       await closed;
     }

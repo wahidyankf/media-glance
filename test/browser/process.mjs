@@ -95,7 +95,7 @@ export function createFixture(
         }
         await Promise.race([
           complete,
-          new Promise((_, reject) => {
+          new Promise((resolve, reject) => {
             limit = setTimeout(() => reject(new Error("Owned fixture shutdown deadline exceeded")), deadline);
           }),
         ]);
