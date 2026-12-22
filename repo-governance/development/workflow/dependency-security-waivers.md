@@ -78,3 +78,21 @@ Awaiting Analysis. Snyk lists no direct vulnerabilities for the selected version
 [parse5](https://security.snyk.io/package/npm/parse5/8.1.1) and
 [entities](https://security.snyk.io/package/npm/entities/9.0.0). The CISA KEV catalog dated 2026-12-18 does not list
 this CVE. FIRST reported an EPSS score of 0.645% on 2026-12-21.
+
+## 2026-12-22 browser security update
+
+The migration owner authorized the exact official browser and test-tooling security patches younger than seven days,
+with a clean dependency audit. The locked Playwright 1.64.0 includes Chromium 156.0.8078.4, which predates the Chrome
+security fix for [CVE-2026-155242](https://nvd.nist.gov/vuln/detail/CVE-2026-155242) in version 159.0.8154.112. The
+[Playwright 1.66.1 release](https://github.com/microsoft/playwright/releases/tag/v1.66.1) updates Chrome for Testing and
+its headless shell to 161.0.8219.4, revision 1260, as recorded in the
+[upstream browser manifest](https://raw.githubusercontent.com/microsoft/playwright/v1.66.1/packages/playwright-core/browsers.json).
+
+- `@playwright/test` 1.66.1 was published 2026-12-17 at 23:42:38.333 UTC.
+- `playwright` 1.66.1 was published 2026-12-17 at 23:43:04.519 UTC.
+- `playwright-core` 1.66.1 was published 2026-12-17 at 23:46:01.714 UTC.
+
+The three exact version selectors exempt these packages from the seven-day release-age floor until 2026-12-24 at
+23:46:02 UTC. Remove the selectors after that time. The migration agent verified the registry integrity values and
+exact-version OSV queries, and the isolated frozen graph returned zero findings from `pnpm audit --audit-level low`. No
+unrelated dependency version changed.
