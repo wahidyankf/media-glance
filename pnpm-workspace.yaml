@@ -5,6 +5,7 @@ strictDepBuilds: true
 verifyDepsBeforeRun: error
 overrides:
   mermaid>katex: 0.18.3
+  "parse5@>=7.0.0 <8.1.1": 8.1.1
   "cross-spawn@>=7.0.0 <7.1.2": 7.1.2
   "undici@>=8.0.0 <8.12.3": 8.12.3
   "dompurify@<3.5.1": 3.5.1

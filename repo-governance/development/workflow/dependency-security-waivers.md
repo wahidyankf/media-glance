@@ -57,3 +57,24 @@ Published 2026-11-02. Security waiver applies because the patched release is new
 ## Soak-path patches
 
 `undici` 8.12.3 and `fast-uri` 3.1.9 were published on 2026-10-19 and use the 60-day soak path.
+
+## 2026-12-22 parse5 security update
+
+The bump date is 2026-12-22 and the 60-day cutoff is 2026-10-23. The migration owner authorized dependencies at least
+seven days old and free of known vulnerabilities. The migration agent applied this waiver under that authorization.
+
+### parse5 8.1.1
+
+Published 2026-11-07. This security release falls after the cutoff and fixes the following advisory. No compatible
+patched version meets the cutoff. The release requires `entities` 9.0.0, published 2026-10-29, which also falls after
+the cutoff. OSV returned no known advisories for either selected version.
+
+- [GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84) — high, CVE-2026-133245.
+- [Upstream release](https://github.com/inikulin/parse5/releases/tag/v8.1.1) and
+  [Snyk advisory](https://security.snyk.io/vuln/SNYK-JS-PARSE5-22742152) identify the patched release.
+
+The [NVD API](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-133245) returns this CVE with status
+Awaiting Analysis. Snyk lists no direct vulnerabilities for the selected versions of
+[parse5](https://security.snyk.io/package/npm/parse5/8.1.1) and
+[entities](https://security.snyk.io/package/npm/entities/9.0.0). The CISA KEV catalog dated 2026-12-18 does not list
+this CVE. FIRST reported an EPSS score of 0.645% on 2026-12-21.
