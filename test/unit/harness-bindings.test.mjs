@@ -68,7 +68,7 @@ function runner(answer = [null, "", ""]) {
       throw new Error("Expected an execution callback");
     }
     const options = typeof optionsOrDone === "function" ? undefined : optionsOrDone;
-    calls.push({ command, args, options, done });
+    calls.push({ args, command, done, options });
     if (answer) {
       done(...answer);
     }
@@ -116,7 +116,7 @@ void test("a Pi session start shows the generator's warning only with a UI", asy
  * @param {{toolName: string, input: {path: string}}} [event]
  * @returns {Promise<{block: boolean, reason: string} | undefined>} The guard decision.
  */
-function judged(load, event = { toolName: "read", input: { path: "a" } }) {
+function judged(load, event = { input: { path: "a" }, toolName: "read" }) {
   return toolHandler(load)(event, { cwd: "/work" });
 }
 
@@ -177,7 +177,7 @@ void test("the Pi guard refuses a call it cannot judge", async () => {
 void test("by default the Pi guard loads the repository's judgement", async () => {
   // An undeclared argument is refused before the judgement reads anything.
   const handler = toolHandler();
-  const answer = await handler({ toolName: "read", input: { path: "a", cwd: "/" } }, { cwd: "/work" });
+  const answer = await handler({ input: { cwd: "/", path: "a" }, toolName: "read" }, { cwd: "/work" });
   assert.ok(answer);
   assert.equal(answer.block, true);
   assert.match(answer.reason, /read tool does not declare: cwd/u);
@@ -240,7 +240,7 @@ async function load({ answer, failure } = {}) {
       queue.push({ event: { type: "session.created" }, handled });
       wake?.();
     });
-  return { calls, warnings, created, ended, filter: () => filter };
+  return { calls, created, ended, filter: () => filter, warnings };
 }
 
 void test("OpenCode generates when it loads the project and for each new session", async () => {

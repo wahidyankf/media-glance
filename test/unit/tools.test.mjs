@@ -9,31 +9,31 @@ const body = Buffer.from("synthetic archive");
 /** @type {[ReturnType<typeof downloads>[number], ReturnType<typeof downloads>[number], ReturnType<typeof downloads>[number]]} */
 const entries = [
   {
-    name: "source",
-    url: "https://example.invalid/source",
-    sha: sha256(body),
-    type: "tar",
-    strip: true,
     destination: "luacov",
-  },
-  {
-    name: "server",
-    url: "https://example.invalid/server",
+    name: "source",
     sha: sha256(body),
+    strip: true,
     type: "tar",
-    strip: false,
-    destination: "lua-language-server",
+    url: "https://example.invalid/source",
   },
   {
+    destination: "lua-language-server",
+    name: "server",
+    sha: sha256(body),
+    strip: false,
+    type: "tar",
+    url: "https://example.invalid/server",
+  },
+  {
+    destination: "bin",
     name: "style",
-    url: "https://example.invalid/style",
     sha: sha256(body),
     type: "zip",
-    destination: "bin",
+    url: "https://example.invalid/style",
   },
 ];
 // Each case runs in a fresh in-memory tree at /repo, with the host given in full.
-const host = { platform: "linux", arch: "x64" };
+const host = { arch: "x64", platform: "linux" };
 /**
  * @template T - Callback result.
  * @param {(root: string, fs: ReturnType<typeof memoryFs>) => T} fn
@@ -54,7 +54,7 @@ function fixture(fn) {
  */
 function runner(fs, calls) {
   return (command, args, options) => {
-    calls.push({ command, args, options });
+    calls.push({ args, command, options });
     if (command === "curl" || command === "unzip") {
       const output = args.at(-1);
       assert.ok(output, "Expected archive output path");
@@ -153,9 +153,9 @@ void test("setup fails closed for bad downloads, extraction, spawn and unsupport
     assert.throws(
       () =>
         installTools(root, {
-          platform: "win32",
           arch: "x64",
           io: fs,
+          platform: "win32",
           run: success,
         }),
       /Unsupported/u
@@ -227,10 +227,10 @@ void test("vulncheck runs the pinned govulncheck with the pinned toolchain's go 
   const calls = [];
   /** @type {NonNullable<NonNullable<Parameters<typeof installTools>[1]>["run"]>} */
   const run = (command, args, options) => {
-    calls.push({ command, args, options });
+    calls.push({ args, command, options });
     return { status: 0, stdout: "/toolchains/go1.26.12\n" };
   };
-  vulncheck("/repo", { run, env: { PATH: "/usr/bin" } });
+  vulncheck("/repo", { env: { PATH: "/usr/bin" }, run });
   assert.equal(goToolchain, "go1.26.12");
   assert.deepEqual(
     calls.map((call) => [call.command, ...call.args].join(" ")),
@@ -252,6 +252,6 @@ void test("vulncheck fails when the toolchain cannot be found or govulncheck rep
       status: command === failing ? 3 : 0,
       stdout: "/toolchains/go1.26.12\n",
     });
-    assert.throws(() => vulncheck("/repo", { run, env: {} }), new RegExp(`${failing} exited 3`));
+    assert.throws(() => vulncheck("/repo", { env: {}, run }), new RegExp(`${failing} exited 3`));
   }
 });

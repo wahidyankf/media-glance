@@ -23,7 +23,7 @@ function required(value) {
  */
 function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
   /** @type {{loads: number, configs: Array<Parameters<import("../../web/app.js").MermaidPort["initialize"]>[0]>, sources: string[]}} */
-  const calls = { loads: 0, configs: [], sources: [] };
+  const calls = { configs: [], loads: 0, sources: [] };
   return {
     calls,
     load: async () => {
@@ -50,10 +50,10 @@ function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
 }
 
 const mediaViewers = () => ({
-  image() {},
-  diagram() {},
   complete() {},
+  diagram() {},
   dispose() {},
+  image() {},
 });
 
 /**
@@ -121,7 +121,7 @@ function behaviourRenderFixture({
   w.clearTimeout = () => {};
   w.loadMermaid = mermaid.load;
 
-  return { w: Object.assign(w, { CSS, EventSource, matchMedia, mediaViewers }), dom, requests, mermaid };
+  return { dom, mermaid, requests, w: Object.assign(w, { CSS, EventSource, matchMedia, mediaViewers }) };
 }
 
 async function behaviourRenderSettle() {
@@ -137,9 +137,9 @@ async function behaviourRenderSettle() {
  * @returns {{path: string, kind: string, html: string, url: string}} The markdown fixture.
  */
 const behaviourRenderMarkdown = (html, path = "doc.md") => ({
-  path,
-  kind: "markdown",
   html,
+  kind: "markdown",
+  path,
   url: `api/raw?path=${encodeURIComponent(path)}`,
 });
 
@@ -360,8 +360,8 @@ const copyCases = [
   [
     "the workspace holds notes.txt, a plain text file",
     {
-      path: "notes.txt",
       kind: "text",
+      path: "notes.txt",
       text: "plain\n",
       url: "api/raw?path=notes.txt",
     },
@@ -406,8 +406,8 @@ void test("behaviour render: a file that is not valid UTF-8 says it is available
   const f = behaviourRenderFixture({
     files: {
       "bad.go": {
-        path: "bad.go",
         kind: "download",
+        path: "bad.go",
         url: "api/raw?path=bad.go",
       },
     },

@@ -161,25 +161,25 @@ function behaviourShellWindow({
   const mediaViewers = (state) => {
     mediaStates.push(state);
     return {
+      complete() {},
+      diagram() {},
+      dispose() {},
       image() {
         mediaCalls.image += 1;
       },
-      diagram() {},
-      complete() {},
-      dispose() {},
     };
   };
 
   return {
-    w: Object.assign(w, { CSS, EventSource, matchMedia, mediaViewers }),
+    close: () => dom.window.close(),
+    mediaCalls,
+    mediaStates,
+    mermaidOptions,
+    mermaidRenders,
     requests,
     revealed,
     streams,
-    mermaidOptions,
-    mermaidRenders,
-    mediaStates,
-    mediaCalls,
-    close: () => dom.window.close(),
+    w: Object.assign(w, { CSS, EventSource, matchMedia, mediaViewers }),
   };
 }
 
@@ -212,11 +212,11 @@ function behaviourShellKey(w, init) {
 function behaviourShellPointer(w, type, clientX) {
   return new w.PointerEvent(type, {
     bubbles: true,
-    cancelable: true,
-    pointerId: 7,
-    isPrimary: true,
     button: 0,
+    cancelable: true,
     clientX,
+    isPrimary: true,
+    pointerId: 7,
   });
 }
 
@@ -248,9 +248,9 @@ function behaviourShellWidth(w) {
  * @returns The markdown document fixture.
  */
 const behaviourShellMarkdown = (html) => ({
-  path: "doc.md",
-  kind: "markdown",
   html,
+  kind: "markdown",
+  path: "doc.md",
   url: "api/raw?path=doc.md",
 });
 
@@ -359,15 +359,15 @@ void test("behaviour viewer shell: with no file open the panel reads Choose a fi
 // @scenario specs/behaviours/viewer-shell.feature: A file view starts with the file path as its title line
 void test("behaviour viewer shell: a file view starts with the file path as its title line", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md",
     files: {
       "docs/guide.md": {
-        path: "docs/guide.md",
-        kind: "markdown",
         html: "<h1>Guide</h1>",
+        kind: "markdown",
+        path: "docs/guide.md",
         url: "api/raw?path=docs/guide.md",
       },
     },
+    url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md",
   });
   const app = await boot(f.w);
   const view = requiredValue(f.w.document.querySelector("#panel .document"));
@@ -380,15 +380,15 @@ void test("behaviour viewer shell: a file view starts with the file path as its 
 // @scenario specs/behaviours/viewer-shell.feature: A file view ends with a Download file link
 void test("behaviour viewer shell: a file view ends with a Download file link that asks for the file as a download", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md",
     files: {
       "docs/guide.md": {
-        path: "docs/guide.md",
-        kind: "markdown",
         html: "<h1>Guide</h1>",
+        kind: "markdown",
+        path: "docs/guide.md",
         url: "api/raw?path=docs/guide.md",
       },
     },
+    url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md",
   });
   const app = await boot(f.w);
   const last = requiredValue(requiredValue(f.w.document.querySelector("#panel .document")).lastElementChild);
@@ -404,8 +404,8 @@ void test("behaviour viewer shell: a file view ends with a Download file link th
 // @scenario specs/behaviours/viewer-shell.feature: A failed file request shows the server message as red error text
 void test("behaviour viewer shell: a failed file request shows the server message in the error style", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=missing.md",
     files: { "missing.md": new Error("file is unavailable") },
+    url: "http://127.0.0.1:57300/v/token/?file=missing.md",
   });
   const app = await boot(f.w);
   const failure = requiredValue(f.w.document.querySelector("#panel .document > p"));
@@ -418,15 +418,15 @@ void test("behaviour viewer shell: a failed file request shows the server messag
 // @scenario specs/behaviours/viewer-shell.feature: A page address names a file and a heading and opens the file at that heading
 void test("behaviour viewer shell: a page address opens its file and scrolls to the heading named by the fragment", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md#install",
     files: {
       "docs/guide.md": {
-        path: "docs/guide.md",
-        kind: "markdown",
         html: '<h2 id="install">Install</h2><p>Steps.</p>',
+        kind: "markdown",
+        path: "docs/guide.md",
         url: "api/raw?path=docs/guide.md",
       },
     },
+    url: "http://127.0.0.1:57300/v/token/?file=docs/guide.md#install",
   });
   const app = await boot(f.w);
   assert.equal(requiredValue(f.w.document.querySelector("#panel .file-title")).textContent, "docs/guide.md");
@@ -438,12 +438,12 @@ void test("behaviour viewer shell: a page address opens its file and scrolls to 
 // @scenario specs/behaviours/viewer-shell.feature: Media fitting and diagram drawing wait until the fonts have loaded
 void test("behaviour viewer shell: image fitting and diagram drawing wait until the fonts have loaded", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: {
       "doc.md": behaviourShellMarkdown(
         '<p><img src="api/raw?path=a.png" alt="A"></p><div class="mermaid" data-diagram="good"></div>'
       ),
     },
+    url: "http://127.0.0.1:57300/v/token/?file=doc.md",
   });
   /** @type {PromiseWithResolvers<void>} */
   const { promise: fontsLoaded, resolve: release } = Promise.withResolvers();
@@ -467,8 +467,8 @@ void test("behaviour explorer sidebar: a folder lists its contents when the read
   const f = behaviourShellWindow({
     tree: (path) =>
       path === "docs"
-        ? [{ name: "guide.md", path: "docs/guide.md", kind: "file" }]
-        : [{ name: "docs", path: "docs", kind: "directory" }],
+        ? [{ kind: "file", name: "guide.md", path: "docs/guide.md" }]
+        : [{ kind: "directory", name: "docs", path: "docs" }],
   });
   const app = await boot(f.w);
   const folder = () => {
@@ -494,15 +494,15 @@ void test("behaviour explorer sidebar: a folder lists its contents when the read
 // @scenario specs/behaviours/explorer-sidebar.feature: Clicking a file opens it and marks it as the current page
 void test("behaviour explorer sidebar: clicking a file opens it and marks it as the current page", async () => {
   const f = behaviourShellWindow({
-    tree: [{ name: "notes.md", path: "notes.md", kind: "file" }],
     files: {
       "notes.md": {
-        path: "notes.md",
-        kind: "markdown",
         html: "<p>Notes</p>",
+        kind: "markdown",
+        path: "notes.md",
         url: "api/raw?path=notes.md",
       },
     },
+    tree: [{ kind: "file", name: "notes.md", path: "notes.md" }],
   });
   const app = await boot(f.w);
   const entry = [...f.w.document.querySelectorAll("#tree button")].find((button) => button.textContent === "notes.md");
@@ -518,24 +518,24 @@ void test("behaviour explorer sidebar: clicking a file opens it and marks it as 
 // @scenario specs/behaviours/explorer-sidebar.feature: Opening a file expands its folders and scrolls it into view
 void test("behaviour explorer sidebar: opening a file expands its folders and scrolls it into view", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=docs/deep/guide.md",
-    tree: (path) => {
-      if (path === "docs") {
-        return [{ name: "deep", path: "docs/deep", kind: "directory" }];
-      }
-      if (path === "docs/deep") {
-        return [{ name: "guide.md", path: "docs/deep/guide.md", kind: "file" }];
-      }
-      return [{ name: "docs", path: "docs", kind: "directory" }];
-    },
     files: {
       "docs/deep/guide.md": {
-        path: "docs/deep/guide.md",
-        kind: "markdown",
         html: "<p>Guide</p>",
+        kind: "markdown",
+        path: "docs/deep/guide.md",
         url: "api/raw?path=docs/deep/guide.md",
       },
     },
+    tree: (path) => {
+      if (path === "docs") {
+        return [{ kind: "directory", name: "deep", path: "docs/deep" }];
+      }
+      if (path === "docs/deep") {
+        return [{ kind: "file", name: "guide.md", path: "docs/deep/guide.md" }];
+      }
+      return [{ kind: "directory", name: "docs", path: "docs" }];
+    },
+    url: "http://127.0.0.1:57300/v/token/?file=docs/deep/guide.md",
   });
   const app = await boot(f.w);
   /** @param {string} name */
@@ -556,10 +556,10 @@ void test("behaviour explorer sidebar: opening a file expands its folders and sc
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar shortcut uses Cmd on macOS and Ctrl on other platforms
 void test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl elsewhere, and only the platform key hides the sidebar", async () => {
   const rows = [
-    { platform: "Linux x86_64", init: { ctrlKey: true }, result: "collapsed" },
-    { platform: "Win32", init: { ctrlKey: true }, result: "collapsed" },
-    { platform: "MacIntel", init: { metaKey: true }, result: "collapsed" },
-    { platform: "MacIntel", init: { ctrlKey: true }, result: "shown" },
+    { init: { ctrlKey: true }, platform: "Linux x86_64", result: "collapsed" },
+    { init: { ctrlKey: true }, platform: "Win32", result: "collapsed" },
+    { init: { metaKey: true }, platform: "MacIntel", result: "collapsed" },
+    { init: { ctrlKey: true }, platform: "MacIntel", result: "shown" },
   ];
   for (const row of rows) {
     const f = behaviourShellWindow({ platform: row.platform });
@@ -602,9 +602,9 @@ void test("behaviour explorer sidebar: double-clicking the right edge returns a 
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar width stays between 176 and the smaller of 640 pixels or 60 percent of the window
 void test("behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window", async () => {
   const rows = [
-    { window: 1200, target: 900, width: "640px" },
-    { window: 800, target: 900, width: "480px" },
-    { window: 800, target: 50, width: "176px" },
+    { target: 900, width: "640px", window: 1200 },
+    { target: 900, width: "480px", window: 800 },
+    { target: 50, width: "176px", window: 800 },
   ];
   for (const row of rows) {
     const f = behaviourShellWindow({ width: row.window });
@@ -632,10 +632,10 @@ void test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resiz
     const handle = requiredValue(f.w.document.getElementById("sidebar-resizer"));
     handle.dispatchEvent(
       new f.w.KeyboardEvent("keydown", {
-        key: row.key,
-        shiftKey: row.shiftKey,
         bubbles: true,
         cancelable: true,
+        key: row.key,
+        shiftKey: row.shiftKey,
       })
     );
     assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
@@ -662,8 +662,8 @@ void test("behaviour explorer sidebar: a dragged width is saved and is kept afte
 void test("behaviour explorer sidebar: a saved width that is not a plain number is ignored and the default of 272 pixels is used", async () => {
   for (const saved of ["wide", "12px", "16rem"]) {
     const f = behaviourShellWindow({
-      width: 1200,
       storage: { "media-glance.sidebar-width": saved },
+      width: 1200,
     });
     const app = await boot(f.w);
     assert.equal(behaviourShellWidth(f.w), "", saved);
@@ -696,15 +696,15 @@ void test("behaviour theme: clicking the theme button saves the choice and a rel
 // @scenario specs/behaviours/theme.feature: Switching the theme keeps the file, scroll position, zoom, pan and expanded view
 void test("behaviour theme: switching the theme keeps the file, both scroll positions, the image zoom and pan", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: { "doc.md": behaviourShellMarkdown("<p>Long document</p>") },
+    url: "http://127.0.0.1:57300/v/token/?file=doc.md",
   });
   f.w.mediaViewers = (state) => {
     f.mediaStates.push(state);
     if (f.mediaStates.length === 1) {
-      state.items.set("saved", { zoom: 2, left: 10, top: 20 });
+      state.items.set("saved", { left: 10, top: 20, zoom: 2 });
     }
-    return { image() {}, diagram() {}, complete() {}, dispose() {} };
+    return { complete() {}, diagram() {}, dispose() {}, image() {} };
   };
   const app = await boot(f.w);
   const address = f.w.location.href;
@@ -730,10 +730,10 @@ void test("behaviour theme: switching the theme keeps the file, both scroll posi
 // @scenario specs/behaviours/theme.feature: Mermaid diagrams are redrawn in the colours of the new mode
 void test("behaviour theme: a Mermaid diagram is redrawn with the light-to-dark text colour after the switch", async () => {
   const f = behaviourShellWindow({
-    url: "http://127.0.0.1:57300/v/token/?file=doc.md",
     files: {
       "doc.md": behaviourShellMarkdown('<div class="mermaid" data-diagram="good"></div>'),
     },
+    url: "http://127.0.0.1:57300/v/token/?file=doc.md",
   });
   const app = await boot(f.w);
   assert.equal(requiredValue(requiredValue(f.mermaidOptions.at(-1)).themeVariables).textColor, "#24292f");

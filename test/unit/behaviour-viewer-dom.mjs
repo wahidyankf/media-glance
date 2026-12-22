@@ -241,7 +241,7 @@ export function openedFile(f) {
  * @returns {{path: string, kind: string, html: string, url: string}} The markdown file.
  */
 export function markdownFile(path, html = `<p>Body of ${path}</p>`) {
-  return { path, kind: "markdown", html, url: `api/raw?path=${path}` };
+  return { html, kind: "markdown", path, url: `api/raw?path=${path}` };
 }
 
 /**
@@ -250,13 +250,13 @@ export function markdownFile(path, html = `<p>Body of ${path}</p>`) {
  * @returns {{path: string, kind: string, name: string, url: string}} The standalone file.
  */
 export function standaloneFile(path, kind) {
-  return { path, kind, name: path, url: `api/raw?path=${path}` };
+  return { kind, name: path, path, url: `api/raw?path=${path}` };
 }
 
 export function deferred() {
   /** @type {PromiseWithResolvers<ReturnType<typeof searchResponse>>} */
   const gate = Promise.withResolvers();
-  return { response: gate.promise, release: gate.resolve };
+  return { release: gate.resolve, response: gate.promise };
 }
 
 export function mediaFixture({ alt = "Example", width = 400, height = 300 } = {}) {
@@ -265,9 +265,9 @@ export function mediaFixture({ alt = "Example", width = 400, height = 300 } = {}
   image.src = `api/raw?path=${alt}&revision=2`;
   image.alt = alt;
   Object.defineProperties(image, {
-    naturalWidth: { value: width },
-    naturalHeight: { value: height },
     complete: { value: true },
+    naturalHeight: { value: height },
+    naturalWidth: { value: width },
   });
   const panel = f.w.document.querySelector("#panel");
   if (!panel) {

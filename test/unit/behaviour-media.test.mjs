@@ -52,7 +52,7 @@ async function behaviourMediaOpen(name, kind, files = {}) {
     { url: `http://127.0.0.1:57300/v/token/?file=${name}` }
   );
   const app = await boot(f.w);
-  return { f, app };
+  return { app, f };
 }
 
 // @scenario specs/behaviours/media-viewer.feature: An image file is shown as an image
@@ -119,13 +119,13 @@ void test("Zooming one image leaves the other image at 100 percent of fit", () =
     image.src = `api/raw?path=${alt}.png`;
     image.alt = alt;
     Object.defineProperties(image, {
-      naturalWidth: { value: 400 },
-      naturalHeight: { value: 300 },
       complete: { value: true },
+      naturalHeight: { value: 300 },
+      naturalWidth: { value: 400 },
     });
     behaviourMediaPanel(f).append(image);
   }
-  const state = { items: new Map(), expanded: null };
+  const state = { expanded: null, items: new Map() };
   const viewers = mediaViewers(state, f.w);
   viewers.image(first);
   viewers.image(second);
@@ -139,7 +139,7 @@ void test("Zooming one image leaves the other image at 100 percent of fit", () =
 // @scenario specs/behaviours/media-viewer.feature: Each zoom step multiplies the image size by 1.25
 void test("One zoom step draws a 400 by 300 image at 500 by 375 pixels", () => {
   const f = mediaFixture();
-  const viewers = mediaViewers({ items: new Map(), expanded: null }, f.w);
+  const viewers = mediaViewers({ expanded: null, items: new Map() }, f.w);
   viewers.image(f.image);
   behaviourMediaButton(f, "Zoom in Example").click();
   assert.equal(f.image.style.width, "500px");
@@ -156,7 +156,7 @@ void test("Zoom stops at 800 percent after ten zoom-ins and at 25 percent after 
   ];
   for (const [label, times, readout] of zoomCases) {
     const f = mediaFixture();
-    mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+    mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
     for (let press = 0; press < times; press += 1) {
       behaviourMediaButton(f, label).click();
     }
@@ -168,7 +168,7 @@ void test("Zoom stops at 800 percent after ten zoom-ins and at 25 percent after 
 // @scenario specs/behaviours/media-viewer.feature: The zoom readout shows the size as a percent of fit
 void test("The zoom readout starts at 100 percent and shows 125 percent after one zoom-in", () => {
   const f = mediaFixture();
-  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
   assert.equal(behaviourMediaReadout(f), "100%");
   behaviourMediaButton(f, "Zoom in Example").click();
   assert.equal(behaviourMediaReadout(f), "125%");
@@ -178,7 +178,7 @@ void test("The zoom readout starts at 100 percent and shows 125 percent after on
 // @scenario specs/behaviours/media-viewer.feature: The zoom button for a direction is disabled at its limit
 void test("The zoom-out button is disabled at 25 percent and the zoom-in button at 800 percent", () => {
   const f = mediaFixture();
-  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
   for (let press = 0; press < 10; press += 1) {
     behaviourMediaButton(f, "Zoom out Example").click();
   }
@@ -195,7 +195,7 @@ void test("The zoom-out button is disabled at 25 percent and the zoom-in button 
 // @scenario specs/behaviours/media-viewer.feature: Fit resets the zoom and the scroll position
 void test("Fit resets the zoom to 100 percent and the scroll to the top left corner", () => {
   const f = mediaFixture();
-  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
   for (let press = 0; press < 3; press += 1) {
     behaviourMediaButton(f, "Zoom in Example").click();
   }
@@ -216,7 +216,7 @@ void test("Fit resets the zoom to 100 percent and the scroll to the top left cor
 void test("Fit draws a 400 by 300 image at 400 by 300 pixels in a much larger window", () => {
   const f = mediaFixture();
   setViewport(f.w, 3000, 3000);
-  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
   behaviourMediaButton(f, "Fit Example").click();
   assert.equal(f.image.style.width, "400px");
   assert.equal(f.image.style.height, "300px");
@@ -226,7 +226,7 @@ void test("Fit draws a 400 by 300 image at 400 by 300 pixels in a much larger wi
 // @scenario specs/behaviours/media-viewer.feature: Expand opens the image in a modal view
 void test("Expand shows the image in a modal view whose button reads Close", () => {
   const f = mediaFixture();
-  mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+  mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
   behaviourMediaButton(f, "Expand Example").click();
   const dialog = f.w.document.querySelector(".media-dialog");
   assert.ok(dialog instanceof f.w.HTMLDialogElement, "Expected expanded media dialog");
@@ -241,7 +241,7 @@ void test("Expand shows the image in a modal view whose button reads Close", () 
 void test("Escape or the Close button returns the image to the document and restores focus", () => {
   for (const action of ["Escape", "Close"]) {
     const f = mediaFixture();
-    mediaViewers({ items: new Map(), expanded: null }, f.w).image(f.image);
+    mediaViewers({ expanded: null, items: new Map() }, f.w).image(f.image);
     behaviourMediaButton(f, "Expand Example").click();
     if (action === "Escape") {
       const dialog = f.w.document.querySelector(".media-dialog");
@@ -263,7 +263,7 @@ void test("Escape or the Close button returns the image to the document and rest
 // @scenario specs/behaviours/media-viewer.feature: Zoom and expanded state survive a refresh of the same file
 void test("A refreshed image keeps its zoom and its expanded view", async () => {
   const f = mediaFixture();
-  const state = { items: new Map(), expanded: null };
+  const state = { expanded: null, items: new Map() };
   const viewers = mediaViewers(state, f.w);
   viewers.image(f.image);
   behaviourMediaButton(f, "Zoom in Example").click();
@@ -274,9 +274,9 @@ void test("A refreshed image keeps its zoom and its expanded view", async () => 
   refreshed.src = f.image.src.replace("revision=2", "revision=3");
   refreshed.alt = "Example";
   Object.defineProperties(refreshed, {
-    naturalWidth: { value: 400 },
-    naturalHeight: { value: 300 },
     complete: { value: true },
+    naturalHeight: { value: 300 },
+    naturalWidth: { value: 400 },
   });
   behaviourMediaPanel(f).append(refreshed);
   mediaViewers(state, f.w).image(refreshed);

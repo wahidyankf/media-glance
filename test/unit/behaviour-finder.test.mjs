@@ -97,7 +97,7 @@ void test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens
   for (const platform of ["MacIntel", "Win32", "Linux x86_64"]) {
     /** @type {Array<[KeyboardEventInit, boolean]>} */
     const shortcuts = [
-      [{ key: "k", ctrlKey: true }, true],
+      [{ ctrlKey: true, key: "k" }, true],
       [{ key: "k", metaKey: true }, false],
     ];
     for (const [init, open] of shortcuts) {
@@ -124,7 +124,7 @@ void test("Ctrl+K inside an open finder moves focus from its Close button to the
   assert.ok(close instanceof f.w.HTMLElement, "Expected finder close button");
   close.focus();
   assert.equal(f.w.document.activeElement, close);
-  await pressKey(f, { key: "k", ctrlKey: true }, close);
+  await pressKey(f, { ctrlKey: true, key: "k" }, close);
   assert.equal(finderDialog(f).open, true);
   assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
   app.dispose();

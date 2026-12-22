@@ -75,8 +75,8 @@ Object.assign(globalThis, {
 
 const behaviourRenderErMermaid = (await import("#web/vendor/mermaid.esm.min.mjs")).default;
 behaviourRenderErMermaid.initialize({
-  startOnLoad: false,
   securityLevel: "strict",
+  startOnLoad: false,
   theme: "default",
 });
 

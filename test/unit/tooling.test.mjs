@@ -6,7 +6,7 @@ import { memoryFs } from "./memory-fs.mjs";
 
 // The host every dispatch test runs on, given in full so no test reads the process.
 /** @type {{platform: NodeJS.Platform, arch: string, env: NodeJS.ProcessEnv, execPath: string}} */
-const host = { platform: "linux", arch: "x64", env: {}, execPath: "/node" };
+const host = { arch: "x64", env: {}, execPath: "/node", platform: "linux" };
 const ok = () => ({ status: 0, stdout: "" });
 const clock = () => 0;
 const noSubprocess = () => assert.fail("this command runs no subprocess");
@@ -111,7 +111,7 @@ function vendorFixture(fs, root) {
   fs.writeFileSync(
     join(root, "package.json"),
     JSON.stringify({
-      devDependencies: { mermaid: "11.16.1", katex: "0.18.3" },
+      devDependencies: { katex: "0.18.3", mermaid: "11.16.1" },
     })
   );
   for (const name of ["mermaid", "katex"]) {
@@ -308,7 +308,7 @@ void test("source and release builds select targets, checksums and stop on build
     const calls = [];
     /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, args, opts) => {
-      calls.push({ command, args, opts });
+      calls.push({ args, command, opts });
       if (args.includes("-o")) {
         const output = args[args.indexOf("-o") + 1];
         assert.ok(output, "Expected build output path");
@@ -337,7 +337,7 @@ void test("test targets run their entries in order with fresh reports and refuse
     const calls = [];
     /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, args, opts) => {
-      calls.push({ command, args, opts });
+      calls.push({ args, command, opts });
       if (command === "unshare") {
         return { status: 1, stdout: "" };
       }
@@ -534,11 +534,11 @@ void test("wiring prints each finding and fails the run, and passes when none is
     /** @type {string[]} */
     const lines = [];
     const finding = {
-      path: "scripts/gates.mjs",
-      line: 7,
-      rule: "W07",
       field: "pre-push",
+      line: 7,
       message: "entry unit",
+      path: "scripts/gates.mjs",
+      rule: "W07",
     };
     assert.throws(
       () =>
@@ -572,7 +572,7 @@ void test("build, release, and browser install dispatch their commands", () =>
     const calls = [];
     /** @type {NonNullable<Parameters<typeof checked>[3]>} */
     const run = (command, args, opts) => {
-      calls.push({ command, args, opts });
+      calls.push({ args, command, opts });
       if (args.includes("-o")) {
         const output = args[args.indexOf("-o") + 1];
         assert.ok(output, "Expected build output path");

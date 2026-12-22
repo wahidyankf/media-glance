@@ -25,17 +25,17 @@ function fakeDeps(overrides = {}) {
     root: "/repo",
     calls,
     run: (command, args, options) => {
-      calls.push({ command, args, options });
+      calls.push({ args, command, options });
       return { status: 0, stdout: "" };
     },
     env: {},
     execPath: "/node",
     io: {
       mkdirSync: (path) => calls.push({ mkdir: path }),
-      rmSync: (path) => calls.push({ remove: path }),
       readFileSync: () => "",
-      statSync: () => ({ mtimeMs: 0 }),
       readdirSync: () => [],
+      rmSync: (path) => calls.push({ remove: path }),
+      statSync: () => ({ mtimeMs: 0 }),
     },
     now: () => 1,
     readStdin: () => "",
@@ -187,7 +187,7 @@ void test("an unknown surface or entry is refused by name", () => {
 void test("a surface stops at its first failing entry and names it", () => {
   const deps = fakeDeps({
     run: (command, args, options) => {
-      deps.calls.push({ command, args, options });
+      deps.calls.push({ args, command, options });
       return { status: 1, stdout: "" };
     },
   });
@@ -201,7 +201,7 @@ void test("a surface stops at its first failing entry and names it", () => {
 void test("lint-format hands the captured Neovim runtime to the Lua language server", () => {
   const deps = fakeDeps({
     run: (command, args, options) => {
-      deps.calls.push({ command, args, options });
+      deps.calls.push({ args, command, options });
       return { status: 0, stdout: command === "nvim" ? "/rt\n" : "" };
     },
   });
@@ -215,7 +215,7 @@ void test("lint-format hands the captured Neovim runtime to the Lua language ser
 void test("lint-format refuses formatter output on a tree that should be clean", () => {
   const deps = fakeDeps({
     run: (command, args, options) => {
-      deps.calls.push({ command, args, options });
+      deps.calls.push({ args, command, options });
       return { status: 0, stdout: command === "gofmt" ? "main.go" : "" };
     },
   });

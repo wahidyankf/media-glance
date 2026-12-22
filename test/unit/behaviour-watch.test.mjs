@@ -144,8 +144,8 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     if (url.pathname.endsWith("/tree")) {
       const entries = entriesFor(url.searchParams.get("path") ?? "");
       return Response.json({
-        path: url.searchParams.get("path") ?? "",
         entries,
+        path: url.searchParams.get("path") ?? "",
       });
     }
     const path = url.searchParams.get("path");
@@ -207,7 +207,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
    */
   const mediaViewers = (state) => {
     states.push(state);
-    return { image() {}, diagram() {}, complete() {}, dispose() {} };
+    return { complete() {}, diagram() {}, dispose() {}, image() {} };
   };
   return Object.assign(fixture, {
     w: Object.assign(w, { CSS, EventSource, matchMedia: unmatchedMedia, mediaViewers }),
@@ -282,16 +282,16 @@ function trackScroll(element, value) {
 }
 
 const markdownDocument = {
-  path: "doc.md",
-  name: "doc.md",
-  kind: "markdown",
   html: "<p>Body</p>",
+  kind: "markdown",
+  name: "doc.md",
+  path: "doc.md",
   url: "api/raw?path=doc.md",
 };
 const pictureDocument = {
-  path: "pic.png",
-  name: "pic.png",
   kind: "image",
+  name: "pic.png",
+  path: "pic.png",
   url: "api/raw?path=pic.png",
 };
 
@@ -404,7 +404,7 @@ void test("disposing during a held tree refresh prevents nested requests and pre
 // @scenario specs/behaviours/file-watching.feature: A refresh keeps the place the reader is at
 void test("a refresh keeps the sidebar scroll position", async () => {
   const f = watchFixture({
-    tree: [{ name: "a.md", path: "a.md", kind: "file", size: 1 }],
+    tree: [{ kind: "file", name: "a.md", path: "a.md", size: 1 }],
   });
   await boot(f.w);
   const nav = f.w.document.querySelector("nav");
@@ -439,7 +439,7 @@ void test("a refresh keeps an image zoom level", async () => {
   await boot(f.w);
   const [state] = f.states.slice(-1);
   assert.ok(state, "Expected media state");
-  state.items.set("pic.png", { zoom: IMAGE_ZOOM_INPUT, left: 0, top: 0 });
+  state.items.set("pic.png", { left: 0, top: 0, zoom: IMAGE_ZOOM_INPUT });
   await latestStream(f).emit("change");
   const latest = f.states.at(-1);
   assert.ok(latest, "Expected refreshed media state");
@@ -469,7 +469,7 @@ void test("a refresh keeps an image in its expanded view", async () => {
 // @scenario specs/behaviours/file-watching.feature: Expanding a folder or opening a file makes its folder report changes
 void test("expanding a folder adds it to the stream's watch set and its changes refresh the page", async () => {
   const f = watchFixture({
-    tree: (path) => (path === "" ? [{ name: "docs", path: "docs", kind: "directory", size: 0 }] : []),
+    tree: (path) => (path === "" ? [{ kind: "directory", name: "docs", path: "docs", size: 0 }] : []),
   });
   await boot(f.w);
   const folder = [...f.w.document.querySelectorAll(".folder")].find((button) => button.textContent === "docs");

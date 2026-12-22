@@ -18,11 +18,11 @@ function host({ exists = ["/repo"], links = {}, answer = { status: 0, stdout: ""
   const calls = [];
   return {
     calls,
-    homedir: () => "/home/u",
     existsSync: (path) => exists.includes(path),
+    homedir: () => "/home/u",
     realpathSync: (path) => links[path] ?? path,
     spawnSync: (command, args, options) => {
-      calls.push({ command, args, options });
+      calls.push({ args, command, options });
       return answer;
     },
   };
@@ -74,7 +74,7 @@ void test("a file tool is judged by the file its path opens, never by its text",
     exists: ["/repo", "/repo/link"],
     links: { "/repo/link": "/repo/.env" },
   });
-  ask("write", { path: "@link", content: "secrets/" }, io);
+  ask("write", { content: "secrets/", path: "@link" }, io);
   assert.deepEqual(sent(io).tool_input, {
     path: "link",
     resolved_path: ".env",
@@ -91,7 +91,7 @@ void test("a path is rewritten as Pi rewrites it before it opens the file", () =
   ];
   for (const [path, judged] of cases) {
     const io = host();
-    ask("edit", { path, edits: [] }, io);
+    ask("edit", { edits: [], path }, io);
     assert.equal(sent(io).tool_input.path, judged, path);
     assert.equal(sent(io).tool_name, "edit_file");
   }
@@ -102,7 +102,7 @@ void test("the part of a path that does not exist yet follows its parent's link"
     exists: ["/repo", "/repo/dir"],
     links: { "/repo/dir": "/repo/secrets" },
   });
-  ask("write", { path: "dir/new/file", content: "" }, io);
+  ask("write", { content: "", path: "dir/new/file" }, io);
   assert.equal(sent(io).tool_input.resolved_path, "secrets/new/file");
   const none = host({ exists: [] });
   ask("read", { path: "a" }, none);
@@ -133,7 +133,7 @@ void test("any other tool is judged as a read of its whole input", () => {
 
 void test("an argument that a built-in tool does not declare is refused unasked", () => {
   const io = host();
-  const reason = ask("read", { path: "a", cwd: "/" }, io);
+  const reason = ask("read", { cwd: "/", path: "a" }, io);
   assert.match(reason, /Pi's read tool does not declare: cwd/u);
   assert.equal(io.calls.length, 0);
 });
@@ -141,11 +141,11 @@ void test("an argument that a built-in tool does not declare is refused unasked"
 void test("grep runs only without an including glob", () => {
   for (const glob of ["", "!secrets/**"]) {
     const io = host();
-    assert.equal(ask("grep", { pattern: "x", glob }, io), "", glob);
+    assert.equal(ask("grep", { glob, pattern: "x" }, io), "", glob);
   }
   for (const glob of ["*", " !x", null, 7]) {
     const io = host();
-    const reason = ask("grep", { pattern: "x", glob }, io);
+    const reason = ask("grep", { glob, pattern: "x" }, io);
     assert.match(reason, /without an including glob/u, String(glob));
     assert.equal(io.calls.length, 0);
   }
@@ -160,7 +160,7 @@ void test("a call the endpoint cannot judge is refused", () => {
   const answers = [
     { status: 2, stdout: "" },
     { status: null, stdout: "" },
-    { status: 0, stdout: "", error: new Error("timed out") },
+    { error: new Error("timed out"), status: 0, stdout: "" },
   ];
   for (const answer of answers) {
     assert.equal(ask("read", { path: "a" }, host({ answer })), refused);
