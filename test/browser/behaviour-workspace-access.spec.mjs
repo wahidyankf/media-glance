@@ -11,6 +11,10 @@ import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
 const execFileAsync = promisify(execFile);
 const excludedFolders = [".git", "node_modules", ".cache", "worktrees"];
 
+const HTTP_NOT_FOUND = 404;
+const PREVIEW_LIMIT_MIB = 2;
+const BYTES_PER_MIB = 1_048_576;
+
 /**
  * @param {string | undefined} policy
  * @param {string} name
@@ -78,7 +82,7 @@ test("requests outside the access token path are not found", async ({ request })
   try {
     for (const path of ["/", "/api/info", "/v/not-the-token/api/info"]) {
       const response = await request.get(new URL(path, server.ready.url).href);
-      expect(response.status(), path).toBe(404);
+      expect(response.status(), path).toBe(HTTP_NOT_FOUND);
     }
   } finally {
     expect(await server.stop()).toBe(0);
@@ -253,7 +257,7 @@ test("a path that leaves the workspace is refused", async ({ request }) => {
   try {
     for (const value of ["../outside.md", "/etc/hosts", "notes.md%00"]) {
       const response = await request.get(goaAt(server.ready, "api/file?path=" + value));
-      expect(response.status(), value).toBe(404);
+      expect(response.status(), value).toBe(HTTP_NOT_FOUND);
       expect(await response.text(), value).toContain("file is unavailable");
     }
   } finally {
@@ -273,7 +277,7 @@ test("a symbolic link that points outside the workspace is refused", async ({ re
   });
   try {
     const response = await request.get(goaAt(server.ready, "api/file?path=alias.md"));
-    expect(response.status()).toBe(404);
+    expect(response.status()).toBe(HTTP_NOT_FOUND);
     expect(await response.text()).toContain("file is unavailable");
   } finally {
     expect(await server.stop()).toBe(0);
@@ -311,7 +315,7 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
     });
     try {
       const response = await request.get(goaAt(server.ready, "api/file?path=special-entry"));
-      expect(response.status(), kind).toBe(404);
+      expect(response.status(), kind).toBe(HTTP_NOT_FOUND);
       expect(await response.text(), kind).toContain("file is unavailable");
     } finally {
       expect(await server.stop()).toBe(0);
@@ -322,9 +326,9 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
 // @scenario specs/behaviours/workspace-access.feature: A file that cannot be shown inline is offered as a download
 test("a file that cannot be shown inline is offered as a download", async ({ request }) => {
   const variants = [
-    "a".repeat(2 * 1024 * 1024 + 1),
+    "a".repeat(PREVIEW_LIMIT_MIB * BYTES_PER_MIB + 1),
     "binary" + String.fromCharCode(0) + "data",
-    Buffer.from([0x6e, 0xff, 0xfe]),
+    Buffer.from("6efffe", "hex"),
   ];
   const server = await goaStart({ files: { "sample.dat": "placeholder" } });
   try {

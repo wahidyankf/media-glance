@@ -4,6 +4,8 @@ import { openBehaviourFile, pdfBytes, withBehaviourViewer } from "./behaviour-vi
 
 /** @import { Page } from "@playwright/test" */
 
+const HISTORY_SETTLE_MS = 250;
+
 const historyFiles = {
   "one.md": "# One\n\n[Two](two.md) · [Three](three.md) · [Same](one.md) · [Report](report.pdf)\n",
   "two.md": "# Two\n\n[Again](two.md) · [Three](three.md) · [One](one.md)\n",
@@ -36,7 +38,7 @@ async function waitForFile(page, name) {
 // Gives the page time to act on a key before the file title is read, so a wrong action cannot pass.
 /** @param {Page} page */
 async function settleKeys(page) {
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(HISTORY_SETTLE_MS);
 }
 
 /**

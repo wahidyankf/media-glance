@@ -92,7 +92,8 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
   const erChunk = "chunk-NLANEA3F.mjs";
   const er = io.readFileSync(join(source, "chunks/mermaid.esm.min", erChunk), "utf8");
   const expression = "fill:at?o:f,stroke:i";
-  if (er.split(expression).length !== 2) {
+  const expectedSplitParts = 2;
+  if (er.split(expression).length !== expectedSplitParts) {
     throw new Error("ER renderer compatibility input changed; inspect upstream before updating");
   }
   io.writeFileSync(

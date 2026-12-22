@@ -6,18 +6,31 @@ import { binaryBytes, openBehaviourFile, pdfBytes, pngBytes, withBehaviourViewer
 
 const PHOTO_WIDTH_PX = 64;
 const PHOTO_HEIGHT_PX = 48;
+
+const PHOTO_RED = 35;
+const PHOTO_GREEN = 112;
+const PHOTO_BLUE = 187;
+const FIRST_GALLERY_RED = 200;
+const FIRST_GALLERY_GREEN = 90;
+const FIRST_GALLERY_BLUE = 30;
+const SECOND_GALLERY_RED = 30;
+const SECOND_GALLERY_GREEN = 160;
+const SECOND_GALLERY_BLUE = 90;
+const REPLACEMENT_RED = 200;
+const REPLACEMENT_GREEN = 40;
+const REPLACEMENT_BLUE = 40;
 /** @type {[number, number, number]} */
-const PHOTO_RGB = [35, 112, 187];
+const PHOTO_RGB = [PHOTO_RED, PHOTO_GREEN, PHOTO_BLUE];
 const IMAGE_WIDTH_PX = 400;
 const IMAGE_HEIGHT_PX = 300;
 /** @type {[number, number, number]} */
-const INITIAL_IMAGE_RGB = [35, 112, 187];
+const INITIAL_IMAGE_RGB = [PHOTO_RED, PHOTO_GREEN, PHOTO_BLUE];
 /** @type {[number, number, number]} */
-const FIRST_GALLERY_RGB = [200, 90, 30];
+const FIRST_GALLERY_RGB = [FIRST_GALLERY_RED, FIRST_GALLERY_GREEN, FIRST_GALLERY_BLUE];
 /** @type {[number, number, number]} */
-const SECOND_GALLERY_RGB = [30, 160, 90];
+const SECOND_GALLERY_RGB = [SECOND_GALLERY_RED, SECOND_GALLERY_GREEN, SECOND_GALLERY_BLUE];
 /** @type {[number, number, number]} */
-const REPLACEMENT_IMAGE_RGB = [200, 40, 40];
+const REPLACEMENT_IMAGE_RGB = [REPLACEMENT_RED, REPLACEMENT_GREEN, REPLACEMENT_BLUE];
 const ZOOM_STOP_CLICKS = 10;
 const DISABLE_OUT_CLICKS = 10;
 const DISABLE_IN_CLICKS = 20;
@@ -228,7 +241,7 @@ export const media = {
       });
       const box = await page.locator('img[alt="image.png"]').boundingBox();
       assert.ok(box, "Expected image bounds");
-      assert.equal(Math.round(box.width), 400);
+      assert.equal(Math.round(box.width), IMAGE_WIDTH_PX);
     });
   },
 

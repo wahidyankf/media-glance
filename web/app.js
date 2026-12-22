@@ -5,6 +5,11 @@ import { clampWidth, nextWidth, parseSavedWidth, SIDEBAR_WIDTH_KEY, widthLimits 
 
 /** @import { Mermaid, RenderResult } from "mermaid" */
 
+const FALLBACK_ROOT_FONT_PX = 16;
+const INITIAL_RECONNECT_DELAY_MS = 1000;
+const RECONNECT_BACKOFF_MULTIPLIER = 2;
+const MAX_RECONNECT_DELAY_MS = 5000;
+
 /**
  * @typedef {Readonly<Pick<Mermaid, "initialize"> & {
  *   render: (id: string, text: string) => Promise<Pick<RenderResult, "svg">>
@@ -122,7 +127,7 @@ export async function boot(host) {
   }
   function sidebarLimits() {
     const rootPx = parseFloat(host.getComputedStyle(document.documentElement).fontSize);
-    return widthLimits(host.innerWidth, rootPx || 16);
+    return widthLimits(host.innerWidth, rootPx || FALLBACK_ROOT_FONT_PX);
   }
   // null keeps the stylesheet default; a number is a dragged or saved width in px.
   /** @type {number | null} */
@@ -177,7 +182,7 @@ export async function boot(host) {
   let watchFailure = "";
   /** @type {number | undefined} */
   let reconnectTimer;
-  let reconnectDelay = 1000;
+  let reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
   /** @type {ReturnType<typeof mediaViewers> | undefined} */
   let viewers;
   let mediaState = { items: new Map(), expanded: null };
@@ -754,7 +759,7 @@ export async function boot(host) {
         return;
       }
       clearTimeout(reconnectTimer);
-      reconnectDelay = 1000;
+      reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
       watchFailure = "";
       status.textContent = "Live";
       refresh();
@@ -793,7 +798,7 @@ export async function boot(host) {
       stream.close();
       clearTimeout(reconnectTimer);
       reconnectTimer = setTimeout(() => subscribe(true), reconnectDelay);
-      reconnectDelay = Math.min(reconnectDelay * 2, 5000);
+      reconnectDelay = Math.min(reconnectDelay * RECONNECT_BACKOFF_MULTIPLIER, MAX_RECONNECT_DELAY_MS);
     });
   }
 

@@ -12,6 +12,8 @@ import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const binary = join(repository, "build", "media-glance");
 
+const WORKSPACE_WRITE_BATCH_SIZE = 500;
+
 /**
  * @param {string} root
  * @param {string} name
@@ -70,9 +72,9 @@ export async function withBehaviourViewer({ files, initial }, journey, options =
     await mkdir(root, { recursive: true });
     await mkdir(state, { recursive: true });
     const names = Object.keys(files);
-    for (let start = 0; start < names.length; start += 500) {
+    for (let start = 0; start < names.length; start += WORKSPACE_WRITE_BATCH_SIZE) {
       const writes = await Promise.allSettled(
-        names.slice(start, start + 500).map(async (name) => {
+        names.slice(start, start + WORKSPACE_WRITE_BATCH_SIZE).map(async (name) => {
           const content = files[name];
           if (content === undefined) {
             throw new Error(`Missing fixture file: ${name}`);
@@ -172,8 +174,9 @@ const PNG_COLOR_TYPE_OFFSET = 9;
 const PNG_RGB_COLOR_TYPE = 2;
 const PNG_COLOR_CHANNELS = 3;
 const PNG_BLUE_CHANNEL_OFFSET = 2;
-const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
-const BINARY_FIXTURE_BYTES = [0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0x00, 0x01];
+const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
+// A synthetic ZIP signature followed by bytes that make the fixture binary.
+const BINARY_FIXTURE_BYTES = Buffer.from("504b030400ff0001", "hex");
 
 // A PNG of the given size and colour, built from raw rows so the viewer decodes a real image.
 /**

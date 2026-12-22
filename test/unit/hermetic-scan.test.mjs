@@ -83,19 +83,20 @@ void test("a dotted call of a real host API is a finding, while an assignment of
     "vim.cmd('edit file')",
     "vim.loop.now()",
   ];
+  const firstRealCallLine = 4;
   const found = scanSource("test/lua/core.lua", lines.join("\n"), "lua");
   assert.deepEqual(
     found.map((finding) => [finding.line, finding.call]),
     [
-      [4, "vim.uv.fs_stat("],
-      [5, "vim.fn.getcwd("],
-      [6, "vim.fn.writefile("],
-      [7, "vim.system("],
-      [8, "vim.wait("],
-      [9, "vim.cmd.edit"],
-      [10, "vim.cmd('edit"],
-      [11, "vim.loop.now("],
-    ]
+      "vim.uv.fs_stat(",
+      "vim.fn.getcwd(",
+      "vim.fn.writefile(",
+      "vim.system(",
+      "vim.wait(",
+      "vim.cmd.edit",
+      "vim.cmd('edit",
+      "vim.loop.now(",
+    ].map((callText, index) => [firstRealCallLine + index, callText])
   );
 });
 
@@ -126,15 +127,16 @@ void test("a JavaScript unit test that reads the clock, randomness, or process I
     "test/unit/ok.test.mjs": "const g = now();\nconst h = new Map();\n",
     "test/unit/memory-fs.mjs": `const i = ${call("Date", ".now();")}\n`,
   });
+  const secondCallLine = 2;
   assert.deepEqual(
     hermeticFindings(io).map((finding) => [finding.path, finding.line, finding.call]),
     [
       ["test/unit/clock.test.mjs", 1, call("Date", ".now(")],
-      ["test/unit/clock.test.mjs", 2, call("new ", "Date(")],
+      ["test/unit/clock.test.mjs", secondCallLine, call("new ", "Date(")],
       ["test/unit/id.test.mjs", 1, call("crypto", ".random", "UUID(")],
-      ["test/unit/id.test.mjs", 2, call("crypto", ".randomBytes(")],
+      ["test/unit/id.test.mjs", secondCallLine, call("crypto", ".randomBytes(")],
       ["test/unit/random.test.mjs", 1, call("Math", ".random(")],
-      ["test/unit/random.test.mjs", 2, call("perf", "ormance", ".now(")],
+      ["test/unit/random.test.mjs", secondCallLine, call("perf", "ormance", ".now(")],
     ]
   );
 });

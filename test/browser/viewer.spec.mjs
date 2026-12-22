@@ -13,6 +13,13 @@ const SIDEBAR_SECOND_DRAG_INPUT_PX = 124;
 const EXPECTED_SECOND_SIDEBAR_PX = 300;
 const FIXTURE_WATCHDOG_MS = 115_000;
 
+const MIDPOINT_DIVISOR = 2;
+const MAX_SIDEBAR_WIDTH_PX = 640;
+const MAX_SIDEBAR_VIEWPORT_RATIO = 0.6;
+const HTTP_OK = 200;
+const EXPECTED_WEB_FONT_COUNT = 7;
+const DIAGRAM_ZOOM_CLICKS = 5;
+
 /** @import { Page } from "@playwright/test" */
 
 /**
@@ -415,7 +422,7 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
       if (!box) {
         throw new Error("Expected a visible sidebar resizer");
       }
-      return box.x + box.width / 2;
+      return box.x + box.width / MIDPOINT_DIVISOR;
     };
     /** @param {number} targetX */
     const dragTo = async (targetX) => {
@@ -423,14 +430,14 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
       if (!box) {
         throw new Error("Expected a visible sidebar resizer");
       }
-      const y = box.y + box.height / 2;
-      await page.mouse.move(box.x + box.width / 2, y);
+      const y = box.y + box.height / MIDPOINT_DIVISOR;
+      await page.mouse.move(box.x + box.width / MIDPOINT_DIVISOR, y);
       await page.mouse.down();
       await page.mouse.move(targetX, y, { steps: 5 });
       await page.mouse.up();
     };
     const viewport = await page.evaluate(() => globalThis.innerWidth);
-    const maximum = Math.min(640, Math.floor(viewport * 0.6));
+    const maximum = Math.min(MAX_SIDEBAR_WIDTH_PX, Math.floor(viewport * MAX_SIDEBAR_VIEWPORT_RATIO));
     const scrollTop = () => page.locator("#panel").evaluate((panel) => panel.scrollTop);
     await page.locator("#panel").evaluate((panel) => {
       panel.scrollTop = 240;
@@ -693,7 +700,7 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
     await page.goto(address.href);
     await expect(page.locator('link[rel="stylesheet"][href="syntax.css"]')).toHaveCount(1);
     const stylesheet = await page.request.get(new URL("syntax.css", address).href);
-    expect(stylesheet.status()).toBe(200);
+    expect(stylesheet.status()).toBe(HTTP_OK);
     const code = page.locator("#panel pre > code");
     const python = 'def answer():\n\treturn "test"\n';
     // Live refresh can replace the preview between locator calls. Sample both
@@ -1054,7 +1061,7 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
       await globalThis.document.fonts.ready;
       return loaded;
     });
-    expect(fonts).toEqual(Array(7).fill(true));
+    expect(fonts).toEqual(Array(EXPECTED_WEB_FONT_COUNT).fill(true));
     const familiesHandle = await page.waitForFunction(() => {
       const prose = globalThis.document.querySelector("article");
       const ui = globalThis.document.querySelector("#theme-toggle");
@@ -1349,7 +1356,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     await releaseFits();
     await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10_000 });
     const before = baseline.imageWidth;
-    for (let index = 0; index < 5; index++) {
+    for (let index = 0; index < DIAGRAM_ZOOM_CLICKS; index++) {
       await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).click();
     }
     expect(

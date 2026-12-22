@@ -2,6 +2,11 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
+const FIXTURE_STARTUP_TIMEOUT_MS = 10_000;
+const FIXTURE_TERM_WAIT_MS = 5000;
+const FIXTURE_KILL_WAIT_MS = 10_000;
+const FIXTURE_SHUTDOWN_DEADLINE_MS = 15_000;
+
 /**
  * @param {string} binary
  * @param {{script?: string, timeout?: number, termWait?: number, killWait?: number, deadline?: number}} [options]
@@ -11,10 +16,10 @@ export function createFixture(
   binary,
   {
     script = fileURLToPath(new URL("./fixture.mjs", import.meta.url)),
-    timeout = 10_000,
-    termWait = 5000,
-    killWait = 10_000,
-    deadline = 15_000,
+    timeout = FIXTURE_STARTUP_TIMEOUT_MS,
+    termWait = FIXTURE_TERM_WAIT_MS,
+    killWait = FIXTURE_KILL_WAIT_MS,
+    deadline = FIXTURE_SHUTDOWN_DEADLINE_MS,
   } = {}
 ) {
   const child = spawn(process.execPath, [script, "--binary", binary], {

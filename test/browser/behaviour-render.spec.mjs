@@ -3,6 +3,10 @@ import { behaviourRenderPixel, behaviourRenderStart } from "./behaviour-render-s
 
 /** @import { BrowserContext, Locator, Page, Route } from "@playwright/test" */
 
+const EXPECTED_COPY_BUTTONS = 2;
+const EXPECTED_DIAGRAM_NODES = 2;
+const EXPECTED_RENDER_ERRORS = 2;
+
 /** @type {Awaited<ReturnType<typeof behaviourRenderStart>>} */
 let viewer;
 
@@ -219,7 +223,7 @@ test("behaviour render: a 16 KiB fence after the 120 KiB one stays plain text", 
 // @scenario specs/behaviours/markdown-and-code.feature: Code blocks and plain text previews have a Copy button
 test("behaviour render: fenced code and plain text previews have a Copy button", async ({ page }) => {
   await page.goto(viewer.address("fences.md"));
-  await expect(page.getByRole("button", { exact: true, name: "Copy code" })).toHaveCount(2);
+  await expect(page.getByRole("button", { exact: true, name: "Copy code" })).toHaveCount(EXPECTED_COPY_BUTTONS);
   await page.goto(viewer.address("notes.txt"));
   await expect(page.getByRole("button", { exact: true, name: "Copy code" })).toHaveCount(1);
 });
@@ -273,7 +277,7 @@ test("behaviour render: inline code and a mermaid diagram have no Copy button", 
 // @scenario specs/behaviours/mermaid.feature: A fenced mermaid block is shown as a rendered diagram
 test("behaviour render: a fenced mermaid block is drawn as an svg diagram", async ({ page }) => {
   await page.goto(viewer.address("diagram.md"));
-  await expect(page.locator(".mermaid svg g.node")).toHaveCount(2);
+  await expect(page.locator(".mermaid svg g.node")).toHaveCount(EXPECTED_DIAGRAM_NODES);
 });
 
 // @scenario specs/behaviours/mermaid.feature: A page without a diagram does not load the diagram renderer
@@ -351,7 +355,7 @@ test("behaviour render: every diagram shows the load error when the renderer mod
   await page.route("**/vendor/mermaid.esm.min.mjs", (route) => route.abort());
   await page.goto(viewer.address("diagrams2.md"));
   const errors = page.locator(".mermaid p.error");
-  await expect(errors).toHaveCount(2);
+  await expect(errors).toHaveCount(EXPECTED_RENDER_ERRORS);
   await expect
     .poll(() => errors.first().evaluate((element) => getComputedStyle(element).color))
     .toBe("rgb(161, 40, 50)");

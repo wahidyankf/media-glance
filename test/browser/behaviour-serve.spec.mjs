@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
 
+const VIEWER_TOKEN_HEX_LENGTH = 64;
+const HTTP_OK = 200;
+
 // @scenario specs/behaviours/command-line.feature: Serve opens the initial file when it is a regular file in the root
 test("the browser opens the initial file that the ready record selects", async ({ page }) => {
   const server = await goaStart({
@@ -64,9 +67,9 @@ test("two starts on one workspace get different identities and 64-character toke
     expect(second.ready.instance).not.toBe(first.ready.instance);
     for (const server of [first, second]) {
       const token = new URL(server.ready.url).pathname.split("/")[2];
-      expect(token).toHaveLength(64);
+      expect(token).toHaveLength(VIEWER_TOKEN_HEX_LENGTH);
       const response = await page.goto(server.ready.url);
-      expect(response?.status()).toBe(200);
+      expect(response?.status()).toBe(HTTP_OK);
     }
   } finally {
     expect(await second.stop()).toBe(0);
@@ -86,7 +89,7 @@ test("closing the browser tab leaves the server answering", async ({ browser, re
     await page.goto(server.ready.url);
     await expect(page.locator(".document")).toContainText("Notes");
     await context.close();
-    expect((await request.get(goaAt(server.ready, "api/info"))).status()).toBe(200);
+    expect((await request.get(goaAt(server.ready, "api/info"))).status()).toBe(HTTP_OK);
   } finally {
     expect(await server.stop()).toBe(0);
   }

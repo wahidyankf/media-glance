@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 
+const VIEWER_EXIT_WAIT_MS = 1000;
+
 /** @typedef {import("node:child_process").ChildProcessWithoutNullStreams} ViewerChild */
 /** @typedef {{url: string, instance: string}} GoaReady */
 
@@ -47,7 +49,7 @@ export async function goaStart(
             await Promise.race([
               exited,
               new Promise((resolveWait) => {
-                timer = setTimeout(resolveWait, 1000);
+                timer = setTimeout(resolveWait, VIEWER_EXIT_WAIT_MS);
               }),
             ]);
           } finally {

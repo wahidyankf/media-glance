@@ -3,6 +3,15 @@
 const FIXTURE_PORT_MIN = 57_300;
 const FIXTURE_PORT_MAX = 57_399;
 
+const EXPECTED_MEDIA_VIEWER_COUNT = 3;
+const INITIAL_DIAGRAM_ZOOM_CLICKS = 5;
+const MINIMUM_DIAGRAM_GROWTH_FACTOR = 3;
+const MAX_ZOOM_OUT_ATTEMPTS = 12;
+const MAX_ZOOM_IN_ATTEMPTS = 20;
+const NAVIGATION_INTERCEPT_WAIT_MS = 5000;
+const MINIMUM_TARGET_SIZE_PX = 44;
+const NARROW_VIEWPORT_WIDTH_PX = 600;
+
 /**
  * @param {{viewerUrl: string, type: string, version: number, runId: string, initialFile: string}} info
  * @param {URL} fixture
@@ -31,8 +40,11 @@ export function validateFixture(info, fixture) {
 }
 
 export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
+  const expectedMediaViewers = 3;
+  const minimumImageFitHeightPx = 120;
+  const maximumImageFitViewportRatio = 0.7;
   const ready =
-    document.querySelectorAll(".media-viewer").length === 3 &&
+    document.querySelectorAll(".media-viewer").length === expectedMediaViewers &&
     [...document.querySelectorAll("img")].every((image) => {
       const wrapper = image.closest(".media-viewer");
       if (!wrapper) {
@@ -54,7 +66,7 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
       const fit = Math.min(
         1,
         viewport.clientWidth / image.naturalWidth,
-        Math.max(120, window.innerHeight * 0.7) / image.naturalHeight
+        Math.max(minimumImageFitHeightPx, window.innerHeight * maximumImageFitViewportRatio) / image.naturalHeight
       );
       const fittedStyle = document.createElement("div").style;
       fittedStyle.width = `${image.naturalWidth * fit}px`;
@@ -191,7 +203,7 @@ export async function mediaViewerBrowserSpec(page) {
       initial.panelScroll === 0 && initial.font === "16px" && initial.declaredWidth === "123ch",
       "Content width/font or initial document position changed"
     );
-    for (let index = 0; index < 5; index++) {
+    for (let index = 0; index < INITIAL_DIAGRAM_ZOOM_CLICKS; index++) {
       await button("Zoom in Mermaid diagram").click();
     }
     const zoom = await test.evaluate(() => {
@@ -216,7 +228,7 @@ export async function mediaViewerBrowserSpec(page) {
       };
     });
     assert(
-      zoom.width > initial.diagramWidth * 3 &&
+      zoom.width > initial.diagramWidth * MINIMUM_DIAGRAM_GROWTH_FACTOR &&
         zoom.left > 0 &&
         zoom.left === zoom.maximumLeft &&
         zoom.top === zoom.maximumTop,
@@ -247,7 +259,7 @@ export async function mediaViewerBrowserSpec(page) {
       fitted.percent === "100%" && fitted.left === 0 && fitted.top === 0 && fitted.width <= fitted.viewportWidth + 1,
       "Fit must reset scale and pan"
     );
-    for (let index = 0; index < 12; index++) {
+    for (let index = 0; index < MAX_ZOOM_OUT_ATTEMPTS; index++) {
       if (await button("Zoom out Mermaid diagram").isDisabled()) {
         break;
       }
@@ -258,7 +270,7 @@ export async function mediaViewerBrowserSpec(page) {
         (await test.locator(".mermaid output").textContent()) === "25%",
       "Minimum zoom must stop at 25 percent"
     );
-    for (let index = 0; index < 20; index++) {
+    for (let index = 0; index < MAX_ZOOM_IN_ATTEMPTS; index++) {
       if (await button("Zoom in Mermaid diagram").isDisabled()) {
         break;
       }
@@ -320,7 +332,8 @@ export async function mediaViewerBrowserSpec(page) {
         return false;
       }
       drawing.drawImage(image, 0, 0, 1, 1);
-      return drawing.getImageData(0, 0, 1, 1).data[0] === 187;
+      const expectedEditedImageRed = 187;
+      return drawing.getImageData(0, 0, 1, 1).data[0] === expectedEditedImageRed;
     });
     assert(
       (await test.locator(".media-dialog output").textContent()) === "125%",
@@ -395,7 +408,7 @@ export async function mediaViewerBrowserSpec(page) {
     await button("second.md").click();
     await Promise.race([
       seen.promise,
-      test.waitForTimeout(5000).then(() => {
+      test.waitForTimeout(NAVIGATION_INTERCEPT_WAIT_MS).then(() => {
         throw new Error("Delayed navigation was not intercepted within 5 seconds");
       }),
     ]);
@@ -412,7 +425,8 @@ export async function mediaViewerBrowserSpec(page) {
       "Delayed old navigation response must not replace current file"
     );
     assert(
-      (await test.locator(".media-viewer").count()) === 3 && (await test.getByRole("dialog").count()) === 0,
+      (await test.locator(".media-viewer").count()) === EXPECTED_MEDIA_VIEWER_COUNT &&
+        (await test.getByRole("dialog").count()) === 0,
       "Navigation must remove stale controls/modal"
     );
     outcomes.push({
@@ -420,7 +434,7 @@ export async function mediaViewerBrowserSpec(page) {
       outcome: "passed",
     });
 
-    await test.setViewportSize({ height: 800, width: 600 });
+    await test.setViewportSize({ height: 800, width: NARROW_VIEWPORT_WIDTH_PX });
     const narrow = await test.evaluate(() => {
       const article = document.querySelector("article");
       if (!article) {
@@ -441,12 +455,15 @@ export async function mediaViewerBrowserSpec(page) {
       "Narrow screen must keep document within viewport and font size"
     );
     assert(
-      narrow.buttons.every((control) => control.width >= 44 && control.height >= 44),
+      narrow.buttons.every(
+        (control) => control.width >= MINIMUM_TARGET_SIZE_PX && control.height >= MINIMUM_TARGET_SIZE_PX
+      ),
       "Media controls need accessible target sizes"
     );
     await button("Expand Mermaid diagram").click();
     assert(
-      (await test.getByRole("dialog").evaluate((dialog) => dialog.getBoundingClientRect().width)) <= 600,
+      (await test.getByRole("dialog").evaluate((dialog) => dialog.getBoundingClientRect().width)) <=
+        NARROW_VIEWPORT_WIDTH_PX,
       "Expanded media must fit narrow viewport"
     );
     await test.keyboard.press("Escape");

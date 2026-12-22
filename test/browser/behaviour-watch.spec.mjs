@@ -19,6 +19,13 @@ const EXPECTED_TREE_REFRESHES = 2;
 const SIDEBAR_FIXTURE_ENTRY_COUNT = 120;
 const SIDEBAR_ENTRY_DIGITS = 3;
 
+const FIRST_RETRY_WAIT_MS = 1000;
+const SECOND_RETRY_WAIT_MS = 2000;
+const THIRD_RETRY_WAIT_MS = 4000;
+const MAX_RETRY_WAIT_MS = 5000;
+const SIDEBAR_SCROLL_PX = 200;
+const DOCUMENT_SCROLL_PX = 500;
+
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const binary = join(repository, "build", "media-glance");
 // A 1 by 1 transparent PNG, enough for the viewer to treat the file as an image.
@@ -194,7 +201,7 @@ test("behaviour watch: reconnections wait 1, 2, 4, 5 and 5 seconds after failure
     .slice(before)
     .map((request) => request.at);
   // The first wait runs from the failed stream to the first retry. Each later wait runs between two retries.
-  const waits = [1000, 2000, 4000, 5000, 5000];
+  const waits = [FIRST_RETRY_WAIT_MS, SECOND_RETRY_WAIT_MS, THIRD_RETRY_WAIT_MS, MAX_RETRY_WAIT_MS, MAX_RETRY_WAIT_MS];
   const gaps = waits.map((_, index) => {
     const current = attempts[index];
     const previous = index === 0 ? killed : attempts[index - 1];
@@ -239,7 +246,7 @@ test("behaviour watch: changes during a held refresh cause exactly one more refr
     expect(treeRequests).toBe(base + 1);
     holding = false;
     release();
-    await expect.poll(() => treeRequests, { timeout: 10_000 }).toBe(base + 2);
+    await expect.poll(() => treeRequests, { timeout: 10_000 }).toBe(base + EXPECTED_TREE_REFRESHES);
     await page.waitForTimeout(COALESCING_FINAL_SETTLE_MS);
     expect(treeRequests).toBe(base + EXPECTED_TREE_REFRESHES);
   } finally {
@@ -263,12 +270,12 @@ test("behaviour watch: a refresh keeps the sidebar scroll position", async ({ pa
     await sidebar.evaluate((element) => {
       element.scrollTop = 200;
     });
-    expect(await sidebar.evaluate((element) => element.scrollTop)).toBe(200);
+    expect(await sidebar.evaluate((element) => element.scrollTop)).toBe(SIDEBAR_SCROLL_PX);
     const trees = watchCount(sent, "api/tree");
     await watchWrite(viewer, "entry-120.md", "# Entry\n");
     await expect.poll(() => watchCount(sent, "api/tree")).toBeGreaterThan(trees);
     await expect(page.locator("#tree")).toContainText("entry-120.md");
-    expect(await sidebar.evaluate((element) => element.scrollTop)).toBe(200);
+    expect(await sidebar.evaluate((element) => element.scrollTop)).toBe(SIDEBAR_SCROLL_PX);
   } finally {
     await viewer.stop();
   }
@@ -290,7 +297,7 @@ test("behaviour watch: a refresh keeps the document scroll position", async ({ p
     await watchWrite(viewer, "other.md", "# Other\n");
     await expect.poll(() => watchCount(sent, "api/file")).toBeGreaterThan(files);
     await expect(page.locator("#status")).toHaveText("Live");
-    expect(await panel.evaluate((element) => element.scrollTop)).toBe(500);
+    expect(await panel.evaluate((element) => element.scrollTop)).toBe(DOCUMENT_SCROLL_PX);
   } finally {
     await viewer.stop();
   }

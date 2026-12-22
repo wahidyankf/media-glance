@@ -15,7 +15,8 @@ const BYTES_PER_KIB = 1024;
 const EXACT_PREVIEW_KIB = 128;
 const FIRST_BUDGET_BLOCK_KIB = 120;
 const SECOND_BUDGET_BLOCK_KIB = 16;
-const BINARY_GO_BYTES = [0x70, 0x6b, 0x67, 0x20, 0xff, 0xfe, 0x0a];
+// A pkg prefix followed by invalid UTF-8 and a newline.
+const BINARY_GO_BYTES = Buffer.from("706b6720fffe0a", "hex");
 /**
  * @param {number} bytes
  * @param {string} fill

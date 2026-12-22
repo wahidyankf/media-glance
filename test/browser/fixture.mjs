@@ -24,6 +24,13 @@ const PNG_COLOR_TYPE_OFFSET = 9;
 const PNG_RGB_COLOR_TYPE = 2;
 const PNG_SIGNATURE_HEX = "89504e470d0a1a0a";
 
+const INITIAL_IMAGE_RED = 35;
+const INITIAL_IMAGE_GREEN = 112;
+const INITIAL_IMAGE_BLUE = 187;
+const EDITED_IMAGE_RED = 187;
+const EDITED_IMAGE_GREEN = 55;
+const EDITED_IMAGE_BLUE = 35;
+
 const FIXTURE_DIRECTORY_COUNT = 85;
 const FIXTURE_DIRECTORY_DIGITS = 3;
 const FIXTURE_DIAGRAM_TABLE_COUNT = 10;
@@ -163,7 +170,7 @@ async function run(binary) {
     await writeFile(join(nested, "hello.go"), 'package main\n\nfunc main() {\n\tprintln("hello")\n}\n');
     await writeFile(join(nested, "unknown.odd"), "<script>plain text only</script>\n");
     await writeFile(join(root, "a000-directory", "hidden.py"), 'print("found in a closed folder")\n');
-    await writeFile(join(nested, "large.png"), png(35, 112, 187));
+    await writeFile(join(nested, "large.png"), png(INITIAL_IMAGE_RED, INITIAL_IMAGE_GREEN, INITIAL_IMAGE_BLUE));
     await writeFile(
       join(nested, "large.svg"),
       '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="900" viewBox="0 0 1800 900"><rect width="1800" height="900" fill="#668822"/><text x="40" y="150" font-size="90">Synthetic SVG corner</text><circle cx="1750" cy="850" r="35" fill="white"/></svg>'
@@ -281,7 +288,7 @@ async function run(binary) {
           );
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-image") {
-          await writeFile(join(nested, "large.png"), png(187, 55, 35));
+          await writeFile(join(nested, "large.png"), png(EDITED_IMAGE_RED, EDITED_IMAGE_GREEN, EDITED_IMAGE_BLUE));
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-diagram") {
           await writeFile(

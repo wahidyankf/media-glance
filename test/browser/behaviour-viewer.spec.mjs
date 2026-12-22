@@ -127,8 +127,9 @@ async function behaviourDrag(page, distance) {
   if (!box) {
     throw new Error("Expected a visible sidebar resizer");
   }
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
+  const midpointDivisor = 2;
+  const x = box.x + box.width / midpointDivisor;
+  const y = box.y + box.height / midpointDivisor;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + distance, y, { steps: 5 });
@@ -402,9 +403,10 @@ test("behaviour viewer shell: the document column is at most 123 characters wide
     const measure = () =>
       page.evaluate(() => {
         const probe = globalThis.document.createElement("div");
-        probe.style.width = "100ch";
+        const characterSampleCount = 100;
+        probe.style.width = `${characterSampleCount}ch`;
         globalThis.document.body.append(probe);
-        const ch = probe.getBoundingClientRect().width / 100;
+        const ch = probe.getBoundingClientRect().width / characterSampleCount;
         probe.remove();
         const documentColumn = globalThis.document.querySelector("#panel .document");
         const paragraph = globalThis.document.querySelector("#panel article p");
@@ -419,7 +421,8 @@ test("behaviour viewer shell: the document column is at most 123 characters wide
     await page.goto(behaviourAt(session, "zz-selected/nested/second.md"));
     await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/second.md");
     const wide = await measure();
-    expect(wide.column).toBeLessThanOrEqual(123 * wide.ch + 1);
+    const maximumDocumentCharacters = 123;
+    expect(wide.column).toBeLessThanOrEqual(maximumDocumentCharacters * wide.ch + 1);
     await page.setViewportSize({ height: 900, width: 900 });
     await page.reload();
     await expect(page.locator("#panel .file-title")).toHaveText("zz-selected/nested/second.md");
@@ -448,7 +451,8 @@ test("behaviour viewer shell: media fitting and diagram drawing wait until the f
       waitUntil: "commit",
     });
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-    await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+    const blockedFontObservationMs = 500;
+    await page.evaluate((duration) => new Promise((done) => setTimeout(done, duration)), blockedFontObservationMs);
     await expect(page.locator("#panel .media-viewer")).toHaveCount(0);
     await expect(page.locator("#panel .mermaid svg")).toHaveCount(0);
     release();
@@ -997,7 +1001,9 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
         throw new Error("Expected a 2D canvas context");
       }
       context.drawImage(image, 0, 0);
-      return Array.from(context.getImageData(10, 10, 1, 1).data.slice(0, 3));
+      const sampleOffsetPx = 10;
+      const rgbChannels = 3;
+      return Array.from(context.getImageData(sampleOffsetPx, sampleOffsetPx, 1, 1).data.slice(0, rgbChannels));
     });
   try {
     await page.emulateMedia({ colorScheme: "light" });
@@ -1015,7 +1021,10 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
       .toBe(true);
     expect(await after.evaluate((element) => getComputedStyle(element).filter)).toBe("none");
     expect(await pixel(after)).toEqual(before);
-    expect(before).toEqual([35, 112, 187]);
+    const expectedRed = 35;
+    const expectedGreen = 112;
+    const expectedBlue = 187;
+    expect(before).toEqual([expectedRed, expectedGreen, expectedBlue]);
   } finally {
     await session.close();
   }

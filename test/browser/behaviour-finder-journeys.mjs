@@ -17,6 +17,9 @@ const EXPECTED_RESULT_LIMIT = 50;
 const ARROW_KEY_PRESSES = 4;
 const LATE_RESULT_SETTLE_MS = 300;
 
+const EXPECTED_MULTI_FILE_MATCHES = 3;
+const SELECT_SECOND_MATCH_DOWN_PRESSES = 2;
+
 /**
  * @param {Page} page
  * @returns The finder input locator.
@@ -308,7 +311,7 @@ export const finder = {
     const cases = [
       [0, "No matching files."],
       [1, "1 file found."],
-      [3, "3 files found."],
+      [EXPECTED_MULTI_FILE_MATCHES, "3 files found."],
     ];
     for (const [count, text] of cases) {
       /** @type {Record<string, string>} */
@@ -372,7 +375,7 @@ export const finder = {
       /** @type {Array<[number, string]>} */
       const cases = [
         [0, "a.md"],
-        [2, "b.md"],
+        [SELECT_SECOND_MATCH_DOWN_PRESSES, "b.md"],
       ];
       for (const [downPresses, opened] of cases) {
         await openBehaviourFile(page, viewer, "start.txt");

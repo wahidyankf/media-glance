@@ -27,7 +27,7 @@ const spaces = /[\u{a0}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]/gu;
 function opened(path, io) {
   const plain = path.replace(spaces, " ").replace(/^@/, "");
   if (plain === "~" || plain.startsWith("~/")) {
-    return join(io.homedir(), plain.slice(2));
+    return join(io.homedir(), plain.slice("~/".length));
   }
   return plain.startsWith("file://") ? fileURLToPath(plain) : plain;
 }
