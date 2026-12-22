@@ -746,3 +746,145 @@ void test("behaviour theme: a Mermaid diagram is redrawn with the light-to-dark 
   app.dispose();
   f.close();
 });
+
+void test("viewer displays an error for an invalid directory response", async () => {
+  const f = behaviourShellWindow();
+  const fetch = f.w.fetch.bind(f.w);
+  f.w.fetch = async (route) => {
+    if (typeof route === "string" && route.startsWith("api/tree?")) {
+      return jsonResponse({ entries: null });
+    }
+    return fetch(route);
+  };
+  const app = await boot(f.w);
+  assert.match(requiredValue(f.w.document.querySelector("#tree")).textContent, /Invalid tree response/u);
+  app.dispose();
+  f.close();
+});
+
+void test("viewer ignores watch errors after it is disposed", async () => {
+  const f = behaviourShellWindow();
+  const app = await boot(f.w);
+  const status = requiredValue(f.w.document.querySelector("#status"));
+  const previous = status.textContent;
+  app.dispose();
+  await requiredValue(f.streams[0]).emit("watch-error", JSON.stringify({ error: "late failure" }));
+  assert.equal(status.textContent, previous);
+  f.close();
+});
+
+void test("viewer rejects media responses without an accessible name", async () => {
+  await Promise.all(
+    ["image", "pdf"].map(async (kind) => {
+      const f = behaviourShellWindow({ url: "http://127.0.0.1:57300/v/token/?file=asset" });
+      const fetch = f.w.fetch.bind(f.w);
+      f.w.fetch = async (route) => {
+        if (typeof route === "string" && route.startsWith("api/file?")) {
+          return jsonResponse({ kind, path: "asset", url: "api/raw?path=asset" });
+        }
+        return fetch(route);
+      };
+      const app = await boot(f.w);
+      assert.match(requiredValue(f.w.document.querySelector("#panel")).textContent, /Invalid file response/u);
+      app.dispose();
+      f.close();
+    })
+  );
+});
+
+void test("viewer ignores a directory response arriving after disposal", async () => {
+  const f = behaviourShellWindow({ tree: [{ kind: "file", name: "one", path: "one" }] });
+  const fetch = f.w.fetch.bind(f.w);
+  /** @type {PromiseWithResolvers<Response>} */
+  const pending = Promise.withResolvers();
+  let delayTree = false;
+  f.w.fetch = async (route) => {
+    if (delayTree && typeof route === "string" && route.startsWith("api/tree?")) {
+      return pending.promise;
+    }
+    return fetch(route);
+  };
+  const app = await boot(f.w);
+  const tree = requiredValue(f.w.document.querySelector("#tree"));
+  const original = tree.textContent;
+  delayTree = true;
+  const refresh = app.refresh();
+  app.dispose();
+  pending.resolve(jsonResponse({ entries: [{ kind: "file", name: "late", path: "late" }] }));
+  await refresh;
+  assert.equal(tree.textContent, original);
+  f.close();
+});
+
+void test("viewer ignores a failed file response after navigation changes", async () => {
+  const f = behaviourShellWindow();
+  const fetch = f.w.fetch.bind(f.w);
+  /** @type {PromiseWithResolvers<Response>} */
+  const pending = Promise.withResolvers();
+  f.w.fetch = async (route) => {
+    if (typeof route === "string" && route === "api/file?path=first") {
+      return pending.promise;
+    }
+    if (typeof route === "string" && route === "api/file?path=second") {
+      return jsonResponse({ html: "Current", kind: "markdown", path: "second", url: "api/raw?path=second" });
+    }
+    return fetch(route);
+  };
+  const app = await boot(f.w);
+  const first = app.navigate("first");
+  await app.navigate("second");
+  pending.resolve(new Response("late failure", { status: 500 }));
+  await first;
+  const panel = requiredValue(f.w.document.querySelector("#panel"));
+  assert.match(panel.textContent, /Current/u);
+  assert.doesNotMatch(panel.textContent, /late failure/u);
+  app.dispose();
+  f.close();
+});
+
+void test("viewer reports when its tree is removed during a refresh", async () => {
+  const f = behaviourShellWindow();
+  const fetch = f.w.fetch.bind(f.w);
+  /** @type {PromiseWithResolvers<Response>} */
+  const pending = Promise.withResolvers();
+  let delayTree = false;
+  f.w.fetch = async (route) => {
+    if (delayTree && typeof route === "string" && route.startsWith("api/tree?")) {
+      return pending.promise;
+    }
+    return fetch(route);
+  };
+  const app = await boot(f.w);
+  delayTree = true;
+  const refresh = app.refresh();
+  requiredValue(f.w.document.querySelector("#tree")).remove();
+  pending.resolve(jsonResponse({ entries: [] }));
+  await assert.rejects(refresh, /Viewer tree has no parent/u);
+  app.dispose();
+  f.close();
+});
+
+void test("disposing during folder expansion prevents a new event subscription", async () => {
+  const f = behaviourShellWindow({ tree: [{ kind: "directory", name: "folder", path: "folder" }] });
+  const fetch = f.w.fetch.bind(f.w);
+  /** @type {PromiseWithResolvers<Response>} */
+  const pending = Promise.withResolvers();
+  let delayTree = false;
+  f.w.fetch = async (route) => {
+    if (delayTree && typeof route === "string" && route.startsWith("api/tree?")) {
+      return pending.promise;
+    }
+    return fetch(route);
+  };
+  const app = await boot(f.w);
+  delayTree = true;
+  const folder = requiredValue(f.w.document.querySelector(".folder"));
+  assert.ok(folder instanceof f.w.HTMLElement);
+  folder.click();
+  app.dispose();
+  pending.resolve(jsonResponse({ entries: [] }));
+  await behaviourShellSettle();
+  assert.equal(f.streams.length, 1);
+  assert.equal(requiredValue(f.streams[0]).closed, true);
+  f.close();
+});

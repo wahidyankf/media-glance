@@ -22,13 +22,20 @@ export function runCli(args, root, err) {
 }
 
 const runtimeArgumentCount = 2;
+
+/**
+ * @param {string[]} argv - Complete runtime argument list.
+ * @param {import("node:stream").Writable} stdout - Command output stream.
+ * @param {import("node:stream").Writable} stderr - Diagnostic output stream.
+ * @returns {number} The command exit status.
+ */
+export function runCliEntry(argv, stdout, stderr) {
+  const diagnostics = new Console({ ignoreErrors: true, stderr, stdout });
+  return runCli(argv.slice(runtimeArgumentCount), fileURLToPath(new URL("..", import.meta.url)), (message) => {
+    diagnostics.error(message);
+  });
+}
+
 if (import.meta.main) {
-  const diagnostics = new Console({ ignoreErrors: true, stderr: process.stderr, stdout: process.stdout });
-  process.exitCode = runCli(
-    process.argv.slice(runtimeArgumentCount),
-    fileURLToPath(new URL("..", import.meta.url)),
-    (message) => {
-      diagnostics.error(message);
-    }
-  );
+  process.exitCode = runCliEntry(process.argv, process.stdout, process.stderr);
 }

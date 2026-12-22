@@ -526,3 +526,78 @@ await test("a diagram placeholder in an SVG element is rendered", async () => {
     f.dom.window.close();
   }
 });
+
+await test("disposing during a failed diagram render ignores the late error", async () => {
+  /** @type {PromiseWithResolvers<void>} */
+  const started = Promise.withResolvers();
+  /** @type {PromiseWithResolvers<{svg: string}>} */
+  const rendering = Promise.withResolvers();
+  const mermaid = behaviourRenderMermaid();
+  mermaid.load = async () => ({
+    default: {
+      initialize(config) {
+        assert.ok(config);
+      },
+      render() {
+        started.resolve();
+        return rendering.promise;
+      },
+    },
+  });
+  const f = behaviourRenderFixture({
+    files: { "doc.md": behaviourRenderMarkdown('<div class="mermaid" data-diagram="A"></div>') },
+    mermaid,
+  });
+  try {
+    const loading = boot(f.w);
+    await started.promise;
+    f.w.dispatchEvent(new f.w.Event("pagehide"));
+    rendering.reject(new Error("late render failure"));
+    const app = await loading;
+    assert.doesNotMatch(f.w.document.body.textContent, /late render failure/u);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});
+
+await test("disposing while the diagram loader fails ignores the late error", async () => {
+  /** @type {PromiseWithResolvers<void>} */
+  const started = Promise.withResolvers();
+  /** @type {PromiseWithResolvers<Awaited<ReturnType<NonNullable<import("../../web/app.js").AppHost["loadMermaid"]>>>>} */
+  const loadingMermaid = Promise.withResolvers();
+  const mermaid = behaviourRenderMermaid();
+  mermaid.load = () => {
+    started.resolve();
+    return loadingMermaid.promise;
+  };
+  const f = behaviourRenderFixture({
+    files: { "doc.md": behaviourRenderMarkdown('<div class="mermaid" data-diagram="A"></div>') },
+    mermaid,
+  });
+  try {
+    const loading = boot(f.w);
+    await started.promise;
+    f.w.dispatchEvent(new f.w.Event("pagehide"));
+    loadingMermaid.reject(new Error("late loader failure"));
+    const app = await loading;
+    assert.doesNotMatch(f.w.document.body.textContent, /late loader failure/u);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});
+
+await test("markdown images without a source do not prevent rendering", async () => {
+  const f = behaviourRenderFixture({
+    files: { "doc.md": behaviourRenderMarkdown('<p>Document</p><img alt="Missing source">') },
+  });
+  try {
+    const app = await boot(f.w);
+    assert.match(f.w.document.querySelector("#panel")?.textContent ?? "", /Document/u);
+    assert.equal(f.w.document.querySelector("#panel img")?.getAttribute("src"), null);
+    app.dispose();
+  } finally {
+    f.dom.window.close();
+  }
+});

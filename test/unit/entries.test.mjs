@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PassThrough } from "node:stream";
 import { JSDOM } from "jsdom";
-import { runCli } from "../../scripts/cli.mjs";
+import { runCli, runCliEntry } from "#scripts/cli.mjs";
 import { mediaViewers } from "#web/media.js";
 
 /** @type {import("../../web/app.js").AppHost["matchMedia"]} */
@@ -47,6 +48,21 @@ void test("CLI invalid usage produces failure status and diagnostic", () => {
   const [message] = messages;
   assert.ok(typeof message === "string");
   assert.match(message, /Usage/u);
+});
+
+void test("CLI entry dispatches arguments after the executable and reports the diagnostic through its error stream", () => {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  stdout.setEncoding("utf8");
+  stderr.setEncoding("utf8");
+  const code = runCliEntry(["node", "scripts/cli.mjs", "invalid-command"], stdout, stderr);
+  /** @type {unknown} */
+  const output = stdout.read();
+  /** @type {unknown} */
+  const diagnostic = stderr.read();
+  assert.equal(code, 1);
+  assert.equal(output, null);
+  assert.equal(diagnostic, "Unknown command: invalid-command\n");
 });
 
 await test("viewer reports a missing required control before starting", async () => {
