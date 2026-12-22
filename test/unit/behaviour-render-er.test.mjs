@@ -92,7 +92,7 @@ void test("behaviour render: an explicit fill on an ER entity reaches every attr
   );
   assert.equal(rows.length, 2, "CUSTOMER has two attribute rows");
   for (const row of rows) {
-    const painted = row.getAttribute("fill") === "#604080" || /fill:\s*#604080/.test(row.getAttribute("style") ?? "");
+    const painted = row.getAttribute("fill") === "#604080" || /fill:\s*#604080/u.test(row.getAttribute("style") ?? "");
     assert.ok(painted, `an attribute row lost the explicit fill: ${row.outerHTML.slice(0, 160)}`);
   }
 });

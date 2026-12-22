@@ -3,6 +3,18 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
 
+/** @this {HTMLDialogElement} */
+function showModal() {
+  this.open = true;
+}
+
+/** @this {HTMLDialogElement} */
+function close() {
+  this.open = false;
+}
+
+function scrollIntoView() {}
+
 const behaviourRenderMarkup =
   '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>';
 
@@ -77,13 +89,9 @@ function behaviourRenderFixture({
 } = {}) {
   const dom = new JSDOM(behaviourRenderMarkup, { url: location });
   const w = dom.window;
-  w.HTMLElement.prototype.scrollIntoView = function () {};
-  w.HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  w.HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-  };
+  w.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  w.HTMLDialogElement.prototype.showModal = showModal;
+  w.HTMLDialogElement.prototype.close = close;
   /** @type {import("../../web/app.js").AppHost["CSS"]} */
   const CSS = { escape: (value) => value };
   /** @type {import("../../web/app.js").AppHost["matchMedia"]} */
@@ -213,7 +221,7 @@ void test("behaviour render: diagram labels get Source Sans 3 at weight 600 in t
   const [config] = mermaid.calls.configs;
   assert.ok(config);
   assert.equal(config.fontFamily, "Source Sans 3");
-  assert.match(required(config.themeCSS), /\.nodeLabel[^{]*\{[^}]*font-family:'Source Sans 3'[^}]*font-weight:600/);
+  assert.match(required(config.themeCSS), /\.nodeLabel[^{]*\{[^}]*font-family:'Source Sans 3'[^}]*font-weight:600/u);
   app.dispose();
   f.dom.window.close();
 });
@@ -346,7 +354,7 @@ void test("behaviour render: a mailto link keeps its address and opens no new ta
   });
   const app = await boot(f.w);
   await behaviourRenderSettle();
-  const link = required(f.w.document.getElementById("mail"));
+  const link = required(f.w.document.querySelector("#mail"));
   assert.equal(link.getAttribute("href"), "mailto:team@example.org");
   assert.equal(link.getAttribute("target"), null);
   assert.equal(link.getAttribute("rel"), null);

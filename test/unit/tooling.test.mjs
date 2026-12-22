@@ -165,7 +165,7 @@ void test("coverage uses raw independent metrics and rejects every language belo
                 },
               };
       reports(fs, root, bad);
-      assert.throws(() => checkCoverage(root, 0, fs), new RegExp(lang + " coverage below"));
+      assert.throws(() => checkCoverage(root, 0, fs), new RegExp(lang + " coverage below", "u"));
     }
   }));
 void test("harness bindings are part of the JavaScript coverage inventory", () =>
@@ -293,8 +293,8 @@ void test("ER compatibility staging preserves explicit fill and refuses missing 
     const source = join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
     const output = join(root, "web/vendor/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
     vendor(root, fs);
-    assert.match(fs.readFileSync(output, "utf8"), /fill:\/\(\^\|;\)fill:\/\.test\(g\)\?O\.fill:at\?o:f,stroke:i/);
-    assert.match(fs.readFileSync(source, "utf8"), /fill:at\?o:f,stroke:i/);
+    assert.match(fs.readFileSync(output, "utf8"), /fill:\/\(\^\|;\)fill:\/\.test\(g\)\?O\.fill:at\?o:f,stroke:i/u);
+    assert.match(fs.readFileSync(source, "utf8"), /fill:at\?o:f,stroke:i/u);
     for (const changed of ["changed renderer", "fill:at?o:f,stroke:i fill:at?o:f,stroke:i"]) {
       fs.writeFileSync(source, changed);
       assert.throws(() => vendor(root, fs), /ER renderer compatibility input changed/u);
@@ -453,7 +453,7 @@ void test("test targets run their entries in order with fresh reports and refuse
           io,
           clock
         ),
-      /entry unit-go failed: go coverage report is stale|ENOENT/
+      /entry unit-go failed: go coverage report is stale|ENOENT/u
     );
     assert.throws(() => dispatch("fast", root, run, io, clock), /Unknown command/u);
     assert.throws(() => dispatch("unit", root, run, io, clock), /Unknown command/u);
@@ -561,7 +561,7 @@ void test("wiring prints each finding and fails the run, and passes when none is
     assert.deepEqual(dispatch("wiring", root, noSubprocess, dispatchIo(fs, { wiring: () => [] }), clock), []);
     assert.throws(
       () => dispatch("wiring", root, noSubprocess, dispatchIo(fs, { out: () => {} }), clock),
-      /wiring: \d+ finding/
+      /wiring: \d+ finding/u
     );
   }));
 

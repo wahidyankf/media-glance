@@ -4,6 +4,19 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
 
+/** @this {HTMLDialogElement} */
+function showModal() {
+  this.open = true;
+  this.querySelector("input")?.focus();
+}
+
+/** @this {HTMLDialogElement} */
+function close() {
+  this.open = false;
+}
+
+function scrollIntoView() {}
+
 /** @import { MediaState } from "#web/media.js" */
 
 const markup =
@@ -57,14 +70,9 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     url: base + (selected ? `?file=${encodeURIComponent(selected)}` : ""),
   });
   const w = dom.window;
-  w.HTMLElement.prototype.scrollIntoView = function () {};
-  w.HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-    this.querySelector("input")?.focus();
-  };
-  w.HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-  };
+  w.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  w.HTMLDialogElement.prototype.showModal = showModal;
+  w.HTMLDialogElement.prototype.close = close;
   const CSS = {
     /**
      * @param {string} value
@@ -422,8 +430,8 @@ void test("a refresh keeps the document scroll position", async () => {
     selected: "doc.md",
   });
   await boot(f.w);
-  const panel = f.w.document.getElementById("panel");
-  assert.ok(panel, "Expected the document panel");
+  const panel = f.w.document.querySelector("#panel");
+  assert.ok(panel instanceof f.w.HTMLElement, "Expected the document panel");
   const sets = trackScroll(panel, DOCUMENT_SCROLL_INPUT);
   await latestStream(f).emit("change");
   assert.equal(panel.scrollTop, EXPECTED_DOCUMENT_SCROLL);

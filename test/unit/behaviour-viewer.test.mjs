@@ -3,6 +3,20 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
 
+/** @this {HTMLDialogElement} */
+function showModal() {
+  this.open = true;
+}
+
+/** @this {HTMLDialogElement} */
+function close() {
+  this.open = false;
+}
+
+function setPointerCapture() {}
+
+function releasePointerCapture() {}
+
 /** @import { DOMWindow } from "jsdom" */
 
 const behaviourShellMarkup =
@@ -16,6 +30,17 @@ const behaviourShellMarkup =
 function requiredValue(value) {
   assert.ok(value !== null && value !== undefined, "Expected fixture value");
   return value;
+}
+
+/**
+ * @param {DOMWindow} w
+ * @param {string} selector
+ * @returns {HTMLElement} The required fixture element.
+ */
+function requiredHtmlElement(w, selector) {
+  const element = w.document.querySelector(selector);
+  assert.ok(element instanceof w.HTMLElement, "Expected fixture HTML element");
+  return element;
 }
 
 /**
@@ -51,17 +76,13 @@ function behaviourShellWindow({
   const w = dom.window;
   /** @type {WeakSet<HTMLElement>} */
   const revealed = new WeakSet();
-  w.HTMLElement.prototype.scrollIntoView = function () {
+  w.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {
     revealed.add(this);
   };
-  w.HTMLElement.prototype.setPointerCapture = function () {};
-  w.HTMLElement.prototype.releasePointerCapture = function () {};
-  w.HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  w.HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-  };
+  w.HTMLElement.prototype.setPointerCapture = setPointerCapture;
+  w.HTMLElement.prototype.releasePointerCapture = releasePointerCapture;
+  w.HTMLDialogElement.prototype.showModal = showModal;
+  w.HTMLDialogElement.prototype.close = close;
   /** @type {import("../../web/app.js").AppHost["CSS"]} */
   const CSS = { escape: (value) => value };
   Object.defineProperty(w, "innerWidth", { value: width });
@@ -192,7 +213,7 @@ async function behaviourShellSettle() {
 /**
  * @param {DOMWindow} w
  * @param {KeyboardEventInit} init
- * @returns The synthetic keyboard event.
+ * @returns {KeyboardEvent} The synthetic keyboard event.
  */
 function behaviourShellKey(w, init) {
   return new w.KeyboardEvent("keydown", {
@@ -207,7 +228,7 @@ function behaviourShellKey(w, init) {
  * @param {DOMWindow} w
  * @param {string} type
  * @param {number} clientX
- * @returns The synthetic pointer event.
+ * @returns {PointerEvent} The synthetic pointer event.
  */
 function behaviourShellPointer(w, type, clientX) {
   return new w.PointerEvent(type, {
@@ -235,7 +256,7 @@ function behaviourShellDrag(w, handle, from, to) {
 
 /**
  * @param {DOMWindow} w
- * @returns The saved sidebar width.
+ * @returns {string} The saved sidebar width.
  */
 function behaviourShellWidth(w) {
   const layout = w.document.querySelector(".layout");
@@ -245,7 +266,7 @@ function behaviourShellWidth(w) {
 
 /**
  * @param {string} html
- * @returns The markdown document fixture.
+ * @returns {MarkdownFile} The markdown document fixture.
  */
 const behaviourShellMarkdown = (html) => ({
   html,
@@ -268,7 +289,7 @@ void test("behaviour viewer shell: the header shows the folder name and not the 
   const f = behaviourShellWindow({ root: "/work/docs-site" });
   const app = await boot(f.w);
   const header = requiredValue(f.w.document.querySelector("header")).textContent;
-  assert.equal(requiredValue(f.w.document.getElementById("workspace")).textContent, "docs-site");
+  assert.equal(requiredHtmlElement(f.w, "#workspace").textContent, "docs-site");
   assert.ok(header.includes("docs-site"));
   assert.ok(!header.includes("/work/docs-site"));
   app.dispose();
@@ -278,7 +299,7 @@ void test("behaviour viewer shell: the header shows the folder name and not the 
 // @scenario specs/behaviours/viewer-shell.feature: The status reads the connection state of the page
 void test("behaviour viewer shell: the status reads Connecting until the event stream opens, then Live", async () => {
   const f = behaviourShellWindow();
-  const status = requiredValue(f.w.document.getElementById("status"));
+  const status = requiredHtmlElement(f.w, "#status");
   const app = await boot(f.w);
   assert.equal(status.textContent, "Connecting…");
   await requiredValue(f.streams[0]).emit("open");
@@ -291,7 +312,7 @@ void test("behaviour viewer shell: the status reads Connecting until the event s
 void test("behaviour viewer shell: the status reads Unavailable and the panel shows the failure in the error style", async () => {
   const f = behaviourShellWindow({ info: { error: "workspace info failed" } });
   const app = await boot(f.w);
-  assert.equal(requiredValue(f.w.document.getElementById("status")).textContent, "Unavailable");
+  assert.equal(requiredHtmlElement(f.w, "#status").textContent, "Unavailable");
   const failure = requiredValue(f.w.document.querySelector("#panel p"));
   assert.equal(failure.textContent, "workspace info failed");
   assert.equal(failure.className, "error");
@@ -351,7 +372,7 @@ void test("a click dispatched from panel text is ignored without navigation", as
 void test("behaviour viewer shell: with no file open the panel reads Choose a file from the sidebar.", async () => {
   const f = behaviourShellWindow();
   const app = await boot(f.w);
-  assert.equal(requiredValue(f.w.document.getElementById("panel")).textContent, "Choose a file from the sidebar.");
+  assert.equal(requiredHtmlElement(f.w, "#panel").textContent, "Choose a file from the sidebar.");
   app.dispose();
   f.close();
 });
@@ -430,7 +451,7 @@ void test("behaviour viewer shell: a page address opens its file and scrolls to 
   });
   const app = await boot(f.w);
   assert.equal(requiredValue(f.w.document.querySelector("#panel .file-title")).textContent, "docs/guide.md");
-  assert.ok(f.revealed.has(requiredValue(f.w.document.getElementById("install"))));
+  assert.ok(f.revealed.has(requiredHtmlElement(f.w, "#install")));
   app.dispose();
   f.close();
 });
@@ -577,7 +598,7 @@ void test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl e
 void test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pixel window makes the sidebar 322 pixels wide", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
-  const handle = requiredValue(f.w.document.getElementById("sidebar-resizer"));
+  const handle = requiredHtmlElement(f.w, "#sidebar-resizer");
   behaviourShellDrag(f.w, handle, 272, 322);
   assert.equal(behaviourShellWidth(f.w), "322px");
   assert.equal(handle.getAttribute("aria-valuenow"), "322");
@@ -589,7 +610,7 @@ void test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 12
 void test("behaviour explorer sidebar: double-clicking the right edge returns a dragged sidebar to 272 pixels", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
-  const handle = requiredValue(f.w.document.getElementById("sidebar-resizer"));
+  const handle = requiredHtmlElement(f.w, "#sidebar-resizer");
   behaviourShellDrag(f.w, handle, 272, 322);
   assert.equal(behaviourShellWidth(f.w), "322px");
   handle.dispatchEvent(new f.w.MouseEvent("dblclick", { bubbles: true }));
@@ -609,7 +630,7 @@ void test("behaviour explorer sidebar: the width stops at 176 pixels and at the 
   for (const row of rows) {
     const f = behaviourShellWindow({ width: row.window });
     const app = await boot(f.w);
-    behaviourShellDrag(f.w, requiredValue(f.w.document.getElementById("sidebar-resizer")), 272, row.target);
+    behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), 272, row.target);
     assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
     app.dispose();
     f.close();
@@ -629,7 +650,7 @@ void test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resiz
   for (const row of rows) {
     const f = behaviourShellWindow({ width: 1200 });
     const app = await boot(f.w);
-    const handle = requiredValue(f.w.document.getElementById("sidebar-resizer"));
+    const handle = requiredHtmlElement(f.w, "#sidebar-resizer");
     handle.dispatchEvent(
       new f.w.KeyboardEvent("keydown", {
         bubbles: true,
@@ -648,12 +669,12 @@ void test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resiz
 void test("behaviour explorer sidebar: a dragged width is saved and is kept after the page reloads", async () => {
   const f = behaviourShellWindow({ width: 1200 });
   const app = await boot(f.w);
-  behaviourShellDrag(f.w, requiredValue(f.w.document.getElementById("sidebar-resizer")), 272, 322);
+  behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), 272, 322);
   assert.equal(f.w.localStorage.getItem("media-glance.sidebar-width"), "322");
   app.dispose();
   const reloaded = await boot(f.w);
   assert.equal(behaviourShellWidth(f.w), "322px");
-  assert.equal(requiredValue(f.w.document.getElementById("sidebar-resizer")).getAttribute("aria-valuenow"), "322");
+  assert.equal(requiredHtmlElement(f.w, "#sidebar-resizer").getAttribute("aria-valuenow"), "322");
   reloaded.dispose();
   f.close();
 });
@@ -667,11 +688,7 @@ void test("behaviour explorer sidebar: a saved width that is not a plain number 
     });
     const app = await boot(f.w);
     assert.equal(behaviourShellWidth(f.w), "", saved);
-    assert.equal(
-      requiredValue(f.w.document.getElementById("sidebar-resizer")).getAttribute("aria-valuenow"),
-      "272",
-      saved
-    );
+    assert.equal(requiredHtmlElement(f.w, "#sidebar-resizer").getAttribute("aria-valuenow"), "272", saved);
     app.dispose();
     f.close();
   }
@@ -682,7 +699,7 @@ void test("behaviour theme: clicking the theme button saves the choice and a rel
   const f = behaviourShellWindow();
   const app = await boot(f.w);
   assert.equal(f.w.document.documentElement.dataset.theme, "light");
-  requiredValue(f.w.document.getElementById("theme-toggle")).click();
+  requiredHtmlElement(f.w, "#theme-toggle").click();
   await behaviourShellSettle();
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
   assert.equal(f.w.localStorage.getItem("media-glance.theme"), "dark");
@@ -708,14 +725,14 @@ void test("behaviour theme: switching the theme keeps the file, both scroll posi
   };
   const app = await boot(f.w);
   const address = f.w.location.href;
-  requiredValue(f.w.document.getElementById("panel")).scrollTop = 120;
+  requiredHtmlElement(f.w, "#panel").scrollTop = 120;
   requiredValue(f.w.document.querySelector("nav")).scrollTop = 80;
-  requiredValue(f.w.document.getElementById("theme-toggle")).click();
+  requiredHtmlElement(f.w, "#theme-toggle").click();
   await behaviourShellSettle();
   assert.equal(f.w.document.documentElement.dataset.theme, "dark");
   assert.equal(f.w.location.href, address);
   assert.equal(requiredValue(f.w.document.querySelector("#panel .file-title")).textContent, "doc.md");
-  assert.equal(requiredValue(f.w.document.getElementById("panel")).scrollTop, 120);
+  assert.equal(requiredHtmlElement(f.w, "#panel").scrollTop, 120);
   assert.equal(requiredValue(f.w.document.querySelector("nav")).scrollTop, 80);
   assert.equal(f.mediaStates.at(-1), f.mediaStates[0]);
   assert.deepEqual(requiredValue(f.mediaStates.at(-1)).items.get("saved"), {
@@ -737,7 +754,7 @@ void test("behaviour theme: a Mermaid diagram is redrawn with the light-to-dark 
   });
   const app = await boot(f.w);
   assert.equal(requiredValue(requiredValue(f.mermaidOptions.at(-1)).themeVariables).textColor, "#24292f");
-  requiredValue(f.w.document.getElementById("theme-toggle")).click();
+  requiredHtmlElement(f.w, "#theme-toggle").click();
   await behaviourShellSettle();
   const last = requiredValue(f.mermaidOptions.at(-1));
   assert.equal(last.theme, "dark");

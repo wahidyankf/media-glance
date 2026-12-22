@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseGateArgs, pushRanges, runSurface, runTarget } from "../../scripts/gate-runner.mjs";
+import { parseGateArgs, pushRanges, runSurface, runTarget } from "#scripts/gate-runner.mjs";
 import { registry } from "#scripts/gates.mjs";
 
 const ZERO = "0".repeat(40);
@@ -14,13 +14,13 @@ const scanner = "scripts/public-safety/check.sh";
  * @typedef {{command: string, args: string[], options: import("node:child_process").SpawnSyncOptions}} CommandCall
  * @typedef {{command?: string, args?: string[], options?: import("node:child_process").SpawnSyncOptions,
  *   mkdir?: string, remove?: string, git?: string[]}} RecordedCall
- * @param {Partial<import("../../scripts/gate-runner.mjs").GateDeps>} [overrides]
- * @returns {import("../../scripts/gate-runner.mjs").GateDeps & {calls: RecordedCall[]}} Fixture dependencies.
+ * @param {Partial<import("#scripts/gate-runner.mjs").GateDeps>} [overrides]
+ * @returns {import("#scripts/gate-runner.mjs").GateDeps & {calls: RecordedCall[]}} Fixture dependencies.
  */
 function fakeDeps(overrides = {}) {
   /** @type {RecordedCall[]} */
   const calls = [];
-  /** @type {import("../../scripts/gate-runner.mjs").GateDeps & {calls: RecordedCall[]}} */
+  /** @type {import("#scripts/gate-runner.mjs").GateDeps & {calls: RecordedCall[]}} */
   const deps = {
     root: "/repo",
     calls,
@@ -221,7 +221,7 @@ void test("lint-format refuses formatter output on a tree that should be clean",
   });
   assert.throws(
     () => runSurface({ entry: "lint-format", surface: "pull-request" }, deps),
-    /printed output on a clean tree: main.go/
+    /printed output on a clean tree: main.go/u
   );
 });
 

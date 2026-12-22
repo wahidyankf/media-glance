@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { judge } from "../../scripts/pi-guard.mjs";
+import { judge } from "#scripts/pi-guard.mjs";
 
 const refused = "Repository secret policy could not judge this call; tool refused.";
 

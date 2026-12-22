@@ -77,7 +77,7 @@ void test("development tool manifests cover the four supported platforms with pi
   ];
   for (const [platform, arch] of hosts) {
     for (const entry of downloads(platform, arch)) {
-      assert.match(entry.sha, /^[a-f0-9]{64}$/);
+      assert.match(entry.sha, /^[a-f0-9]{64}$/u);
       assert.match(entry.url, /^https:/u);
     }
   }
@@ -252,6 +252,6 @@ void test("vulncheck fails when the toolchain cannot be found or govulncheck rep
       status: command === failing ? 3 : 0,
       stdout: "/toolchains/go1.26.12\n",
     });
-    assert.throws(() => vulncheck("/repo", { env: {}, run }), new RegExp(`${failing} exited 3`));
+    assert.throws(() => vulncheck("/repo", { env: {}, run }), new RegExp(`${failing} exited 3`, "u"));
   }
 });

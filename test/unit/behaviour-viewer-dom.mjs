@@ -1,7 +1,7 @@
 // Shared jsdom boundary for the behaviour bindings of the file finder, file history and media viewer.
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
-import { boot } from "../../web/app.js";
+import { boot } from "#web/app.js";
 
 /** @import { DOMWindow } from "jsdom" */
 
@@ -55,9 +55,9 @@ export function behaviourViewer(files = {}, options = {}) {
   w.HTMLDialogElement.prototype.close = function close() {
     this.open = false;
   };
-  /** @type {import("../../web/app.js").AppHost["CSS"]} */
+  /** @type {import("#web/app.js").AppHost["CSS"]} */
   const CSS = { escape: (value) => value };
-  /** @type {import("../../web/app.js").AppHost["matchMedia"]} */
+  /** @type {import("#web/app.js").AppHost["matchMedia"]} */
   const matchMedia = () => ({ matches: false });
   const ResizeObserver = class {
     /** @param {ResizeObserverCallback} callback */

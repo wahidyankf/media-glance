@@ -5,9 +5,9 @@ import { JSDOM } from "jsdom";
 import { runCli, runCliEntry } from "#scripts/cli.mjs";
 import { mediaViewers } from "#web/media.js";
 
-/** @type {import("../../web/app.js").AppHost["matchMedia"]} */
+/** @type {import("#web/app.js").AppHost["matchMedia"]} */
 const fixtureMatchMedia = () => ({ matches: false });
-/** @type {import("../../web/app.js").AppHost["fetch"]} */
+/** @type {import("#web/app.js").AppHost["fetch"]} */
 const fixtureFetch = async (route) => Response.json(route === "api/info" ? { root: "/fixture" } : { entries: [] });
 
 class StubEventSource {
@@ -29,7 +29,7 @@ void test("browser module entry initializes and releases the native window contr
     mediaViewers,
   });
   try {
-    const { start } = await import("../../web/start.js");
+    const { start } = await import("#web/start.js");
     await start(host);
     const panel = w.document.querySelector("#panel");
     assert.ok(panel);

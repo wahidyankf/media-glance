@@ -44,7 +44,7 @@ const behaviourMediaPanel = (f) => {
  * @param {string} name
  * @param {string} kind
  * @param {Record<string, ReturnType<typeof markdownFile>>} files
- * @returns The opened fixture and application.
+ * @returns {Promise<{app: Awaited<ReturnType<typeof boot>>, f: ReturnType<typeof behaviourViewer>}>} The opened fixture and application.
  */
 async function behaviourMediaOpen(name, kind, files = {}) {
   const f = behaviourViewer(
@@ -67,7 +67,7 @@ void test("Image files, SVG included, are shown as images named after the file",
     assert.equal(image.alt, name);
     const src = image.getAttribute("src");
     assert.ok(src, "Expected an image source");
-    assert.match(src, new RegExp(`api/raw\\?path=${name}&revision=`));
+    assert.match(src, new RegExp(`api/raw\\?path=${name}&revision=`, "u"));
     app.dispose();
     f.close();
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hermeticFindings, luaUnitSpecs, runScan, scanSource } from "../../scripts/hermetic-scan.mjs";
+import { hermeticFindings, luaUnitSpecs, runScan, scanSource } from "#scripts/hermetic-scan.mjs";
 
 // Banned text is joined from parts, so this file never holds a literal banned call for the scan to flag.
 /**
