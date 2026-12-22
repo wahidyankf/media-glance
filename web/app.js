@@ -234,23 +234,42 @@ export async function boot(host) {
   /** @param {string} path @param {HTMLElement} container */
   async function directory(path, container) {
     if (disposed) return;
+    /** @type {unknown} */
     const result = await api(`tree?path=${encodeURIComponent(path)}`);
     if (disposed) return;
+    if (typeof result !== "object" || result === null || !("entries" in result) || !Array.isArray(result.entries)) {
+      throw new TypeError("Invalid tree response");
+    }
     const fragment = document.createDocumentFragment();
-    for (const entry of result.entries) {
+    for (const item of result.entries) {
+      /** @type {unknown} */
+      const entry = item;
+      if (
+        typeof entry !== "object" ||
+        entry === null ||
+        !("name" in entry) ||
+        typeof entry.name !== "string" ||
+        !("path" in entry) ||
+        typeof entry.path !== "string" ||
+        !("kind" in entry) ||
+        typeof entry.kind !== "string"
+      ) {
+        throw new TypeError("Invalid tree entry");
+      }
+      const { name, path: entryPath, kind } = entry;
       const button = document.createElement("button");
       button.className = "entry";
-      button.textContent = entry.name;
+      button.textContent = name;
       const wrapper = document.createElement("div");
       wrapper.append(button);
-      if (entry.kind === "directory") {
+      if (kind === "directory") {
         button.classList.add("folder");
-        button.setAttribute("aria-expanded", String(expanded.has(entry.path)));
-        if (expanded.has(entry.path)) {
+        button.setAttribute("aria-expanded", String(expanded.has(entryPath)));
+        if (expanded.has(entryPath)) {
           const children = document.createElement("div");
           children.className = "children";
           try {
-            await directory(entry.path, children);
+            await directory(entryPath, children);
           } catch (error) {
             children.append(message(errorMessage(error), true));
           }
@@ -259,20 +278,20 @@ export async function boot(host) {
         button.addEventListener(
           "click",
           async () => {
-            if (expanded.has(entry.path)) {
+            if (expanded.has(entryPath)) {
               for (const value of expanded) {
-                if (value === entry.path || value.startsWith(`${entry.path}/`)) {
+                if (value === entryPath || value.startsWith(`${entryPath}/`)) {
                   expanded.delete(value);
                 }
               }
             } else {
-              expanded.add(entry.path);
+              expanded.add(entryPath);
             }
             await refreshTree();
             if (disposed) return;
             subscribe();
             tree.querySelectorAll(".folder").forEach((folder) => {
-              if (folder instanceof host.HTMLElement && folder.textContent === entry.name) {
+              if (folder instanceof host.HTMLElement && folder.textContent === name) {
                 folder.focus();
               }
             });
@@ -280,10 +299,10 @@ export async function boot(host) {
           { signal: lifetime.signal }
         );
       } else {
-        if (entry.path === selected) {
+        if (entryPath === selected) {
           button.setAttribute("aria-current", "page");
         }
-        button.addEventListener("click", () => navigate(entry.path), {
+        button.addEventListener("click", () => navigate(entryPath), {
           signal: lifetime.signal,
         });
       }

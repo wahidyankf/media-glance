@@ -2628,3 +2628,47 @@ await test("copy controls with missing code or status are ignored safely", async
     f.dom.window.close();
   }
 });
+
+await test("malformed tree entries show an error while keeping the selected preview usable", async () => {
+  const f = fixture({ "doc.md": markdown("<h1>Visible preview</h1>") });
+  const originalFetch = f.w.fetch;
+  f.w.fetch = async (route, options) => {
+    const url = new URL(stringRoute(route), f.w.location.href);
+    if (url.pathname.endsWith("/tree")) {
+      return jsonResponse({ entries: [{ kind: "file", name: "broken", path: 7 }] });
+    }
+    return originalFetch(route, options);
+  };
+  const app = await boot(f.w);
+  try {
+    assert.match(requiredElement(f.w.document.querySelector("#tree .error")).textContent, /Invalid tree entry/u);
+    assert.equal(requiredElement(f.w.document.querySelector("h1")).textContent, "Visible preview");
+  } finally {
+    app.dispose();
+    f.dom.window.close();
+  }
+});
+
+/**
+ * @param {TreeEntry[]} entries
+ * @returns {Promise<void>} When the fixture has been checked and closed.
+ */
+async function checkTreeEntries(entries) {
+  const f = fixture({ "doc.md": markdown("<h1>Visible preview</h1>") }, entries);
+  const app = await boot(f.w);
+  try {
+    assert.deepEqual(
+      [...f.w.document.querySelectorAll("#tree button.entry")].map((button) => button.textContent),
+      entries.map((entry) => entry.name)
+    );
+    assert.equal(f.w.document.querySelector("#tree .error"), null);
+  } finally {
+    app.dispose();
+    f.dom.window.close();
+  }
+}
+
+await test("empty and valid tree responses render their entries", async () => {
+  await checkTreeEntries([]);
+  await checkTreeEntries([{ kind: "file", name: "notes.md", path: "notes.md" }]);
+});
