@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { dialogIsOpen, openBehaviourFile, withBehaviourViewer } from "./behaviour-viewer.mjs";
 
-/** @import { Page } from "@playwright/test" */
+/** @import { Locator, Page } from "@playwright/test" */
 
 const EXPECTED_MIN_DEBOUNCE_MS = 120;
 const VALID_QUERY_INPUT_LENGTH = 256;
@@ -22,12 +22,12 @@ const SELECT_SECOND_MATCH_DOWN_PRESSES = 2;
 
 /**
  * @param {Page} page
- * @returns The finder input locator.
+ * @returns {Locator} The finder input locator.
  */
 const finderInput = (page) => page.locator("#file-finder-query");
 /**
  * @param {Page} page
- * @returns The finder status locator.
+ * @returns {Locator} The finder status locator.
  */
 const finderStatus = (page) => page.locator("#file-finder-status");
 
@@ -50,7 +50,7 @@ async function waitForStatus(page, text) {
 
 /**
  * @param {Page} page
- * @returns The paths shown by the finder.
+ * @returns {Promise<Array<string | undefined>>} The paths shown by the finder.
  */
 async function listedPaths(page) {
   return page.locator('[role="option"]').evaluateAll((options) => options.map((option) => option.dataset.path));
@@ -66,7 +66,7 @@ async function searchFor(page, query) {
 
 /**
  * @param {string[]} names
- * @returns A synthetic markdown file for each name.
+ * @returns {Record<string, string>} A synthetic markdown file for each name.
  */
 const notesFiles = (names) => Object.fromEntries(names.map((name) => [name, "# Note\n"]));
 

@@ -501,8 +501,8 @@ void test("opening a file adds its folder to the stream's watch set and its chan
     files: {
       "reports/notes.md": {
         ...markdownDocument,
-        path: "reports/notes.md",
         name: "notes.md",
+        path: "reports/notes.md",
       },
     },
     selected: "reports/notes.md",

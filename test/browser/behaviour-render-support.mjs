@@ -59,6 +59,7 @@ export const behaviourRenderFiles = {
 /**
  * @param {Record<string, string | Uint8Array>} files
  * @param {{binary?: string, scratchBase?: string, onSpawn?: (child: import("node:child_process").ChildProcessWithoutNullStreams) => void}} [options]
+ * @returns {Promise<{url: string, address: (file: string) => string, stop: () => Promise<void>}>} The owned fixture and its lifecycle controls.
  */
 export async function behaviourRenderStart(files = behaviourRenderFiles, options = {}) {
   const scratchBase = options.scratchBase ?? nodePath.resolve("test-results");
@@ -118,7 +119,10 @@ export async function behaviourRenderStart(files = behaviourRenderFiles, options
     const ready = await owned.ready();
     return {
       url: ready.url,
-      /** @param {string} file */
+      /**
+       * @param {string} file
+       * @returns {string} The viewer address with the selected file.
+       */
       address(file) {
         const address = new URL(ready.url);
         address.searchParams.set("file", file);

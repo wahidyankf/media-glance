@@ -66,9 +66,9 @@ async function watchViewer(files = {}) {
   const ready = JSON.parse(line);
   return {
     child,
+    ready,
     root,
     scratch,
-    ready,
     async stop() {
       lines.close();
       try {

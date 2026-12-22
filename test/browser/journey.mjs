@@ -1,4 +1,4 @@
-/** @import { Page } from "@playwright/test" */
+/** @import { Locator, Page } from "@playwright/test" */
 
 const FIXTURE_PORT_MIN = 57_300;
 const FIXTURE_PORT_MAX = 57_399;
@@ -203,13 +203,19 @@ export async function mediaViewerBrowserSpec(page) {
       throw new Error(message);
     }
   };
-  /** @param {string} file */
+  /**
+   * @param {string} file
+   * @returns {string} The viewer address focused on this file.
+   */
   const address = (file) => {
     const url = new URL(info.viewerUrl);
     url.searchParams.set("file", `zz-selected/nested/${file}`);
     return url.href;
   };
-  /** @param {string} name */
+  /**
+   * @param {string} name
+   * @returns {Locator} The named button in the viewer.
+   */
   const button = (name) => test.getByRole("button", { exact: true, name });
   /** @param {string} operation */
   const mutate = async (operation) => {

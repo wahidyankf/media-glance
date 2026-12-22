@@ -10,7 +10,7 @@ const FIXTURE_SHUTDOWN_DEADLINE_MS = 15_000;
 /**
  * @param {string} binary
  * @param {{script?: string, timeout?: number, termWait?: number, killWait?: number, deadline?: number}} [options]
- * @returns The owned browser fixture and lifecycle controls.
+ * @returns {{child: import("node:child_process").ChildProcessWithoutNullStreams, ready: Promise<{fixtureUrl: string}>, stop: () => Promise<{cleanup: {cleanup: string} | undefined, code: number | null, signal: NodeJS.Signals | null, stderr: string}>}} The owned browser fixture and lifecycle controls.
  */
 export function createFixture(
   binary,
@@ -71,9 +71,9 @@ export function createFixture(
     startupTimer = setTimeout(() => reject(new Error("Fixture startup deadline exceeded")), timeout);
   });
   const result = () => ({
+    cleanup,
     code: child.exitCode,
     signal: child.signalCode,
-    cleanup,
     stderr,
   });
   return {

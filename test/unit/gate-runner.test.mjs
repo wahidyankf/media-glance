@@ -26,14 +26,14 @@ function fakeDeps(overrides = {}) {
   const calls = [];
   /** @type {import("#scripts/gate-runner.mjs").GateDeps & {calls: RecordedCall[]}} */
   const deps = {
-    root: "/repo",
     calls,
-    run: (command, args, options) => {
-      calls.push({ args, command, options });
-      return { status: 0, stdout: "" };
-    },
     env: {},
     execPath: "/node",
+    git: (argv) => {
+      calls.push({ git: argv });
+      return SHA_C;
+    },
+    inventory: () => ["web/app.js"],
     io: {
       mkdirSync: (path) => calls.push({ mkdir: path }),
       readFileSync: () => "",
@@ -43,10 +43,10 @@ function fakeDeps(overrides = {}) {
     },
     now: () => 1,
     readStdin: () => "",
-    inventory: () => ["web/app.js"],
-    git: (argv) => {
-      calls.push({ git: argv });
-      return SHA_C;
+    root: "/repo",
+    run: (command, args, options) => {
+      calls.push({ args, command, options });
+      return { status: 0, stdout: "" };
     },
     ...overrides,
   };

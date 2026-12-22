@@ -49,7 +49,7 @@ function vendorPins(pkg) {
  *   readdirSync: (path: string) => string[]}} [io]
  * @returns {void}
  */
-export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync }) {
+export function vendor(root, io = { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync }) {
   /** @type {unknown} */
   const pkg = JSON.parse(io.readFileSync(nodePath.join(root, "package.json"), "utf8"));
   const versions = vendorPins(pkg);
@@ -76,7 +76,7 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
   if (!io.readdirSync(nodePath.join(source, "chunks/mermaid.esm.min")).includes(chunk)) {
     throw new Error("Expected Mermaid math chunk changed; inspect upstream graph before updating");
   }
-  io.rmSync(output, { recursive: true, force: true });
+  io.rmSync(output, { force: true, recursive: true });
   io.mkdirSync(output, { recursive: true });
   io.cpSync(nodePath.join(source, "mermaid.esm.min.mjs"), nodePath.join(output, "mermaid.esm.min.mjs"));
   io.writeFileSync(nodePath.join(output, "mermaid.esm.min.d.mts"), `export { default } from "mermaid";\n`);
@@ -120,9 +120,9 @@ export function build(root, run = spawnSync, platform = process.platform, arch =
       env: {
         ...env,
         CGO_ENABLED: "0",
-        GOTOOLCHAIN: goToolchain,
-        GOOS: platform,
         GOARCH: arch === "x64" ? "amd64" : arch,
+        GOOS: platform,
+        GOTOOLCHAIN: goToolchain,
       },
     },
     run
@@ -135,7 +135,7 @@ export function build(root, run = spawnSync, platform = process.platform, arch =
  *   mkdirSync: (path: string, options: {recursive: boolean}) => unknown}} [io]
  * @param {NodeJS.ProcessEnv} [env]
  */
-export function release(root, run = spawnSync, io = { readFileSync, writeFileSync, mkdirSync }, env = process.env) {
+export function release(root, run = spawnSync, io = { mkdirSync, readFileSync, writeFileSync }, env = process.env) {
   const destination = nodePath.join(root, "dist");
   io.mkdirSync(destination, { recursive: true });
   let manifest = "";
@@ -150,9 +150,9 @@ export function release(root, run = spawnSync, io = { readFileSync, writeFileSyn
         env: {
           ...env,
           CGO_ENABLED: "0",
-          GOTOOLCHAIN: goToolchain,
-          GOOS: platform,
           GOARCH: arch,
+          GOOS: platform,
+          GOTOOLCHAIN: goToolchain,
         },
       },
       run
@@ -209,12 +209,12 @@ export function dispatch(
   args = []
 ) {
   const host = io.host ?? {
-    platform: process.platform,
     arch: process.arch,
     env: process.env,
     execPath: process.execPath,
+    platform: process.platform,
   };
-  const fsDefaults = { mkdirSync, rmSync, readFileSync, statSync, readdirSync, writeFileSync, cpSync };
+  const fsDefaults = { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync };
   const fsIo = {
     ...fsDefaults,
     ...io,
@@ -239,7 +239,7 @@ export function dispatch(
     inventory: (base, directory, suffix) => inventory(base, directory, suffix, fsIo),
     /** @type {import("./gate-runner.mjs").GateDeps["git"]} */
     git: (argv) => {
-      const { stdout } = exec("git", argv, { stdio: "pipe", encoding: "utf8" });
+      const { stdout } = exec("git", argv, { encoding: "utf8", stdio: "pipe" });
       if (typeof stdout !== "string") {
         throw new TypeError("git merge-base returned no text output");
       }
@@ -247,10 +247,10 @@ export function dispatch(
     },
     networkDenial: () =>
       networkDenialPrefix({
-        run,
-        platform: host.platform,
         env: host.env,
         log: out,
+        platform: host.platform,
+        run,
       }),
   });
   if (command === "tools") {
@@ -263,7 +263,7 @@ export function dispatch(
     return vendor(root, fsIo);
   }
   if (command === "vulncheck") {
-    return vulncheck(root, { run, env: host.env });
+    return vulncheck(root, { env: host.env, run });
   }
   if (command === "build") {
     vendor(root, fsIo);
@@ -290,8 +290,8 @@ export function dispatch(
   if (command === "hermetic-scan") {
     const code = runScan(
       {
-        readText: (path) => fsIo.readFileSync(nodePath.join(root, path), "utf8"),
         listDir: (directory) => fsIo.readdirSync(nodePath.join(root, directory)),
+        readText: (path) => fsIo.readFileSync(nodePath.join(root, path), "utf8"),
       },
       out
     );

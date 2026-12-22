@@ -31,12 +31,12 @@ const dispatchIo = (fs, extra) => ({ ...fs, host, ...extra });
  * @param {NonNullable<Parameters<typeof checked>[3]>} run
  * @param {ReturnType<typeof memoryFs>} fs
  * @param {object} [extra]
- * @returns The command options.
+ * @returns {NonNullable<Parameters<typeof main>[2]>} The command options.
  */
 const options = (run, fs, extra = {}) => ({
-  run,
   io: dispatchIo(fs, {}),
   now: clock,
+  run,
   ...extra,
 });
 

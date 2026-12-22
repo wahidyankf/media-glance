@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { afterEach, mock } from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
+import { drainMicrotasks } from "./microtasks.mjs";
 
 afterEach(() => {
   mock.reset();
@@ -137,11 +138,9 @@ function behaviourRenderFixture({
   return { dom, mermaid, requests, w: Object.assign(w, { CSS, EventSource, matchMedia, mediaViewers }) };
 }
 
-async function behaviourRenderSettle() {
+function behaviourRenderSettle() {
   // The fixture runs its events on promise chains, so yielding a fixed number of turns drains them.
-  for (let turn = 0; turn < RENDER_SETTLE_MICROTASK_TURNS; turn += 1) {
-    await null;
-  }
+  return drainMicrotasks(RENDER_SETTLE_MICROTASK_TURNS);
 }
 
 /**

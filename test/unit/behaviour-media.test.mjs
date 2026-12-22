@@ -63,22 +63,30 @@ async function behaviourMediaOpen(name, kind, files = {}) {
 }
 
 // @scenario specs/behaviours/media-viewer.feature: An image file is shown as an image
-void test("Image files, SVG included, are shown as images named after the file", async () => {
-  for (const name of ["photo.png", "diagram.svg"]) {
-    const { f, app } = await behaviourMediaOpen(name, "image");
-    const title = f.w.document.querySelector(".file-title");
-    assert.ok(title, "Expected a file title");
-    assert.equal(title.textContent, name);
-    const image = f.w.document.querySelector("img");
-    assert.ok(image, "Expected an image");
-    assert.equal(image.alt, name);
-    const src = image.getAttribute("src");
-    assert.ok(src, "Expected an image source");
-    assert.match(src, new RegExp(`api/raw\\?path=${name}&revision=`, "u"));
-    app.dispose();
-    f.close();
+void test(
+  "Image files, SVG included, are shown as images named after the file",
+  { concurrency: false },
+  async (context) => {
+    await Promise.all(
+      ["photo.png", "diagram.svg"].map((name) =>
+        context.test(name, async () => {
+          const { f, app } = await behaviourMediaOpen(name, "image");
+          const title = f.w.document.querySelector(".file-title");
+          assert.ok(title, "Expected a file title");
+          assert.equal(title.textContent, name);
+          const image = f.w.document.querySelector("img");
+          assert.ok(image, "Expected an image");
+          assert.equal(image.alt, name);
+          const src = image.getAttribute("src");
+          assert.ok(src, "Expected an image source");
+          assert.match(src, new RegExp(`api/raw\\?path=${name}&revision=`, "u"));
+          app.dispose();
+          f.close();
+        })
+      )
+    );
   }
-});
+);
 
 // @scenario specs/behaviours/media-viewer.feature: A PDF file is shown in an embedded frame titled with its name
 void test("A PDF file is shown in an embedded frame titled with the file name", async () => {
@@ -94,21 +102,25 @@ void test("A PDF file is shown in an embedded frame titled with the file name", 
 });
 
 // @scenario specs/behaviours/media-viewer.feature: Audio and video files get the browser player controls
-void test("Audio and video files get the browser's own player controls", async () => {
+void test("Audio and video files get the browser's own player controls", { concurrency: false }, async (context) => {
   /** @type {Array<[string, "audio" | "video"]>} */
   const players = [
     ["clip.mp3", "audio"],
     ["clip.mp4", "video"],
   ];
-  for (const [name, tag] of players) {
-    const { f, app } = await behaviourMediaOpen(name, tag);
-    const player = f.w.document.querySelector(tag);
-    assert.ok(player, "Expected a media player");
-    assert.equal(player.controls, true, name);
-    assert.equal(f.w.document.querySelector("iframe"), null);
-    app.dispose();
-    f.close();
-  }
+  await Promise.all(
+    players.map(([name, tag]) =>
+      context.test(`${name} uses ${tag} controls`, async () => {
+        const { f, app } = await behaviourMediaOpen(name, tag);
+        const player = f.w.document.querySelector(tag);
+        assert.ok(player, "Expected a media player");
+        assert.equal(player.controls, true, name);
+        assert.equal(f.w.document.querySelector("iframe"), null);
+        app.dispose();
+        f.close();
+      })
+    )
+  );
 });
 
 // @scenario specs/behaviours/media-viewer.feature: Each image keeps its own zoom, pan and expanded state
@@ -294,15 +306,23 @@ void test("A refreshed image keeps its zoom and its expanded view", async () => 
 });
 
 // @scenario specs/behaviours/media-viewer.feature: An unsupported or binary file offers only a download
-void test("Unsupported and binary files say they are available to download", async () => {
-  for (const name of ["data.bin", "archive.zip"]) {
-    const { f, app } = await behaviourMediaOpen(name, "download");
-    assert.match(behaviourMediaPanel(f).textContent, /This file is available to download\./u);
-    assert.equal(f.w.document.querySelector("img, iframe, audio, video"), null);
-    app.dispose();
-    f.close();
+void test(
+  "Unsupported and binary files say they are available to download",
+  { concurrency: false },
+  async (context) => {
+    await Promise.all(
+      ["data.bin", "archive.zip"].map((name) =>
+        context.test(name, async () => {
+          const { f, app } = await behaviourMediaOpen(name, "download");
+          assert.match(behaviourMediaPanel(f).textContent, /This file is available to download\./u);
+          assert.equal(f.w.document.querySelector("img, iframe, audio, video"), null);
+          app.dispose();
+          f.close();
+        })
+      )
+    );
   }
-});
+);
 
 // @scenario specs/behaviours/media-viewer.feature: A media file keeps a Download file link beside its player
 void test("A video keeps a Download file link after its player", async () => {

@@ -109,13 +109,13 @@ export async function withBehaviourViewer({ files, initial }, journey, options =
     const ready = await owned.ready();
     /** @type {BehaviourViewer} */
     const viewer = {
-      url: ready.url,
-      root,
-      async write(name, content) {
-        await writeWorkspaceFile(root, name, content);
-      },
       async remove(name) {
         await rm(nodePath.join(root, name), { force: true });
+      },
+      root,
+      url: ready.url,
+      async write(name, content) {
+        await writeWorkspaceFile(root, name, content);
       },
     };
     result = await journey(viewer);

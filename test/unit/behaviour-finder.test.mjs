@@ -100,27 +100,36 @@ await test("fixture resize observer supplies its entries and itself", () => {
 });
 
 // @scenario specs/behaviours/file-finder.feature: A keyboard shortcut opens the Search files dialog
-void test("Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it", async () => {
-  for (const platform of ["MacIntel", "Win32", "Linux x86_64"]) {
+void test(
+  "Ctrl+K opens the finder on a Mac and elsewhere, and Cmd+K never opens it",
+  { concurrency: false },
+  async (context) => {
+    const platforms = ["MacIntel", "Win32", "Linux x86_64"];
     /** @type {Array<[KeyboardEventInit, boolean]>} */
     const shortcuts = [
       [{ ctrlKey: true, key: "k" }, true],
       [{ key: "k", metaKey: true }, false],
     ];
-    for (const [init, open] of shortcuts) {
-      const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
-      setPlatform(f.w, platform);
-      const app = await boot(f.w);
-      await pressKey(f, init);
-      assert.equal(finderDialog(f).open, open, `${platform} ${JSON.stringify(init)}`);
-      if (open) {
-        assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
-      }
-      app.dispose();
-      f.close();
-    }
+    await Promise.all(
+      platforms.flatMap((platform) =>
+        shortcuts.map(([init, open]) =>
+          context.test(`${platform}: ${init.ctrlKey ? "Ctrl+K" : "Cmd+K"}`, async () => {
+            const f = behaviourViewer({ "doc.md": markdownFile("doc.md") });
+            setPlatform(f.w, platform);
+            const app = await boot(f.w);
+            await pressKey(f, init);
+            assert.equal(finderDialog(f).open, open, `${platform} ${JSON.stringify(init)}`);
+            if (open) {
+              assert.equal(f.w.document.activeElement, behaviourFinderInput(f));
+            }
+            app.dispose();
+            f.close();
+          })
+        )
+      )
+    );
   }
-});
+);
 
 // @scenario specs/behaviours/file-finder.feature: Ctrl+K in an open finder moves focus to the search field
 void test("Ctrl+K inside an open finder moves focus from its Close button to the query field", async () => {
@@ -177,26 +186,30 @@ void test("Typing shows Waiting to search, then Searching once the 150 ms deboun
 });
 
 // @scenario specs/behaviours/file-finder.feature: The status reports how many files match
-void test("The status reports no matches, one file, or several files", async () => {
+void test("The status reports no matches, one file, or several files", { concurrency: false }, async (context) => {
   /** @type {Array<[number, string]>} */
   const rows = [
     [0, "No matching files."],
     [1, "1 file found."],
     [SEVERAL_MATCHES, "3 files found."],
   ];
-  for (const [count, text] of rows) {
-    const names = Array.from({ length: count }, (_, index) => `report-${index}.md`);
-    const f = behaviourViewer(
-      { "doc.md": markdownFile("doc.md") },
-      { search: () => searchResponse(fileEntries(names)) }
-    );
-    const app = await boot(f.w);
-    await behaviourFinderSearchFor(f, "report");
-    assert.equal(behaviourFinderStatus(f), text);
-    assert.equal(behaviourFinderOptions(f).length, count);
-    app.dispose();
-    f.close();
-  }
+  await Promise.all(
+    rows.map(([count, text]) =>
+      context.test(text, async () => {
+        const names = Array.from({ length: count }, (_, index) => `report-${index}.md`);
+        const f = behaviourViewer(
+          { "doc.md": markdownFile("doc.md") },
+          { search: () => searchResponse(fileEntries(names)) }
+        );
+        const app = await boot(f.w);
+        await behaviourFinderSearchFor(f, "report");
+        assert.equal(behaviourFinderStatus(f), text);
+        assert.equal(behaviourFinderOptions(f).length, count);
+        app.dispose();
+        f.close();
+      })
+    )
+  );
 });
 
 // @scenario specs/behaviours/file-finder.feature: Search lists at most 50 results and says results may be incomplete
@@ -244,36 +257,44 @@ void test("Down and Up move the highlight through the results and wrap around", 
 });
 
 // @scenario specs/behaviours/file-finder.feature: Enter opens the highlighted result or the first match when none is highlighted
-void test("Enter opens the highlighted result, or the first match when none is highlighted", async () => {
-  /** @type {Array<[number, string]>} */
-  const rows = [
-    [0, "a.md"],
-    [DOWN_PRESSES_FOR_SECOND_MATCH, "b.md"],
-  ];
-  for (const [downPresses, opened] of rows) {
-    const f = behaviourViewer(
-      {
-        "doc.md": markdownFile("doc.md"),
-        "a.md": markdownFile("a.md"),
-        "b.md": markdownFile("b.md"),
-        "c.md": markdownFile("c.md"),
-      },
-      { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) }
+void test(
+  "Enter opens the highlighted result, or the first match when none is highlighted",
+  { concurrency: false },
+  async (context) => {
+    /** @type {Array<[number, string]>} */
+    const rows = [
+      [0, "a.md"],
+      [DOWN_PRESSES_FOR_SECOND_MATCH, "b.md"],
+    ];
+    await Promise.all(
+      rows.map(([downPresses, opened]) =>
+        context.test(`${downPresses} Down presses opens ${opened}`, async () => {
+          const f = behaviourViewer(
+            {
+              "doc.md": markdownFile("doc.md"),
+              "a.md": markdownFile("a.md"),
+              "b.md": markdownFile("b.md"),
+              "c.md": markdownFile("c.md"),
+            },
+            { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) }
+          );
+          const app = await boot(f.w);
+          await behaviourFinderSearchFor(f, "md");
+          for (let press = 0; press < downPresses; press += 1) {
+            await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
+          }
+          await pressKey(f, { key: "Enter" }, behaviourFinderInput(f));
+          await settle();
+          assert.equal(f.w.location.search, `?file=${opened}`);
+          assert.equal(openedFile(f), opened);
+          assert.equal(finderDialog(f).open, false);
+          app.dispose();
+          f.close();
+        })
+      )
     );
-    const app = await boot(f.w);
-    await behaviourFinderSearchFor(f, "md");
-    for (let press = 0; press < downPresses; press += 1) {
-      await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
-    }
-    await pressKey(f, { key: "Enter" }, behaviourFinderInput(f));
-    await settle();
-    assert.equal(f.w.location.search, `?file=${opened}`);
-    assert.equal(openedFile(f), opened);
-    assert.equal(finderDialog(f).open, false);
-    app.dispose();
-    f.close();
   }
-});
+);
 
 // @scenario specs/behaviours/file-finder.feature: Clicking a result opens that file
 void test("Clicking a result opens that file in the document panel", async () => {

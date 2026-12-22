@@ -116,8 +116,8 @@ void test("setup fails closed for bad downloads, extraction, spawn and unsupport
       () =>
         installTools(root, {
           ...host,
-          io: fs,
           entries: [{ ...entries[0], sha: "wrong" }],
+          io: fs,
           run: runner(fs, calls),
         }),
       /checksum/u
@@ -127,8 +127,8 @@ void test("setup fails closed for bad downloads, extraction, spawn and unsupport
       () =>
         installTools(root, {
           ...host,
-          io: fs,
           entries,
+          io: fs,
           run: () => ({ error: new Error("spawn failure") }),
         }),
       /spawn failure/u
@@ -137,8 +137,8 @@ void test("setup fails closed for bad downloads, extraction, spawn and unsupport
       () =>
         installTools(root, {
           ...host,
-          io: fs,
           entries,
+          io: fs,
           run: () => ({ status: null }),
         }),
       /without a status/u
@@ -148,8 +148,8 @@ void test("setup fails closed for bad downloads, extraction, spawn and unsupport
       () =>
         installTools(root, {
           ...host,
-          io: fs,
           entries,
+          io: fs,
           run: (command, args, options) => (command === "tar" ? { status: 2 } : success(command, args, options)),
         }),
       /tar exited 2/u
@@ -189,9 +189,9 @@ void test("setup builds the pinned golangci-lint into .deps/bin with the pinned 
     installTools(root, {
       ...host,
       entries: [],
+      env: { PATH: "/usr/bin" },
       io: fs,
       run: runner(fs, calls),
-      env: { PATH: "/usr/bin" },
     });
     const build = calls.find((call) => call.command === "go");
     assert.ok(build);
@@ -211,9 +211,9 @@ void test("setup builds the pinned NilAway and govulncheck into .deps/bin with t
     installTools(root, {
       ...host,
       entries: [],
+      env: { PATH: "/usr/bin" },
       io: fs,
       run: runner(fs, calls),
-      env: { PATH: "/usr/bin" },
     });
     const builds = calls.filter((call) => call.command === "go");
     for (const tool of [goAnalyzers.nilaway, goAnalyzers.govulncheck]) {

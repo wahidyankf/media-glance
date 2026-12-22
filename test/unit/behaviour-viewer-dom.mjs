@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import { afterEach, mock } from "node:test";
 import { boot } from "#web/app.js";
+import { drainMicrotasks } from "./microtasks.mjs";
 
 afterEach(() => {
   mock.reset();
@@ -20,11 +21,9 @@ const markup =
 
 export { boot };
 
-export async function settle() {
+export function settle() {
   // The viewer runs its events on promise chains, not timers, so yielding a fixed number of turns drains them.
-  for (let turn = 0; turn < SETTLE_MICROTASK_TURNS; turn += 1) {
-    await null;
-  }
+  return drainMicrotasks(SETTLE_MICROTASK_TURNS);
 }
 
 /**
@@ -141,14 +140,6 @@ export function behaviourViewer(files = {}, options = {}) {
   };
   w.clearTimeout = mock.fn();
   return {
-    w: Object.assign(w, { CSS, EventSource, ResizeObserver, matchMedia }),
-    dom,
-    files,
-    requests,
-    revealed,
-    streams,
-    timers,
-    delays,
     async advanceTimers() {
       for (const callback of timers.splice(0)) {
         callback();
@@ -158,6 +149,14 @@ export function behaviourViewer(files = {}, options = {}) {
     close() {
       dom.window.close();
     },
+    delays,
+    dom,
+    files,
+    requests,
+    revealed,
+    streams,
+    timers,
+    w: Object.assign(w, { CSS, EventSource, ResizeObserver, matchMedia }),
     get disconnects() {
       return disconnects;
     },
@@ -188,9 +187,9 @@ export function fileEntries(paths) {
  */
 export function keyboard(w, init) {
   return new w.KeyboardEvent("keydown", {
-    key: "b",
     bubbles: true,
     cancelable: true,
+    key: "b",
     ...init,
   });
 }

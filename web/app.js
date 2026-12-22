@@ -49,10 +49,14 @@ function errorMessage(error) {
  * } & ({mediaViewers: typeof mediaViewers, ResizeObserver?: typeof ResizeObserver} |
  *      {mediaViewers?: undefined, ResizeObserver: typeof ResizeObserver})} AppHost
  * @param {AppHost} host
+ * @returns {Promise<{dispose: () => void, navigate: (path: string, anchor?: string, push?: boolean, record?: boolean) => Promise<void>, refresh: () => Promise<void>, subscribe: (force?: boolean) => void}>} The viewer controller.
  */
 export async function boot(host) {
   const { document, location, history, fetch, EventSource, window, CSS, matchMedia, setTimeout, clearTimeout } = host;
-  /** @param {import("./media.js").MediaState} state */
+  /**
+   * @param {import("./media.js").MediaState} state
+   * @returns {ReturnType<typeof mediaViewers>} The active media viewer controls.
+   */
   const makeViewers = (state) => (host.mediaViewers ? host.mediaViewers(state) : mediaViewers(state, host));
   const loadMermaid = host.loadMermaid ?? (() => import("./vendor/mermaid.esm.min.mjs"));
   const lifetime = new host.AbortController();
@@ -185,7 +189,7 @@ export async function boot(host) {
   let reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
   /** @type {ReturnType<typeof mediaViewers> | undefined} */
   let viewers;
-  let mediaState = { items: new Map(), expanded: null };
+  let mediaState = { expanded: null, items: new Map() };
   let renderedFile = "";
   let treeRevision = 0;
   let disposed = false;
@@ -490,7 +494,7 @@ export async function boot(host) {
       viewers?.dispose();
       viewers = undefined;
       renderedFile = "";
-      mediaState = { items: new Map(), expanded: null };
+      mediaState = { expanded: null, items: new Map() };
       container.append(message("Choose a file from the sidebar."));
       panel.replaceChildren(container);
       panel.scrollTop = 0;
@@ -578,7 +582,7 @@ export async function boot(host) {
           container.append(pre);
         }
       } else if (kind === "image" || kind === "pdf" || kind === "audio" || kind === "video") {
-        const element = document.createElement({ image: "img", pdf: "iframe", audio: "audio", video: "video" }[kind]);
+        const element = document.createElement({ audio: "audio", image: "img", pdf: "iframe", video: "video" }[kind]);
         element.setAttribute("src", `${file.url}&revision=${revision}`);
         if ((kind === "image" || kind === "pdf") && name === undefined) {
           throw new TypeError("Invalid file response");
@@ -603,7 +607,7 @@ export async function boot(host) {
       const keepMedia = preserve && renderedFile === file.path;
       viewers?.dispose(keepMedia);
       if (!keepMedia) {
-        mediaState = { items: new Map(), expanded: null };
+        mediaState = { expanded: null, items: new Map() };
       }
       renderedFile = file.path;
       panel.replaceChildren(container);
@@ -711,12 +715,12 @@ export async function boot(host) {
   }
 
   const finder = createFileFinder({
+    AbortController: host.AbortController,
+    clearTimeout,
     document,
     fetch,
     navigate,
     setTimeout,
-    clearTimeout,
-    AbortController: host.AbortController,
     signal: lifetime.signal,
   });
 
@@ -880,8 +884,8 @@ export async function boot(host) {
       }
       drag = {
         pointerId: event.pointerId,
-        startX: event.clientX,
         startWidth: currentSidebarWidth(),
+        startX: event.clientX,
       };
       sidebarResizer.setPointerCapture(event.pointerId);
       layout.dataset.resizing = "";

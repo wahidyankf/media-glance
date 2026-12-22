@@ -271,18 +271,26 @@ void test("OpenCode never runs two generations at once", async () => {
   assert.equal(host.calls.length, REPEATED_GENERATION_CALLS);
 });
 
-void test("OpenCode warns with the generator's words, else the run's error", async () => {
-  /** @type {[[Error | null, string, string], string[]][]} */
-  const cases = [
-    [[null, "", "warning: stale\n"], ["warning: stale"]],
-    [[new Error("cannot run"), "", ""], ["cannot run"]],
-    [[null, "", ""], []],
-  ];
-  for (const [answer, warnings] of cases) {
-    const loaded = await load({ answer });
-    assert.deepEqual(loaded.warnings, warnings);
+void test(
+  "OpenCode warns with the generator's words, else the run's error",
+  { concurrency: false },
+  async (context) => {
+    /** @type {[[Error | null, string, string], string[]][]} */
+    const cases = [
+      [[null, "", "warning: stale\n"], ["warning: stale"]],
+      [[new Error("cannot run"), "", ""], ["cannot run"]],
+      [[null, "", ""], []],
+    ];
+    await Promise.all(
+      cases.map(([answer, warnings]) =>
+        context.test(warnings.join(" ") || "No warning", async () => {
+          const loaded = await load({ answer });
+          assert.deepEqual(loaded.warnings, warnings);
+        })
+      )
+    );
   }
-});
+);
 
 void test("OpenCode warns when it can no longer watch for sessions", async () => {
   const host = await load({ failure: new Error("stream closed") });

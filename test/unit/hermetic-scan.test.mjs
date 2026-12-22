@@ -15,19 +15,19 @@ const call = (...parts) => parts.join("");
  */
 function fakeIo(files) {
   return {
-    readText(path) {
-      const value = files[path];
-      if (!Object.hasOwn(files, path) || value === undefined) {
-        throw new Error(`no fixture for ${path}`);
-      }
-      return value;
-    },
     listDir(directory) {
       const prefix = `${directory}/`;
       return Object.keys(files)
         .filter((path) => path.startsWith(prefix))
         .map((path) => path.slice(prefix.length))
         .filter((name) => !name.includes("/"));
+    },
+    readText(path) {
+      const value = files[path];
+      if (!Object.hasOwn(files, path) || value === undefined) {
+        throw new Error(`no fixture for ${path}`);
+      }
+      return value;
     },
   };
 }

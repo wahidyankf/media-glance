@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { afterEach, mock } from "node:test";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
+import { drainMicrotasks } from "./microtasks.mjs";
 
 afterEach(() => {
   mock.reset();
@@ -217,10 +218,8 @@ function behaviourShellWindow({
   };
 }
 
-async function behaviourShellSettle() {
-  for (let turn = 0; turn < SHELL_SETTLE_MICROTASK_TURNS; turn += 1) {
-    await null;
-  }
+function behaviourShellSettle() {
+  return drainMicrotasks(SHELL_SETTLE_MICROTASK_TURNS);
 }
 
 /**
@@ -230,9 +229,9 @@ async function behaviourShellSettle() {
  */
 function behaviourShellKey(w, init) {
   return new w.KeyboardEvent("keydown", {
-    key: "b",
     bubbles: true,
     cancelable: true,
+    key: "b",
     ...init,
   });
 }
@@ -588,24 +587,32 @@ void test("behaviour explorer sidebar: opening a file expands its folders and sc
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar shortcut uses Cmd on macOS and Ctrl on other platforms
-void test("behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl elsewhere, and only the platform key hides the sidebar", async () => {
-  const rows = [
-    { init: { ctrlKey: true }, platform: "Linux x86_64", result: "collapsed" },
-    { init: { ctrlKey: true }, platform: "Win32", result: "collapsed" },
-    { init: { metaKey: true }, platform: "MacIntel", result: "collapsed" },
-    { init: { ctrlKey: true }, platform: "MacIntel", result: "shown" },
-  ];
-  for (const row of rows) {
-    const f = behaviourShellWindow({ platform: row.platform });
-    const app = await boot(f.w);
-    f.w.document.dispatchEvent(behaviourShellKey(f.w, row.init));
-    const layout = f.w.document.querySelector(".layout");
-    assert.ok(layout instanceof f.w.HTMLElement);
-    assert.equal(layout.dataset.sidebar, row.result, JSON.stringify(row));
-    app.dispose();
-    f.close();
+void test(
+  "behaviour explorer sidebar: the shortcut uses Cmd on macOS and Ctrl elsewhere, and only the platform key hides the sidebar",
+  { concurrency: false },
+  async (context) => {
+    const rows = [
+      { init: { ctrlKey: true }, platform: "Linux x86_64", result: "collapsed" },
+      { init: { ctrlKey: true }, platform: "Win32", result: "collapsed" },
+      { init: { metaKey: true }, platform: "MacIntel", result: "collapsed" },
+      { init: { ctrlKey: true }, platform: "MacIntel", result: "shown" },
+    ];
+    await Promise.all(
+      rows.map((row) =>
+        context.test(`${row.platform}: ${JSON.stringify(row.init)} gives ${row.result}`, async () => {
+          const f = behaviourShellWindow({ platform: row.platform });
+          const app = await boot(f.w);
+          f.w.document.dispatchEvent(behaviourShellKey(f.w, row.init));
+          const layout = f.w.document.querySelector(".layout");
+          assert.ok(layout instanceof f.w.HTMLElement);
+          assert.equal(layout.dataset.sidebar, row.result, JSON.stringify(row));
+          app.dispose();
+          f.close();
+        })
+      )
+    );
   }
-});
+);
 
 // @scenario specs/behaviours/explorer-sidebar.feature: Dragging the right edge of the sidebar changes its width
 void test("behaviour explorer sidebar: dragging the right edge 50 pixels in a 1200 pixel window makes the sidebar 322 pixels wide", async () => {
@@ -634,49 +641,65 @@ void test("behaviour explorer sidebar: double-clicking the right edge returns a 
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The sidebar width stays between 176 and the smaller of 640 pixels or 60 percent of the window
-void test("behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window", async () => {
-  const rows = [
-    { target: 900, width: "640px", window: 1200 },
-    { target: 900, width: "480px", window: 800 },
-    { target: 50, width: "176px", window: 800 },
-  ];
-  for (const row of rows) {
-    const f = behaviourShellWindow({ width: row.window });
-    const app = await boot(f.w);
-    behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), INITIAL_SIDEBAR_WIDTH, row.target);
-    assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
-    app.dispose();
-    f.close();
+void test(
+  "behaviour explorer sidebar: the width stops at 176 pixels and at the smaller of 640 pixels or 60 percent of the window",
+  { concurrency: false },
+  async (context) => {
+    const rows = [
+      { target: 900, width: "640px", window: 1200 },
+      { target: 900, width: "480px", window: 800 },
+      { target: 50, width: "176px", window: 800 },
+    ];
+    await Promise.all(
+      rows.map((row) =>
+        context.test(`${row.window}px window, ${row.target}px drag gives ${row.width}`, async () => {
+          const f = behaviourShellWindow({ width: row.window });
+          const app = await boot(f.w);
+          behaviourShellDrag(f.w, requiredHtmlElement(f.w, "#sidebar-resizer"), INITIAL_SIDEBAR_WIDTH, row.target);
+          assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
+          app.dispose();
+          f.close();
+        })
+      )
+    );
   }
-});
+);
 
 // @scenario specs/behaviours/explorer-sidebar.feature: The arrow Home and End keys resize the sidebar from its right edge
-void test("behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the sidebar from its right edge", async () => {
-  const rows = [
-    { key: "ArrowRight", shiftKey: false, width: "288px" },
-    { key: "ArrowLeft", shiftKey: false, width: "256px" },
-    { key: "ArrowRight", shiftKey: true, width: "336px" },
-    { key: "ArrowLeft", shiftKey: true, width: "208px" },
-    { key: "Home", shiftKey: false, width: "176px" },
-    { key: "End", shiftKey: false, width: "640px" },
-  ];
-  for (const row of rows) {
-    const f = behaviourShellWindow({ width: 1200 });
-    const app = await boot(f.w);
-    const handle = requiredHtmlElement(f.w, "#sidebar-resizer");
-    handle.dispatchEvent(
-      new f.w.KeyboardEvent("keydown", {
-        bubbles: true,
-        cancelable: true,
-        key: row.key,
-        shiftKey: row.shiftKey,
-      })
+void test(
+  "behaviour explorer sidebar: the arrow, Shift, Home and End keys resize the sidebar from its right edge",
+  { concurrency: false },
+  async (context) => {
+    const rows = [
+      { key: "ArrowRight", shiftKey: false, width: "288px" },
+      { key: "ArrowLeft", shiftKey: false, width: "256px" },
+      { key: "ArrowRight", shiftKey: true, width: "336px" },
+      { key: "ArrowLeft", shiftKey: true, width: "208px" },
+      { key: "Home", shiftKey: false, width: "176px" },
+      { key: "End", shiftKey: false, width: "640px" },
+    ];
+    await Promise.all(
+      rows.map((row) =>
+        context.test(`${row.shiftKey ? "Shift+" : ""}${row.key} gives ${row.width}`, async () => {
+          const f = behaviourShellWindow({ width: 1200 });
+          const app = await boot(f.w);
+          const handle = requiredHtmlElement(f.w, "#sidebar-resizer");
+          handle.dispatchEvent(
+            new f.w.KeyboardEvent("keydown", {
+              bubbles: true,
+              cancelable: true,
+              key: row.key,
+              shiftKey: row.shiftKey,
+            })
+          );
+          assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
+          app.dispose();
+          f.close();
+        })
+      )
     );
-    assert.equal(behaviourShellWidth(f.w), row.width, JSON.stringify(row));
-    app.dispose();
-    f.close();
   }
-});
+);
 
 // @scenario specs/behaviours/explorer-sidebar.feature: A chosen sidebar width is kept after the page reloads
 void test("behaviour explorer sidebar: a dragged width is saved and is kept after the page reloads", async () => {
@@ -693,19 +716,27 @@ void test("behaviour explorer sidebar: a dragged width is saved and is kept afte
 });
 
 // @scenario specs/behaviours/explorer-sidebar.feature: A saved sidebar width that is not a plain number is ignored
-void test("behaviour explorer sidebar: a saved width that is not a plain number is ignored and the default of 272 pixels is used", async () => {
-  for (const saved of ["wide", "12px", "16rem"]) {
-    const f = behaviourShellWindow({
-      storage: { "media-glance.sidebar-width": saved },
-      width: 1200,
-    });
-    const app = await boot(f.w);
-    assert.equal(behaviourShellWidth(f.w), "", saved);
-    assert.equal(requiredHtmlElement(f.w, "#sidebar-resizer").getAttribute("aria-valuenow"), "272", saved);
-    app.dispose();
-    f.close();
+void test(
+  "behaviour explorer sidebar: a saved width that is not a plain number is ignored and the default of 272 pixels is used",
+  { concurrency: false },
+  async (context) => {
+    await Promise.all(
+      ["wide", "12px", "16rem"].map((saved) =>
+        context.test(`saved width ${saved}`, async () => {
+          const f = behaviourShellWindow({
+            storage: { "media-glance.sidebar-width": saved },
+            width: 1200,
+          });
+          const app = await boot(f.w);
+          assert.equal(behaviourShellWidth(f.w), "", saved);
+          assert.equal(requiredHtmlElement(f.w, "#sidebar-resizer").getAttribute("aria-valuenow"), "272", saved);
+          app.dispose();
+          f.close();
+        })
+      )
+    );
   }
-});
+);
 
 // @scenario specs/behaviours/theme.feature: Clicking the theme button saves the choice for this origin
 void test("behaviour theme: clicking the theme button saves the choice and a reload opens in that mode", async () => {
