@@ -2,15 +2,15 @@
 // synthetic workspace, and stops it and removes the workspace when the run ends.
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 
 /** @import { Page } from "@playwright/test" */
 
-const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const binary = join(repository, "build", "media-glance");
+const repository = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const binary = nodePath.join(repository, "build", "media-glance");
 
 const WORKSPACE_WRITE_BATCH_SIZE = 500;
 
@@ -20,8 +20,8 @@ const WORKSPACE_WRITE_BATCH_SIZE = 500;
  * @param {string | Uint8Array} content
  */
 async function writeWorkspaceFile(root, name, content) {
-  const target = join(root, name);
-  await mkdir(dirname(target), { recursive: true });
+  const target = nodePath.join(root, name);
+  await mkdir(nodePath.dirname(target), { recursive: true });
   await writeFile(target, content);
 }
 
@@ -39,9 +39,9 @@ async function writeWorkspaceFile(root, name, content) {
 export async function withBehaviourViewer({ files, initial }, journey, options = {}) {
   const scratchBase = options.scratchBase ?? tmpdir();
   await mkdir(scratchBase, { recursive: true });
-  const scratch = await mkdtemp(join(scratchBase, "media-glance-behaviour-"));
-  const root = join(scratch, "workspace");
-  const state = join(scratch, "state");
+  const scratch = await mkdtemp(nodePath.join(scratchBase, "media-glance-behaviour-"));
+  const root = nodePath.join(scratch, "workspace");
+  const state = nodePath.join(scratch, "state");
   /** @type {ReturnType<typeof createOwnedViewerProcess> | undefined} */
   let owned;
   const cleanup = async () => {
@@ -100,7 +100,7 @@ export async function withBehaviourViewer({ files, initial }, journey, options =
         "--state-dir",
         state,
         "--initial-file",
-        join(root, initial),
+        nodePath.join(root, initial),
       ],
       binary: executable,
       forwardStderr: true,
@@ -116,7 +116,7 @@ export async function withBehaviourViewer({ files, initial }, journey, options =
         await writeWorkspaceFile(root, name, content);
       },
       async remove(name) {
-        await rm(join(root, name), { force: true });
+        await rm(nodePath.join(root, name), { force: true });
       },
     };
     result = await journey(viewer);

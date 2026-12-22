@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 import test from "node:test";
 
 /**
@@ -39,18 +39,18 @@ function redact(text) {
 const includes = (text) => (command) => command.includes(text);
 
 test("installed pre-push hook refuses a pushed leak and accepts a clean follow-up", () => {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-git path-"));
-  const repo = join(root, "repo");
-  const remote = join(root, "remote.git");
+  const root = mkdtempSync(nodePath.join(tmpdir(), "media-glance-git path-"));
+  const repo = nodePath.join(root, "repo");
+  const remote = nodePath.join(root, "remote.git");
   mkdirSync(repo);
   try {
     command("git", ["init", "--initial-branch=main"], repo);
     command("git", ["config", "user.name", "Synthetic fixture"], repo);
     command("git", ["config", "user.email", "fixture@example.invalid"], repo);
-    cpSync(resolve("scripts"), join(repo, "scripts"), { recursive: true });
-    mkdirSync(join(repo, ".husky"));
-    cpSync(resolve(".husky/pre-push"), join(repo, ".husky/pre-push"));
-    writeFileSync(join(repo, "README.md"), "Synthetic hook fixture.\n");
+    cpSync(nodePath.resolve("scripts"), nodePath.join(repo, "scripts"), { recursive: true });
+    mkdirSync(nodePath.join(repo, ".husky"));
+    cpSync(nodePath.resolve(".husky/pre-push"), nodePath.join(repo, ".husky/pre-push"));
+    writeFileSync(nodePath.join(repo, "README.md"), "Synthetic hook fixture.\n");
     command("git", ["add", "."], repo);
     command("git", ["commit", "-m", "chore: synthetic fixture"], repo);
     command("git", ["clone", "--bare", repo, remote], root);
@@ -59,7 +59,7 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
     command(process.execPath, ["scripts/cli.mjs", "setup"], repo);
     assert.equal(command("git", ["config", "core.hooksPath"], repo), ".husky");
 
-    writeFileSync(join(repo, "notes.txt"), `leaked ${marker}\n`);
+    writeFileSync(nodePath.join(repo, "notes.txt"), `leaked ${marker}\n`);
     command("git", ["add", "notes.txt"], repo);
     command("git", ["commit", "-m", "docs: add notes"], repo);
     const leaked = spawnSync("git", ["push", "origin", "main"], {
@@ -70,17 +70,17 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
     const output = redact(rawOutput);
     assert.notEqual(leaked.status, 0, output);
     assert.match(output, /\[public-safety\] finding/u);
-    assert.doesNotMatch(rawOutput, new RegExp(marker.slice(4, 13)), "the scanner must not print the value");
-    assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${initial}\\s`));
+    assert.doesNotMatch(rawOutput, new RegExp(marker.slice(4, 13), "u"), "the scanner must not print the value");
+    assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${initial}\\s`, "u"));
 
     command("git", ["reset", "--hard", initial], repo);
-    writeFileSync(join(repo, "notes.txt"), "Clean notes.\n");
+    writeFileSync(nodePath.join(repo, "notes.txt"), "Clean notes.\n");
     command("git", ["add", "notes.txt"], repo);
     command("git", ["commit", "-m", "docs: add clean notes"], repo);
     command("git", ["push", "origin", "main"], repo);
     const head = command("git", ["rev-parse", "HEAD"], repo);
-    assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${head}\\s`));
-    assert.match(readFileSync(join(repo, ".husky/pre-push"), "utf8"), /set -euo pipefail/u);
+    assert.match(command("git", ["ls-remote", "origin", "refs/heads/main"], repo), new RegExp(`^${head}\\s`, "u"));
+    assert.match(readFileSync(nodePath.join(repo, ".husky/pre-push"), "utf8"), /set -euo pipefail/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -95,23 +95,23 @@ test("installed pre-push hook refuses a pushed leak and accepts a clean follow-u
  * @returns {{status: number | null, dispatched: string}} Result and dispatch.
  */
 function runHook(hookName, { args = [], stdin = "", exit = 0 }) {
-  const root = mkdtempSync(join(tmpdir(), "media-glance-hook-"));
-  const bin = join(root, "bin");
+  const root = mkdtempSync(nodePath.join(tmpdir(), "media-glance-hook-"));
+  const bin = nodePath.join(root, "bin");
   mkdirSync(bin);
   writeFileSync(
-    join(bin, "git"),
+    nodePath.join(bin, "git"),
     '#!/usr/bin/env bash\nif [[ "$1" == rev-parse ]]; then printf "%s\\n" "$FIXTURE_ROOT"; else exit 2; fi\n',
     { mode: 0o700 }
   );
   writeFileSync(
-    join(bin, "node"),
+    nodePath.join(bin, "node"),
     '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$FIXTURE_LOG"\ncat >> "$FIXTURE_LOG"\nexit "$FIXTURE_EXIT"\n',
     { mode: 0o700 }
   );
-  const log = join(root, "log");
+  const log = nodePath.join(root, "log");
   writeFileSync(log, "");
   try {
-    const result = spawnSync("bash", [resolve(".husky", hookName), ...args], {
+    const result = spawnSync("bash", [nodePath.resolve(".husky", hookName), ...args], {
       encoding: "utf8",
       input: stdin,
       env: {
@@ -130,11 +130,11 @@ function runHook(hookName, { args = [], stdin = "", exit = 0 }) {
 
 test("every hook is a one-line caller of the gate runner", () => {
   for (const hook of ["pre-commit", "commit-msg", "pre-push"]) {
-    const text = readFileSync(resolve(".husky", hook), "utf8");
+    const text = readFileSync(nodePath.resolve(".husky", hook), "utf8");
     const calls = text.split("\n").filter((line) => line.includes("cli.mjs"));
     assert.equal(calls.length, 1, hook);
     assert.ok(calls[0]);
-    assert.match(calls[0], new RegExp(`^node scripts/cli.mjs gate ${hook}`), hook);
+    assert.match(calls[0], new RegExp(`^node scripts/cli.mjs gate ${hook}`, "u"), hook);
     assert.ok(!text.includes("npm run"), `${hook} must not run a script directly`);
   }
 });
@@ -163,7 +163,7 @@ test("commit-msg dispatches the message file to the gate runner and refuses fail
 });
 
 test("toolchain pins pnpm and the Oxc tools", () => {
-  const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
+  const pkg = JSON.parse(readFileSync(nodePath.resolve("package.json"), "utf8"));
   assert.equal(pkg.packageManager, "pnpm@12.29.0");
   assert.equal(pkg.engines.node, "24.24.0");
   assert.equal(pkg.devDependencies.oxlint, "1.97.0");
@@ -174,17 +174,17 @@ test("toolchain pins pnpm and the Oxc tools", () => {
 
 test("workflows install pinned tools and use frozen pnpm dependencies", () => {
   for (const workflow of [".github/workflows/pr-quality-gate.yml", ".github/workflows/e2e.yml"]) {
-    const text = readFileSync(resolve(workflow), "utf8");
+    const text = readFileSync(nodePath.resolve(workflow), "utf8");
     assert.match(text, /jdx\/mise-action@138657d3802327733c2c415677eb495ff96a46ca/u);
     assert.match(text, /version: 2026\.12\.6/u);
     assert.match(text, /pnpm install --frozen-lockfile/u);
-    assert.doesNotMatch(text, /\bnpm (?:ci|install|run)\b/);
+    assert.doesNotMatch(text, /\bnpm (?:ci|install|run)\b/u);
     assert.doesNotMatch(text, /actions\/setup-node@/u);
   }
 });
 
 test("lint-staged pins Oxc tooling and formats staged sources and documents", () => {
-  const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
+  const pkg = JSON.parse(readFileSync(nodePath.resolve("package.json"), "utf8"));
   for (const name of ["husky", "lint-staged", "oxfmt", "oxlint"]) {
     assert.ok(pkg.devDependencies[name], `${name} must be a pinned devDependency`);
   }
@@ -209,12 +209,12 @@ test("lint-staged pins Oxc tooling and formats staged sources and documents", ()
 });
 
 test("commitlint pins conventional config for commit messages", () => {
-  const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"));
+  const pkg = JSON.parse(readFileSync(nodePath.resolve("package.json"), "utf8"));
   for (const name of ["@commitlint/cli", "@commitlint/config-conventional"]) {
     assert.ok(pkg.devDependencies[name], `${name} must be a pinned devDependency`);
   }
   assert.match(
-    readFileSync(resolve("commitlint.config.mjs"), "utf8"),
+    readFileSync(nodePath.resolve("commitlint.config.mjs"), "utf8"),
     /@commitlint\/config-conventional/u,
     "commitlint must extend the conventional config"
   );

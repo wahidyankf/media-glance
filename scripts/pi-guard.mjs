@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 
 const hostIo = { existsSync, homedir, realpathSync, spawnSync };
@@ -25,9 +25,9 @@ const spaces = /[\u{a0}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]/gu;
  * @returns {string} The path the tool opens.
  */
 function opened(path, io) {
-  const plain = path.replace(spaces, " ").replace(/^@/, "");
+  const plain = path.replace(spaces, " ").replace(/^@/u, "");
   if (plain === "~" || plain.startsWith("~/")) {
-    return join(io.homedir(), plain.slice("~/".length));
+    return nodePath.join(io.homedir(), plain.slice("~/".length));
   }
   return plain.startsWith("file://") ? fileURLToPath(plain) : plain;
 }
@@ -42,14 +42,14 @@ function physical(path, io) {
   const rest = [];
   let parent = path;
   while (!io.existsSync(parent)) {
-    const next = dirname(parent);
+    const next = nodePath.dirname(parent);
     if (next === parent) {
       return path;
     }
-    rest.unshift(basename(parent));
+    rest.unshift(nodePath.basename(parent));
     parent = next;
   }
-  return join(io.realpathSync(parent), ...rest);
+  return nodePath.join(io.realpathSync(parent), ...rest);
 }
 
 // The arguments that Pi's own tools declare. A call to one of them that carries any other argument is refused, so the
@@ -113,7 +113,7 @@ function subject(root, cwd, tool, input, io) {
     if (typeof command !== "string") {
       throw new TypeError("Expected a string command");
     }
-    return { command: command.replace(/["']/g, "") };
+    return { command: command.replace(/["']/gu, "") };
   }
   if (!declared.has(tool)) {
     return input;
@@ -121,10 +121,10 @@ function subject(root, cwd, tool, input, io) {
   if (typeof input.path !== "string") {
     return {};
   }
-  const path = resolve(cwd, opened(input.path, io));
+  const path = nodePath.resolve(cwd, opened(input.path, io));
   return {
-    path: relative(root, path),
-    resolved_path: relative(io.realpathSync(root), physical(path, io)),
+    path: nodePath.relative(root, path),
+    resolved_path: nodePath.relative(io.realpathSync(root), physical(path, io)),
   };
 }
 
@@ -152,9 +152,9 @@ export function judge(root, cwd, tool, input, io = hostIo) {
         tool_input: subject(root, cwd, tool, input, io),
         tool_name: endpointNames.get(tool) ?? "read_file",
       },
-      (_key, value) => (typeof value === "string" ? value.replace(/\s+/g, " ") : value)
+      (_key, value) => (typeof value === "string" ? value.replace(/\s+/gu, " ") : value)
     );
-    const run = io.spawnSync("/bin/bash", [join(root, "scripts/agent-policy-hook.sh"), "--harness", "pi"], {
+    const run = io.spawnSync("/bin/bash", [nodePath.join(root, "scripts/agent-policy-hook.sh"), "--harness", "pi"], {
       input: payload,
       encoding: "utf8",
       timeout: 30000,

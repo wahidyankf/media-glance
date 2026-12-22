@@ -324,7 +324,8 @@ export const finder = {
         await openFinder(page);
         await searchFor(page, "report");
         await waitForStatus(page, text);
-        assert.equal((await listedPaths(page)).length, count);
+        const paths = await listedPaths(page);
+        assert.equal(paths.length, count);
       });
     }
   },
@@ -341,7 +342,8 @@ export const finder = {
       await openFinder(page);
       await searchFor(page, "report");
       await waitForStatus(page, "50 files found; results may be incomplete.");
-      assert.equal((await listedPaths(page)).length, EXPECTED_RESULT_LIMIT);
+      const paths = await listedPaths(page);
+      assert.equal(paths.length, EXPECTED_RESULT_LIMIT);
     });
   },
 

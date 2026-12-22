@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import nodePath from "node:path";
 import { createInterface } from "node:readline";
 import { deflateSync } from "node:zlib";
 import { parseRenderReadiness } from "./owned-viewer-process.mjs";
@@ -47,7 +47,12 @@ const ARGUMENT_OFFSET = 2;
 const BINARY_ARGUMENT_COUNT = 2;
 
 const args = process.argv.slice(ARGUMENT_OFFSET);
-if (args.length !== BINARY_ARGUMENT_COUNT || args[0] !== "--binary" || args[1] === undefined || !isAbsolute(args[1])) {
+if (
+  args.length !== BINARY_ARGUMENT_COUNT ||
+  args[0] !== "--binary" ||
+  args[1] === undefined ||
+  !nodePath.isAbsolute(args[1])
+) {
   console.error("Usage: node test/browser/fixture.mjs --binary ABS");
   process.exitCode = 2;
 } else {
@@ -120,12 +125,12 @@ function png(red, green, blue) {
 async function run(binary) {
   const parentClosed = new Promise((resolveStop) => process.stdin.once("end", resolveStop));
   process.stdin.resume();
-  const scratch = await mkdtemp(join(tmpdir(), "media-viewer-browser-"));
-  const marker = join(scratch, ".owned-media-viewer-browser");
+  const scratch = await mkdtemp(nodePath.join(tmpdir(), "media-viewer-browser-"));
+  const marker = nodePath.join(scratch, ".owned-media-viewer-browser");
   await writeFile(marker, "synthetic browser regression fixture\n");
-  const root = join(scratch, "workspace");
-  const state = join(scratch, "state");
-  const nested = join(root, "zz-selected", "nested");
+  const root = nodePath.join(scratch, "workspace");
+  const state = nodePath.join(scratch, "state");
+  const nested = nodePath.join(root, "zz-selected", "nested");
   /** @type {import("node:child_process").ChildProcessWithoutNullStreams | undefined} */
   let child;
   /** @type {import("node:http").Server | undefined} */
@@ -136,9 +141,9 @@ async function run(binary) {
     await mkdir(nested, { recursive: true });
     await mkdir(state);
     for (let index = 0; index < FIXTURE_DIRECTORY_COUNT; index++) {
-      const folder = join(root, `a${String(index).padStart(FIXTURE_DIRECTORY_DIGITS, "0")}-directory`);
+      const folder = nodePath.join(root, `a${String(index).padStart(FIXTURE_DIRECTORY_DIGITS, "0")}-directory`);
       await mkdir(folder);
-      await writeFile(join(folder, "README.md"), "# Synthetic folder\n");
+      await writeFile(nodePath.join(folder, "README.md"), "# Synthetic folder\n");
     }
     const diagram = ["erDiagram"];
     for (let index = 0; index < FIXTURE_DIAGRAM_TABLE_COUNT; index++) {
@@ -155,37 +160,40 @@ async function run(binary) {
         diagram.push(`    TABLE_0 ||--o{ TABLE_${index} : contains`);
       }
     }
-    const markdown =
-      "# Selected current file\n\nSynthetic baseline prose remains readable.\n\n```mermaid\n" +
-      diagram.join("\n") +
-      "\n```\n\n![Wide PNG](large.png)\n\n![Wide SVG](large.svg)\n\n" +
-      "[Second document](second.md) · [Invalid diagram](broken.md)\n\n" +
-      Array.from({ length: 25 }, (_, index) => `## Section ${index}\n\nSynthetic body paragraph.`).join("\n\n") +
-      "\n";
-    const initial = join(nested, "current.md");
+    const markdown = [
+      "# Selected current file\n\nSynthetic baseline prose remains readable.\n\n```mermaid",
+      diagram.join("\n"),
+      "```\n\n![Wide PNG](large.png)\n\n![Wide SVG](large.svg)\n\n[Second document](second.md) · [Invalid diagram](broken.md)\n",
+      Array.from({ length: 25 }, (_, index) => `## Section ${index}\n\nSynthetic body paragraph.`).join("\n\n"),
+      "",
+    ].join("\n");
+    const initial = nodePath.join(nested, "current.md");
     await writeFile(initial, markdown);
-    await writeFile(join(nested, "hello.py"), 'def answer():\n\treturn "test"\n');
-    await writeFile(join(nested, "hello-crlf.py"), 'def answer():\r\n\treturn "test"\r\n');
-    await writeFile(join(nested, "hello-no-final.py"), 'print("no final newline")');
-    await writeFile(join(nested, "hello.go"), 'package main\n\nfunc main() {\n\tprintln("hello")\n}\n');
-    await writeFile(join(nested, "unknown.odd"), "<script>plain text only</script>\n");
-    await writeFile(join(root, "a000-directory", "hidden.py"), 'print("found in a closed folder")\n');
-    await writeFile(join(nested, "large.png"), png(INITIAL_IMAGE_RED, INITIAL_IMAGE_GREEN, INITIAL_IMAGE_BLUE));
+    await writeFile(nodePath.join(nested, "hello.py"), 'def answer():\n\treturn "test"\n');
+    await writeFile(nodePath.join(nested, "hello-crlf.py"), 'def answer():\r\n\treturn "test"\r\n');
+    await writeFile(nodePath.join(nested, "hello-no-final.py"), 'print("no final newline")');
+    await writeFile(nodePath.join(nested, "hello.go"), 'package main\n\nfunc main() {\n\tprintln("hello")\n}\n');
+    await writeFile(nodePath.join(nested, "unknown.odd"), "<script>plain text only</script>\n");
+    await writeFile(nodePath.join(root, "a000-directory", "hidden.py"), 'print("found in a closed folder")\n');
     await writeFile(
-      join(nested, "large.svg"),
+      nodePath.join(nested, "large.png"),
+      png(INITIAL_IMAGE_RED, INITIAL_IMAGE_GREEN, INITIAL_IMAGE_BLUE)
+    );
+    await writeFile(
+      nodePath.join(nested, "large.svg"),
       '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="900" viewBox="0 0 1800 900"><rect width="1800" height="900" fill="#668822"/><text x="40" y="150" font-size="90">Synthetic SVG corner</text><circle cx="1750" cy="850" r="35" fill="white"/></svg>'
     );
     await writeFile(
-      join(nested, "second.md"),
+      nodePath.join(nested, "second.md"),
       "# Second document\n\n![Second image](large.svg)\n\n```mermaid\nflowchart LR\nA[Second] --> B[Complete]\n```\n"
     );
     await writeFile(
-      join(nested, "math.md"),
+      nodePath.join(nested, "math.md"),
       '# Mathematical labels\n\n```mermaid\nflowchart LR\nA["$$x^2 + 1$$"] --> B["$$y$$"]\n```\n'
     );
-    await writeFile(join(nested, "broken.md"), "# Invalid diagram\n\n```mermaid\nnot a diagram !!!\n```\n");
+    await writeFile(nodePath.join(nested, "broken.md"), "# Invalid diagram\n\n```mermaid\nnot a diagram !!!\n```\n");
     await writeFile(
-      join(nested, "links.md"),
+      nodePath.join(nested, "links.md"),
       "# Link behavior\n\n[External guide](https://example.test/guide)\n\n<https://example.test/auto>\n\n[![Linked image](large.svg)](https://example.test/image)\n\n[Local document](second.md)\n\n[Email](mailto:reader@example.test)\n"
     );
     /**
@@ -194,24 +202,24 @@ async function run(binary) {
      * @returns {string} The synthetic ER entity.
      */
     const entity = (name, fields = FIXTURE_DEFAULT_ENTITY_FIELDS) =>
-      name + " {\n" + Array.from({ length: fields }, (_, i) => " string field_" + i).join("\n") + "\n}";
+      `${name} {\n${Array.from({ length: fields }, (_, i) => ` string field_${i}`).join("\n")}\n}`;
     const erSamples = [
-      "erDiagram\n" + entity("DEFAULT_RECORD") + "\nclassDef default fill:#0173B2,stroke:#000000,color:#FFFFFF",
-      "erDiagram\n" + entity("NAMED_RECORD:::green", 1) + "\nclassDef green fill:#28643C,color:#FFFFFF",
-      "erDiagram\n" + entity("DIRECT_RECORD") + "\nstyle DIRECT_RECORD fill:#604080,color:#FFFFFF",
-      "erDiagram\n" + entity("PLAIN_RECORD"),
-      "erDiagram\n" + entity("BORDER_RECORD:::border") + "\nclassDef border stroke:#a75400",
+      `erDiagram\n${entity("DEFAULT_RECORD")}\nclassDef default fill:#0173B2,stroke:#000000,color:#FFFFFF`,
+      `erDiagram\n${entity("NAMED_RECORD:::green", 1)}\nclassDef green fill:#28643C,color:#FFFFFF`,
+      `erDiagram\n${entity("DIRECT_RECORD")}\nstyle DIRECT_RECORD fill:#604080,color:#FFFFFF`,
+      `erDiagram\n${entity("PLAIN_RECORD")}`,
+      `erDiagram\n${entity("BORDER_RECORD:::border")}\nclassDef border stroke:#a75400`,
     ];
     await writeFile(
-      join(nested, "er-styles.md"),
-      "# ER style examples\n\n" + erSamples.map((value) => "```mermaid\n" + value + "\n```").join("\n\n")
+      nodePath.join(nested, "er-styles.md"),
+      `# ER style examples\n\n${erSamples.map((value) => `\`\`\`mermaid\n${value}\n\`\`\``).join("\n\n")}`
     );
     await writeFile(
-      join(nested, "mermaid-labels.md"),
+      nodePath.join(nested, "mermaid-labels.md"),
       '# Mermaid label typography\n\n```mermaid\nflowchart LR\nA["Default first line<br/>Default second line"] -->|Default edge| B["Explicit style"] --> C["ClassDef style"]\nstyle B color:#ffdd00,font-weight:400\nclassDef authored fill:#364152,color:#77ff99,font-weight:400\nclass C authored\n```\n\n```mermaid\njourney\n  title Default title\n  section Work\n    Start: 5: User\n```\n'
     );
     await writeFile(
-      join(nested, "copy.md"),
+      nodePath.join(nested, "copy.md"),
       '# Code examples\n\nInline `unaffected` code.\n\n```http\nGET /notes?x=1&y=2\n\t{"label":"<safe>"}\n```\n'
     );
     child = spawn(
@@ -283,12 +291,15 @@ async function run(binary) {
           );
         } else if (request.method === "POST" && request.url === "/edit-code") {
           await writeFile(
-            join(nested, "copy.md"),
+            nodePath.join(nested, "copy.md"),
             '# Code examples\n\nInline `unaffected` code.\n\n```json\n{\n\t"saved": "external update"\n}\n```\n'
           );
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-image") {
-          await writeFile(join(nested, "large.png"), png(EDITED_IMAGE_RED, EDITED_IMAGE_GREEN, EDITED_IMAGE_BLUE));
+          await writeFile(
+            nodePath.join(nested, "large.png"),
+            png(EDITED_IMAGE_RED, EDITED_IMAGE_GREEN, EDITED_IMAGE_BLUE)
+          );
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-diagram") {
           await writeFile(
@@ -299,12 +310,12 @@ async function run(binary) {
           );
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-mermaid-labels") {
-          const path = join(nested, "mermaid-labels.md");
+          const path = nodePath.join(nested, "mermaid-labels.md");
           const source = await readFile(path, "utf8");
           await writeFile(path, source.replace("Explicit style", "Externally updated style"));
           response.end("updated");
         } else if (request.method === "POST" && request.url === "/edit-prose") {
-          await writeFile(initial, (await readFile(initial, "utf8")) + "\nExternal sidebar-refresh marker.\n");
+          await writeFile(initial, `${await readFile(initial, "utf8")}\nExternal sidebar-refresh marker.\n`);
           response.end("updated");
         } else {
           response.writeHead(CONTROL_NOT_FOUND_STATUS);

@@ -24,12 +24,12 @@ export function validateFixture(info, fixture) {
   if (
     info.type !== "owned-media-viewer-browser-fixture" ||
     info.version !== 1 ||
-    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(info.runId) ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(info.runId) ||
     viewer.protocol !== "http:" ||
     viewer.hostname !== "127.0.0.1" ||
     Number(viewer.port) < FIXTURE_PORT_MIN ||
     Number(viewer.port) > FIXTURE_PORT_MAX ||
-    !/^\/v\/[0-9a-f]{64}\/$/.test(viewer.pathname) ||
+    !/^\/v\/[0-9a-f]{64}\/$/u.test(viewer.pathname) ||
     [...viewer.searchParams.keys()].length !== 1 ||
     viewer.searchParams.get("file") !== info.initialFile ||
     viewer.hash ||

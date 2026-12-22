@@ -106,7 +106,7 @@ export async function boot(host) {
     return element;
   }
   const finderDialog = requiredFinderDialog();
-  const apple = /Mac|iPhone|iPad|iPod/.test(host.navigator.platform);
+  const apple = /Mac|iPhone|iPad|iPod/u.test(host.navigator.platform);
   const editableTarget = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
   let sidebar = "shown";
   try {
@@ -381,7 +381,8 @@ export async function boot(host) {
     }
     try {
       if (!mermaid) {
-        mermaid = (await loadMermaid()).default;
+        const module = await loadMermaid();
+        mermaid = module.default;
       }
       if (disposed || revision !== generation) {
         return;
@@ -536,7 +537,7 @@ export async function boot(host) {
             link instanceof host.HTMLAnchorElement &&
             href !== null &&
             !link.hasAttribute("data-file") &&
-            /^https?:/i.test(href)
+            /^[hH][tT][tT][pP][sS]?:/u.test(href)
           ) {
             link.target = "_blank";
             link.rel = "noopener noreferrer";

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
@@ -26,8 +26,8 @@ const MAX_RETRY_WAIT_MS = 5000;
 const SIDEBAR_SCROLL_PX = 200;
 const DOCUMENT_SCROLL_PX = 500;
 
-const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const binary = join(repository, "build", "media-glance");
+const repository = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const binary = nodePath.join(repository, "build", "media-glance");
 // A 1 by 1 transparent PNG, enough for the viewer to treat the file as an image.
 const picture = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -40,9 +40,9 @@ const picture = Buffer.from(
  * @returns {Promise<{child: import("node:child_process").ChildProcessWithoutNullStreams, root: string, scratch: string, ready: unknown, stop: () => Promise<void>}>} The owned viewer.
  */
 async function watchViewer(files = {}) {
-  const scratch = await mkdtemp(join(tmpdir(), "media-glance-watch-"));
-  const root = join(scratch, "workspace");
-  const state = await mkdtemp(join(tmpdir(), "media-glance-watch-state-"));
+  const scratch = await mkdtemp(nodePath.join(tmpdir(), "media-glance-watch-"));
+  const root = nodePath.join(scratch, "workspace");
+  const state = await mkdtemp(nodePath.join(tmpdir(), "media-glance-watch-state-"));
   await mkdir(root);
   for (const [name, content] of Object.entries(files)) {
     await watchWrite({ root }, name, content);
@@ -86,8 +86,8 @@ async function watchViewer(files = {}) {
  * @returns {Promise<void>} When the file is written.
  */
 async function watchWrite(viewer, name, content) {
-  const target = join(viewer.root, name);
-  await mkdir(dirname(target), { recursive: true });
+  const target = nodePath.join(viewer.root, name);
+  await mkdir(nodePath.dirname(target), { recursive: true });
   await writeFile(target, content);
 }
 
@@ -146,7 +146,7 @@ test("behaviour watch: a watcher failure shows its message and the page reconnec
     await expect(status).toHaveText("Live");
     // The change is made while the folder is readable. Then the parent folder loses search permission,
     // so the next reconciliation of the watched root fails, and the reconnection attempts fail too.
-    await chmod(join(viewer.root, "notes.md"), OWNER_FILE_MODE);
+    await chmod(nodePath.join(viewer.root, "notes.md"), OWNER_FILE_MODE);
     await chmod(viewer.scratch, 0);
     await expect(status).toHaveText("Live update watcher failed; reconnecting", { timeout: 15_000 });
     const attempts = watchCount(sent, "api/events");

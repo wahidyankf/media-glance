@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 
 export { parseRenderReadiness } from "./owned-viewer-process.mjs";
@@ -24,10 +24,7 @@ const BINARY_GO_BYTES = Buffer.from("706b6720fffe0a", "hex");
  */
 const behaviourRenderKiB = (bytes, fill) => fill.repeat(bytes);
 const behaviourRenderHead = "package main\n//";
-const behaviourRenderExact =
-  behaviourRenderHead +
-  behaviourRenderKiB(EXACT_PREVIEW_KIB * BYTES_PER_KIB - behaviourRenderHead.length - 1, "x") +
-  "\n";
+const behaviourRenderExact = `${behaviourRenderHead}${behaviourRenderKiB(EXACT_PREVIEW_KIB * BYTES_PER_KIB - behaviourRenderHead.length - 1, "x")}\n`;
 
 export const behaviourRenderFiles = {
   "notes.md":
@@ -41,22 +38,10 @@ export const behaviourRenderFiles = {
     "[Plan](plan.md)\n\n[Bad](javascript:alert(1))\n\n[Mail](mailto:team@example.org)\n\n[Read over HTTP](http://docs.example.org/page)\n\n[Read over HTTPS](https://docs.example.org/page)\n\n![Remote](https://images.example.org/chart.png)\n",
   "main.go": 'package main\r\n\r\nfunc main() {\r\n\tprintln("hello")\r\n}\r\n',
   "exact.go": behaviourRenderExact,
-  "over.go": behaviourRenderExact + "x",
+  "over.go": `${behaviourRenderExact}x`,
   "binary.go": Buffer.from(BINARY_GO_BYTES),
   "fences.md": "```go\nfunc main() {}\n```\n\n```no-such-language\n<safe>\n```\n",
-  "budget.md":
-    FENCE +
-    "go\n" +
-    behaviourRenderKiB(FIRST_BUDGET_BLOCK_KIB * BYTES_PER_KIB, "a") +
-    "\n" +
-    FENCE +
-    "\n\n" +
-    FENCE +
-    "go\n" +
-    behaviourRenderKiB(SECOND_BUDGET_BLOCK_KIB * BYTES_PER_KIB, "b") +
-    "\n" +
-    FENCE +
-    "\n",
+  "budget.md": `${FENCE}go\n${behaviourRenderKiB(FIRST_BUDGET_BLOCK_KIB * BYTES_PER_KIB, "a")}\n${FENCE}\n\n${FENCE}go\n${behaviourRenderKiB(SECOND_BUDGET_BLOCK_KIB * BYTES_PER_KIB, "b")}\n${FENCE}\n`,
   "copy.md": '```http\nGET /notes?x=1&y=2\n\t{"label":"<safe>"}\n```\n',
   "notes.txt": "plain notes\n\tindented line\n",
   "inline.md": "Inline `code` here.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
@@ -76,11 +61,11 @@ export const behaviourRenderFiles = {
  * @param {{binary?: string, scratchBase?: string, onSpawn?: (child: import("node:child_process").ChildProcessWithoutNullStreams) => void}} [options]
  */
 export async function behaviourRenderStart(files = behaviourRenderFiles, options = {}) {
-  const scratchBase = options.scratchBase ?? resolve("test-results");
+  const scratchBase = options.scratchBase ?? nodePath.resolve("test-results");
   await mkdir(scratchBase, { recursive: true });
-  const scratch = await mkdtemp(join(scratchBase, "behaviour-render-"));
-  const root = join(scratch, "workspace");
-  const state = join(scratch, "state");
+  const scratch = await mkdtemp(nodePath.join(scratchBase, "behaviour-render-"));
+  const root = nodePath.join(scratch, "workspace");
+  const state = nodePath.join(scratch, "state");
   /** @type {ReturnType<typeof createOwnedViewerProcess> | undefined} */
   let owned;
   const cleanup = async () => {
@@ -109,12 +94,12 @@ export async function behaviourRenderStart(files = behaviourRenderFiles, options
     await mkdir(root, { recursive: true });
     await mkdir(state, { recursive: true });
     for (const [name, content] of Object.entries(files)) {
-      const path = join(root, name);
-      await mkdir(dirname(path), { recursive: true });
+      const path = nodePath.join(root, name);
+      await mkdir(nodePath.dirname(path), { recursive: true });
       await writeFile(path, content);
     }
-    const initial = await realpath(join(root, "no-diagram.md"));
-    const executable = options.binary ?? resolve("build/media-glance");
+    const initial = await realpath(nodePath.join(root, "no-diagram.md"));
+    const executable = options.binary ?? nodePath.resolve("build/media-glance");
     owned = createOwnedViewerProcess({
       args: [
         "serve",

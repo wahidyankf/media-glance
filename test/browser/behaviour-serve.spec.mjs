@@ -1,6 +1,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { expect, test } from "@playwright/test";
 import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
 
@@ -24,14 +24,14 @@ test("the browser opens the initial file that the ready record selects", async (
 
 // @scenario specs/behaviours/command-line.feature: Serve selects README.md when the initial file is not usable
 test("the browser opens README.md when the initial file is not usable", async ({ page }) => {
-  const outside = await mkdtemp(join(tmpdir(), "goa-outside-"));
-  await writeFile(join(outside, "notes.md"), "# Outside\n");
+  const outside = await mkdtemp(nodePath.join(tmpdir(), "goa-outside-"));
+  await writeFile(nodePath.join(outside, "notes.md"), "# Outside\n");
   const rows = [
     { condition: "no initial file", dirs: [], initial: "" },
     {
       condition: "a regular file outside the workspace",
       dirs: [],
-      initial: join(outside, "notes.md"),
+      initial: nodePath.join(outside, "notes.md"),
     },
     {
       condition: "a directory inside the workspace",
@@ -89,7 +89,8 @@ test("closing the browser tab leaves the server answering", async ({ browser, re
     await page.goto(server.ready.url);
     await expect(page.locator(".document")).toContainText("Notes");
     await context.close();
-    expect((await request.get(goaAt(server.ready, "api/info"))).status()).toBe(HTTP_OK);
+    const infoResponse = await request.get(goaAt(server.ready, "api/info"));
+    expect(infoResponse.status()).toBe(HTTP_OK);
   } finally {
     expect(await server.stop()).toBe(0);
   }

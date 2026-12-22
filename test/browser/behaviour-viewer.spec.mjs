@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import nodePath from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, test } from "@playwright/test";
@@ -44,7 +44,7 @@ function suppressInitialOpen() {
  * @returns {Promise<{viewer: URL, close: () => Promise<void>}>} The owned browser session.
  */
 async function behaviourSession(request) {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   let ready;
   try {
     ready = await fixture.ready;
@@ -52,7 +52,8 @@ async function behaviourSession(request) {
     await fixture.stop();
     throw error;
   }
-  const info = await (await request.get(new URL("info", ready.fixtureUrl).href)).json();
+  const response = await request.get(new URL("info", ready.fixtureUrl).href);
+  const info = await response.json();
   return {
     viewer: new URL(info.viewerUrl),
     async close() {
@@ -86,8 +87,9 @@ function behaviourAt(session, file, hash = "") {
  * @returns {Promise<string>} The workspace root path.
  */
 async function behaviourRoot(request, session) {
+  const response = await request.get(new URL("api/info", session.viewer).href);
   /** @type {unknown} */
-  const info = await (await request.get(new URL("api/info", session.viewer).href)).json();
+  const info = await response.json();
   if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string") {
     throw new Error("Expected workspace root in viewer information");
   }
@@ -99,7 +101,7 @@ async function behaviourRoot(request, session) {
  * @returns {{red: number, green: number, blue: number}} The RGB colour components.
  */
 function behaviourRgb(color) {
-  const values = color.match(/\d+/g);
+  const values = color.match(/\d+/gu);
   if (!values) {
     throw new Error("Expected RGB components");
   }

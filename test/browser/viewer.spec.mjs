@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import nodePath from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, test } from "@playwright/test";
@@ -92,7 +92,7 @@ test("fixture information requires a loopback viewer URL", async ({ page }) => {
 });
 
 test("focused workspace media, external saves, zoom and lifecycle", async ({ page }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   const watchdog = setTimeout(() => fixture.child.kill("SIGTERM"), FIXTURE_WATCHDOG_MS);
   try {
     const ready = await fixture.ready;
@@ -111,7 +111,7 @@ test("external Markdown links open safe new contexts while local navigation stay
   page,
   context,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   /** @type {string[]} */
   const referrers = [];
   await context.route("https://example.test/**", async (route) => {
@@ -166,7 +166,7 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
   page,
   context,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   await page.emulateMedia({ colorScheme: "dark" });
   try {
     const ready = await fixture.ready;
@@ -319,7 +319,7 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       throw new Error("Expected diagram zoom text");
     }
     await diagram.getByRole("button", { exact: true, name: "Expand Mermaid diagram" }).click();
-    await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/ })).toHaveCount(0);
+    await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/u })).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog")).toBeVisible();
     await expect(page.locator(".media-dialog output")).toHaveText(diagramZoom);
@@ -327,7 +327,7 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
     await expect(page.locator(".media-dialog")).toContainText("externally_updated_field");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog output")).toHaveText(diagramZoom);
-    await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/ })).toHaveCount(0);
+    await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/u })).toHaveCount(0);
     await page.locator(".media-dialog").getByRole("button", { exact: true, name: "Close expanded view" }).click();
     await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -339,7 +339,7 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
 });
 
 test("sidebar toggle hides the explorer, keeps document scroll, and persists across reloads", async ({ page }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);
@@ -404,7 +404,7 @@ test("sidebar toggle hides the explorer, keeps document scroll, and persists acr
 test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll, and survives reloads and collapse", async ({
   page,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);
@@ -483,7 +483,7 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
 
 // @scenario specs/behaviours/mermaid.feature: An explicit fill on an ER entity applies to every attribute row
 test("explicit ER fills and label colors remain readable while unstyled rows keep theme stripes", async ({ page }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   await page.emulateMedia({ colorScheme: "light" });
   try {
     const ready = await fixture.ready;
@@ -687,7 +687,7 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
   page,
   context,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);
@@ -793,7 +793,7 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
 test("file finder searches closed folders, supports repeat searches, and stacks over expanded diagrams", async ({
   page,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);
@@ -814,7 +814,7 @@ test("file finder searches closed folders, supports repeat searches, and stacks 
     await searchButton.click();
     await expect(dialog).toBeVisible();
     await expect(query).toBeFocused();
-    await expect(page.getByRole("status").filter({ hasText: /type/i })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /type/iu })).toBeVisible();
 
     await query.fill("hello");
     const goResult = page.getByRole("option").filter({ hasText: "zz-selected/nested/hello.go" });
@@ -869,7 +869,7 @@ test("file finder searches closed folders, supports repeat searches, and stacks 
 });
 
 test("Mermaid defaults use strong theme labels and keep authored styles and multiline labels", async ({ page }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);
@@ -880,7 +880,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
     const defaultLabel = page.locator(".mermaid .nodeLabel").filter({ hasText: "Default first line" });
     await expect(defaultLabel).toBeVisible();
     const renderedStyles = await page.locator(".mermaid svg style").first().textContent();
-    expect(renderedStyles).toMatch(/\.nodeLabel[^}]*font-weight:600/);
+    expect(renderedStyles).toMatch(/\.nodeLabel[^}]*font-weight:600/u);
     await expect
       .poll(() =>
         defaultLabel.evaluate((label) => {
@@ -950,7 +950,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
 });
 
 test("fenced code copy preserves exact text and refreshes after outside saves", async ({ page, context }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   try {
     const ready = await fixture.ready;
@@ -1024,7 +1024,7 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
 });
 
 test("bundled free fonts load offline for prose, controls, code, Mermaid and native MathML", async ({ page }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   /** @type {string[]} */
   const outbound = [];
   await page.route("**/*", (route) => {
@@ -1121,7 +1121,8 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
     }
     await expect(page.locator(".media-dialog [data-theme-control]")).toHaveCount(0);
     await page.getByRole("button", { exact: true, name: "Close expanded view" }).click();
-    expect((await geometry(".mermaid svg")).labels).toEqual(ordinary.labels);
+    const restored = await geometry(".mermaid svg");
+    expect(restored.labels).toEqual(ordinary.labels);
     expect(outbound).toEqual([]);
   } finally {
     const stopped = await fixture.stop();
@@ -1131,7 +1132,7 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
 });
 
 test("native MathML readiness survives an initial SSE refresh between renders", async ({ page }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);
@@ -1237,7 +1238,7 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
 });
 
 test("downloaded images are not ready until their fit callbacks have applied", async ({ page }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     await page.goto(ready.fixtureUrl);
@@ -1375,7 +1376,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
 test("Ctrl+O and Ctrl+I step through opened files, drop forward entries after a new visit, and yield to the finder", async ({
   page,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);

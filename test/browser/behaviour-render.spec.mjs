@@ -54,7 +54,7 @@ test.describe("behaviour render: notes.md and guide.markdown show their headings
     test(`${file} renders ${heading}`, async ({ page }) => {
       await page.goto(behaviourRenderAddress(file));
       await expect(page.getByRole("heading", { exact: true, name: heading })).toBeVisible();
-      await expect(page.locator("article")).not.toContainText("# " + heading);
+      await expect(page.locator("article")).not.toContainText(`# ${heading}`);
     });
   }
 });

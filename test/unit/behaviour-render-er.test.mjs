@@ -76,7 +76,7 @@ Object.assign(globalThis, {
   getComputedStyle: behaviourRenderErWindow.getComputedStyle.bind(behaviourRenderErWindow),
 });
 
-const behaviourRenderErMermaid = (await import("#web/vendor/mermaid.esm.min.mjs")).default;
+const { default: behaviourRenderErMermaid } = await import("#web/vendor/mermaid.esm.min.mjs");
 behaviourRenderErMermaid.initialize({
   securityLevel: "strict",
   startOnLoad: false,

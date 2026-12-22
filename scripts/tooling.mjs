@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 import { checked } from "./command.mjs";
 import { inventory } from "./coverage.mjs";
 import { parseGateArgs, runSurface, runTarget } from "./gate-runner.mjs";
@@ -51,7 +51,7 @@ function vendorPins(pkg) {
  */
 export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync }) {
   /** @type {unknown} */
-  const pkg = JSON.parse(io.readFileSync(join(root, "package.json"), "utf8"));
+  const pkg = JSON.parse(io.readFileSync(nodePath.join(root, "package.json"), "utf8"));
   const versions = vendorPins(pkg);
   /** @type {Array<[string, string]>} */
   const pins = [
@@ -60,44 +60,47 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
   ];
   for (const [name, pin] of pins) {
     /** @type {unknown} */
-    const installed = JSON.parse(io.readFileSync(join(root, "node_modules", name, "package.json"), "utf8"));
+    const installed = JSON.parse(io.readFileSync(nodePath.join(root, "node_modules", name, "package.json"), "utf8"));
     if (typeof installed !== "object" || installed === null || !("version" in installed) || installed.version !== pin) {
       throw new Error(`${name} version does not match its exact pin`);
     }
   }
-  const source = join(root, "node_modules/mermaid/dist");
-  const output = join(root, "web/vendor");
-  io.writeFileSync(join(root, "node_modules/go.mod"), "module media-glance-vendor\ngo 1.26\n");
-  const math = io.readFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "utf8");
+  const source = nodePath.join(root, "node_modules/mermaid/dist");
+  const output = nodePath.join(root, "web/vendor");
+  io.writeFileSync(nodePath.join(root, "node_modules/go.mod"), "module media-glance-vendor\ngo 1.26\n");
+  const math = io.readFileSync(nodePath.join(root, "node_modules/katex/dist/katex.mjs"), "utf8");
   if (!math.includes(`var version = "${versions.katex}"`)) {
     throw new Error("Patched KaTeX version marker missing");
   }
   const chunk = "katex-C5OPUE3Q.mjs";
-  if (!io.readdirSync(join(source, "chunks/mermaid.esm.min")).includes(chunk)) {
+  if (!io.readdirSync(nodePath.join(source, "chunks/mermaid.esm.min")).includes(chunk)) {
     throw new Error("Expected Mermaid math chunk changed; inspect upstream graph before updating");
   }
   io.rmSync(output, { recursive: true, force: true });
   io.mkdirSync(output, { recursive: true });
-  io.cpSync(join(source, "mermaid.esm.min.mjs"), join(output, "mermaid.esm.min.mjs"));
-  io.writeFileSync(join(output, "mermaid.esm.min.d.mts"), `export { default } from "mermaid";\n`);
-  io.mkdirSync(join(output, "chunks/mermaid.esm.min"), { recursive: true });
-  for (const name of io.readdirSync(join(source, "chunks/mermaid.esm.min"))) {
+  io.cpSync(nodePath.join(source, "mermaid.esm.min.mjs"), nodePath.join(output, "mermaid.esm.min.mjs"));
+  io.writeFileSync(nodePath.join(output, "mermaid.esm.min.d.mts"), `export { default } from "mermaid";\n`);
+  io.mkdirSync(nodePath.join(output, "chunks/mermaid.esm.min"), { recursive: true });
+  for (const name of io.readdirSync(nodePath.join(source, "chunks/mermaid.esm.min"))) {
     if (name.endsWith(".mjs")) {
-      io.cpSync(join(source, "chunks/mermaid.esm.min", name), join(output, "chunks/mermaid.esm.min", name));
+      io.cpSync(
+        nodePath.join(source, "chunks/mermaid.esm.min", name),
+        nodePath.join(output, "chunks/mermaid.esm.min", name)
+      );
     }
   }
-  io.writeFileSync(join(output, "chunks/mermaid.esm.min", chunk), math);
+  io.writeFileSync(nodePath.join(output, "chunks/mermaid.esm.min", chunk), math);
   // Mermaid 11.16.1 ER rows discard explicit class/node fill on odd stripes.
   // Only an authored fill bypasses the normal theme’s alternating backgrounds.
   const erChunk = "chunk-NLANEA3F.mjs";
-  const er = io.readFileSync(join(source, "chunks/mermaid.esm.min", erChunk), "utf8");
+  const er = io.readFileSync(nodePath.join(source, "chunks/mermaid.esm.min", erChunk), "utf8");
   const expression = "fill:at?o:f,stroke:i";
   const expectedSplitParts = 2;
   if (er.split(expression).length !== expectedSplitParts) {
     throw new Error("ER renderer compatibility input changed; inspect upstream before updating");
   }
   io.writeFileSync(
-    join(output, "chunks/mermaid.esm.min", erChunk),
+    nodePath.join(output, "chunks/mermaid.esm.min", erChunk),
     er.replace(expression, "fill:/(^|;)fill:/.test(g)?O.fill:at?o:f,stroke:i")
   );
 }
@@ -111,7 +114,7 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
 export function build(root, run = spawnSync, platform = process.platform, arch = process.arch, env = process.env) {
   checked(
     "go",
-    ["build", "-trimpath", "-o", join(root, "build/media-glance"), "."],
+    ["build", "-trimpath", "-o", nodePath.join(root, "build/media-glance"), "."],
     {
       cwd: root,
       env: {
@@ -133,7 +136,7 @@ export function build(root, run = spawnSync, platform = process.platform, arch =
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function release(root, run = spawnSync, io = { readFileSync, writeFileSync, mkdirSync }, env = process.env) {
-  const destination = join(root, "dist");
+  const destination = nodePath.join(root, "dist");
   io.mkdirSync(destination, { recursive: true });
   let manifest = "";
   for (const target of targets) {
@@ -141,7 +144,7 @@ export function release(root, run = spawnSync, io = { readFileSync, writeFileSyn
     const name = `media-glance_${version}_${target}`;
     checked(
       "go",
-      ["build", "-trimpath", "-ldflags=-s -w", "-o", join(destination, name), "."],
+      ["build", "-trimpath", "-ldflags=-s -w", "-o", nodePath.join(destination, name), "."],
       {
         cwd: root,
         env: {
@@ -155,13 +158,13 @@ export function release(root, run = spawnSync, io = { readFileSync, writeFileSyn
       run
     );
     const digest = createHash("sha256")
-      .update(io.readFileSync(join(destination, name)))
+      .update(io.readFileSync(nodePath.join(destination, name)))
       .digest("hex");
     const line = `${digest}  ${name}\n`;
     manifest += line;
-    io.writeFileSync(join(destination, `${name}.sha256`), line);
+    io.writeFileSync(nodePath.join(destination, `${name}.sha256`), line);
   }
-  io.writeFileSync(join(destination, "checksums.txt"), manifest);
+  io.writeFileSync(nodePath.join(destination, "checksums.txt"), manifest);
 }
 
 /**
@@ -267,7 +270,7 @@ export function dispatch(
     if (!io.mkdirSync) {
       throw new TypeError("io.mkdirSync is not a function");
     }
-    io.mkdirSync(join(root, "build"), { recursive: true });
+    io.mkdirSync(nodePath.join(root, "build"), { recursive: true });
     return build(root, run, host.platform, host.arch, host.env);
   }
   if (command === "release") {
@@ -287,8 +290,8 @@ export function dispatch(
   if (command === "hermetic-scan") {
     const code = runScan(
       {
-        readText: (path) => fsIo.readFileSync(join(root, path), "utf8"),
-        listDir: (directory) => fsIo.readdirSync(join(root, directory)),
+        readText: (path) => fsIo.readFileSync(nodePath.join(root, path), "utf8"),
+        listDir: (directory) => fsIo.readdirSync(nodePath.join(root, directory)),
       },
       out
     );
@@ -307,7 +310,7 @@ export function dispatch(
     return exec("pnpm", ["exec", "playwright", "install", "--with-deps", "chromium"], {
       env: {
         ...host.env,
-        PLAYWRIGHT_BROWSERS_PATH: join(root, ".deps/playwright"),
+        PLAYWRIGHT_BROWSERS_PATH: nodePath.join(root, ".deps/playwright"),
         PLAYWRIGHT_SKIP_BROWSER_GC: "1",
       },
     });
@@ -331,7 +334,7 @@ export function main(args, root, options = {}) {
     }
     return {
       code: 0,
-      result: dispatch(command, resolve(root), options.run, options.io, options.now, undefined, rest),
+      result: dispatch(command, nodePath.resolve(root), options.run, options.io, options.now, undefined, rest),
     };
   } catch (error) {
     let message = "Unexpected error";

@@ -107,8 +107,10 @@ void test("a Pi session start runs the generator within its time limit", async (
 void test("a Pi session start shows the generator's warning only with a UI", async () => {
   /** @type {[Error | null, string, string]} */
   const warned = [new Error("exit"), "", "warning: stale\n"];
-  assert.deepEqual((await startPi(warned, true)).notes, [["warning: stale", "warning"]]);
-  assert.deepEqual((await startPi(warned, false)).notes, []);
+  const withUi = await startPi(warned, true);
+  assert.deepEqual(withUi.notes, [["warning: stale", "warning"]]);
+  const withoutUi = await startPi(warned, false);
+  assert.deepEqual(withoutUi.notes, []);
 });
 
 // Judge one call through the guard, with the given module loader.
@@ -277,7 +279,8 @@ void test("OpenCode warns with the generator's words, else the run's error", asy
     [[null, "", ""], []],
   ];
   for (const [answer, warnings] of cases) {
-    assert.deepEqual((await load({ answer })).warnings, warnings);
+    const loaded = await load({ answer });
+    assert.deepEqual(loaded.warnings, warnings);
   }
 });
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 import test from "node:test";
 import { build, checkCoverage, checked, dispatch, inventory, main, release, vendor } from "#scripts/tooling.mjs";
 import { memoryFs } from "./memory-fs.mjs";
@@ -62,15 +62,15 @@ function source(fs, root) {
     ".pi/extensions",
     ".opencode/plugins",
   ]) {
-    fs.mkdirSync(join(root, dir), { recursive: true });
+    fs.mkdirSync(nodePath.join(root, dir), { recursive: true });
   }
-  fs.writeFileSync(join(root, "web/app.js"), "");
-  fs.writeFileSync(join(root, "scripts/tool.mjs"), "");
-  fs.writeFileSync(join(root, ".pi/extensions/guard.js"), "");
-  fs.writeFileSync(join(root, ".opencode/plugins/session.ts"), "");
-  fs.writeFileSync(join(root, "lua/init.lua"), "");
-  fs.writeFileSync(join(root, "main.go"), "");
-  fs.writeFileSync(join(root, "main_test.go"), "");
+  fs.writeFileSync(nodePath.join(root, "web/app.js"), "");
+  fs.writeFileSync(nodePath.join(root, "scripts/tool.mjs"), "");
+  fs.writeFileSync(nodePath.join(root, ".pi/extensions/guard.js"), "");
+  fs.writeFileSync(nodePath.join(root, ".opencode/plugins/session.ts"), "");
+  fs.writeFileSync(nodePath.join(root, "lua/init.lua"), "");
+  fs.writeFileSync(nodePath.join(root, "main.go"), "");
+  fs.writeFileSync(nodePath.join(root, "main_test.go"), "");
 }
 /**
  * @param {ReturnType<typeof memoryFs>} fs
@@ -78,29 +78,29 @@ function source(fs, root) {
  * @param {{go?: string, lua?: unknown, js?: unknown}} [alter]
  */
 function reports(fs, root, alter = {}) {
-  fs.mkdirSync(join(root, ".coverage/js"), { recursive: true });
+  fs.mkdirSync(nodePath.join(root, ".coverage/js"), { recursive: true });
   fs.writeFileSync(
-    join(root, ".coverage/go.out"),
+    nodePath.join(root, ".coverage/go.out"),
     alter.go ?? "mode: set\ngithub.com/wahidyankf/media-glance/main.go:1.1,1.2 100 1\n"
   );
   fs.writeFileSync(
-    join(root, ".coverage/lua.json"),
+    nodePath.join(root, ".coverage/lua.json"),
     JSON.stringify(alter.lua ?? { files: { "lua/init.lua": { covered: 99, total: 100 } } })
   );
   fs.writeFileSync(
-    join(root, ".coverage/js/coverage-summary.json"),
+    nodePath.join(root, ".coverage/js/coverage-summary.json"),
     JSON.stringify(
       alter.js ?? {
         total: {},
-        [join(root, "web/app.js")]: { lines: { covered: 99, total: 100 } },
-        [join(root, "scripts/tool.mjs")]: {
+        [nodePath.join(root, "web/app.js")]: { lines: { covered: 99, total: 100 } },
+        [nodePath.join(root, "scripts/tool.mjs")]: {
           lines: { covered: 100, total: 100 },
         },
         // Present with no lines, so the totals each case asserts stay its own.
-        [join(root, ".pi/extensions/guard.js")]: {
+        [nodePath.join(root, ".pi/extensions/guard.js")]: {
           lines: { covered: 0, total: 0 },
         },
-        [join(root, ".opencode/plugins/session.ts")]: {
+        [nodePath.join(root, ".opencode/plugins/session.ts")]: {
           lines: { covered: 0, total: 0 },
         },
       }
@@ -114,28 +114,28 @@ function reports(fs, root, alter = {}) {
 function vendorFixture(fs, root) {
   source(fs, root);
   fs.writeFileSync(
-    join(root, "package.json"),
+    nodePath.join(root, "package.json"),
     JSON.stringify({
       devDependencies: { katex: "0.18.3", mermaid: "11.16.1" },
     })
   );
   for (const name of ["mermaid", "katex"]) {
-    fs.mkdirSync(join(root, "node_modules", name, "dist"), { recursive: true });
+    fs.mkdirSync(nodePath.join(root, "node_modules", name, "dist"), { recursive: true });
     fs.writeFileSync(
-      join(root, "node_modules", name, "package.json"),
+      nodePath.join(root, "node_modules", name, "package.json"),
       JSON.stringify({ version: name === "mermaid" ? "11.16.1" : "0.18.3" })
     );
   }
-  fs.mkdirSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min"), {
+  fs.mkdirSync(nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min"), {
     recursive: true,
   });
-  fs.writeFileSync(join(root, "node_modules/mermaid/dist/mermaid.esm.min.mjs"), "graph");
-  fs.writeFileSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"), "old");
+  fs.writeFileSync(nodePath.join(root, "node_modules/mermaid/dist/mermaid.esm.min.mjs"), "graph");
+  fs.writeFileSync(nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"), "old");
   fs.writeFileSync(
-    join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs"),
+    nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs"),
     "fixture row expression fill:at?o:f,stroke:i"
   );
-  fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
+  fs.writeFileSync(nodePath.join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
 }
 
 void test("coverage uses raw independent metrics and rejects every language below threshold", () =>
@@ -170,7 +170,7 @@ void test("coverage uses raw independent metrics and rejects every language belo
                 },
               };
       reports(fs, root, bad);
-      assert.throws(() => checkCoverage(root, 0, fs), new RegExp(lang + " coverage below", "u"));
+      assert.throws(() => checkCoverage(root, 0, fs), new RegExp(`${lang} coverage below`, "u"));
     }
   }));
 void test("harness bindings are part of the JavaScript coverage inventory", () =>
@@ -215,18 +215,18 @@ void test("coverage rejects stale, missing, malformed, zero and unloaded reports
     });
     assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/u);
     reports(fs, root);
-    fs.writeFileSync(join(root, "web/unloaded.js"), "");
+    fs.writeFileSync(nodePath.join(root, "web/unloaded.js"), "");
     assert.throws(() => checkCoverage(root, 0, fs), /inventory/u);
-    fs.rmSync(join(root, ".coverage/go.out"));
+    fs.rmSync(nodePath.join(root, ".coverage/go.out"));
     assert.throws(() => checkCoverage(root, 0, fs), /ENOENT/u);
   }));
 void test("inventory is recursive and ignores generated vendor; subprocesses fail closed", () =>
   scratch((root, fs) => {
     source(fs, root);
-    fs.mkdirSync(join(root, "web/vendor"));
-    fs.writeFileSync(join(root, "web/vendor/upstream.js"), "");
-    fs.mkdirSync(join(root, "web/nested"));
-    fs.writeFileSync(join(root, "web/nested/other.js"), "");
+    fs.mkdirSync(nodePath.join(root, "web/vendor"));
+    fs.writeFileSync(nodePath.join(root, "web/vendor/upstream.js"), "");
+    fs.mkdirSync(nodePath.join(root, "web/nested"));
+    fs.writeFileSync(nodePath.join(root, "web/nested/other.js"), "");
     assert.deepEqual(inventory(root, "web", /\.js$/u, fs), ["web/app.js", "web/nested/other.js"]);
     assert.equal(checked("x", [], {}, ok).status, 0);
     assert.throws(() => checked("x", [], {}, () => ({ error: new Error("spawn") })), /spawn/u);
@@ -237,7 +237,7 @@ void test("vendor command stages the pinned Mermaid declarations", () =>
     vendorFixture(fs, root);
     dispatch("vendor", root, noSubprocess, dispatchIo(fs, {}), clock);
     assert.equal(
-      fs.readFileSync(join(root, "web/vendor/mermaid.esm.min.d.mts"), "utf8"),
+      fs.readFileSync(nodePath.join(root, "web/vendor/mermaid.esm.min.d.mts"), "utf8"),
       'export { default } from "mermaid";\n'
     );
   }));
@@ -252,51 +252,54 @@ void test("vendor stages only the selected Mermaid graph with patched exact KaTe
     ) => {
       vendorFixture(fs, root);
       fs.writeFileSync(
-        join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/debug.mjs.map"),
+        nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/debug.mjs.map"),
         "large source map"
       );
       vendor(root, fs);
       assert.equal(
-        fs.readFileSync(join(root, "web/vendor/mermaid.esm.min.d.mts"), "utf8"),
+        fs.readFileSync(nodePath.join(root, "web/vendor/mermaid.esm.min.d.mts"), "utf8"),
         `export { default } from "mermaid";\n`
       );
-      assert.throws(() => fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/debug.mjs.map")), /ENOENT/u);
+      assert.throws(
+        () => fs.readFileSync(nodePath.join(root, "web/vendor/chunks/mermaid.esm.min/debug.mjs.map")),
+        /ENOENT/u
+      );
       assert.equal(
-        fs.readFileSync(join(root, "web/vendor/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"), "utf8"),
+        fs.readFileSync(nodePath.join(root, "web/vendor/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"), "utf8"),
         'var version = "0.18.3";'
       );
-      fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.0.0"}');
+      fs.writeFileSync(nodePath.join(root, "node_modules/katex/package.json"), '{"version":"0.0.0"}');
       assert.throws(() => vendor(root, fs), /exact pin/u);
-      fs.writeFileSync(join(root, "node_modules/katex/package.json"), '{"version":"0.18.3"}');
-      fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "wrong");
+      fs.writeFileSync(nodePath.join(root, "node_modules/katex/package.json"), '{"version":"0.18.3"}');
+      fs.writeFileSync(nodePath.join(root, "node_modules/katex/dist/katex.mjs"), "wrong");
       assert.throws(() => vendor(root, fs), /marker/u);
-      fs.writeFileSync(join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
-      fs.rmSync(join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"));
+      fs.writeFileSync(nodePath.join(root, "node_modules/katex/dist/katex.mjs"), 'var version = "0.18.3";');
+      fs.rmSync(nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/katex-C5OPUE3Q.mjs"));
       assert.throws(() => vendor(root, fs), /chunk changed/u);
     }
   ));
 await test("vendor rejects missing or non-string package versions", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
-    const manifest = join(root, "package.json");
+    const manifest = nodePath.join(root, "package.json");
     for (const invalid of [null, {}, { devDependencies: null }, { devDependencies: {} }]) {
       fs.writeFileSync(manifest, JSON.stringify(invalid));
       assert.throws(() => vendor(root, fs), /invalid vendor dependency pins/iu);
     }
     fs.writeFileSync(manifest, JSON.stringify({ devDependencies: { katex: "0.18.3", mermaid: false } }));
-    fs.writeFileSync(join(root, "node_modules/mermaid/package.json"), JSON.stringify({ version: false }));
+    fs.writeFileSync(nodePath.join(root, "node_modules/mermaid/package.json"), JSON.stringify({ version: false }));
     assert.throws(() => vendor(root, fs), /invalid vendor dependency pins/iu);
     fs.writeFileSync(manifest, JSON.stringify({ devDependencies: { katex: "0.18.3", mermaid: "11.16.1" } }));
     for (const invalid of [null, {}, { version: false }, { version: "wrong" }]) {
-      fs.writeFileSync(join(root, "node_modules/mermaid/package.json"), JSON.stringify(invalid));
+      fs.writeFileSync(nodePath.join(root, "node_modules/mermaid/package.json"), JSON.stringify(invalid));
       assert.throws(() => vendor(root, fs), /exact pin/u);
     }
   }));
 void test("ER compatibility staging preserves explicit fill and refuses missing or drifted renderer input", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
-    const source = join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
-    const output = join(root, "web/vendor/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
+    const source = nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
+    const output = nodePath.join(root, "web/vendor/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
     vendor(root, fs);
     assert.match(fs.readFileSync(output, "utf8"), /fill:\/\(\^\|;\)fill:\/\.test\(g\)\?O\.fill:at\?o:f,stroke:i/u);
     assert.match(fs.readFileSync(source, "utf8"), /fill:at\?o:f,stroke:i/u);
@@ -321,7 +324,7 @@ void test("source and release builds select targets, checksums and stop on build
       }
       return { status: 0 };
     };
-    fs.mkdirSync(join(root, "build"));
+    fs.mkdirSync(nodePath.join(root, "build"));
     build(root, run, "darwin", "x64", {});
     build(root, run, "linux", "arm64", {});
     release(root, run, fs, {});
@@ -330,7 +333,7 @@ void test("source and release builds select targets, checksums and stop on build
     assert.ok(linux?.opts.env);
     assert.equal(darwin.opts.env.GOARCH, "amd64");
     assert.equal(linux.opts.env.GOARCH, "arm64");
-    const checksums = fs.readFileSync(join(root, "dist/checksums.txt"), "utf8");
+    const checksums = fs.readFileSync(nodePath.join(root, "dist/checksums.txt"), "utf8");
     assert.equal(checksums.trim().split("\n").length, EXPECTED_RELEASE_ARCHIVES);
     assert.match(checksums, /media-glance_v0\.6\.0_linux_arm64/u);
     assert.throws(() => release(root, () => ({ status: 3 }), fs, {}), /exited 3/u);
@@ -467,7 +470,7 @@ void test("test targets run their entries in order with fresh reports and refuse
     let installed = false;
     dispatch("tools", root, run, io, clock, () => {
       installed = true;
-      return join(root, ".deps");
+      return nodePath.join(root, ".deps");
     });
     assert.ok(installed);
     /** @type {string[]} */
@@ -518,7 +521,7 @@ void test("Go coverage merges duplicated package blocks and rejects inconsistent
     source(fs, root);
     const row = "github.com/wahidyankf/media-glance/main.go:1.1,1.2";
     reports(fs, root, {
-      go: "mode: set\n" + row + " 100 0\n" + row + " 100 1\n",
+      go: `mode: set\n${row} 100 0\n${row} 100 1\n`,
     });
     assert.deepEqual(checkCoverage(root, 0, fs).go, {
       covered: 100,
@@ -526,7 +529,7 @@ void test("Go coverage merges duplicated package blocks and rejects inconsistent
       total: 100,
     });
     reports(fs, root, {
-      go: "mode: set\n" + row + " 100 0\n" + row + " 99 1\n",
+      go: `mode: set\n${row} 100 0\n${row} 99 1\n`,
     });
     assert.throws(() => checkCoverage(root, 0, fs), /Inconsistent/u);
     reports(fs, root, { go: "mode: invalid\n" });
@@ -593,7 +596,7 @@ void test("build, release, and browser install dispatch their commands", () =>
     const install = calls.find((call) => call.args.includes("install"));
     assert.ok(install?.opts.env);
     assert.equal(install.command, "pnpm");
-    assert.equal(install.opts.env.PLAYWRIGHT_BROWSERS_PATH, join(root, ".deps/playwright"));
+    assert.equal(install.opts.env.PLAYWRIGHT_BROWSERS_PATH, nodePath.join(root, ".deps/playwright"));
   }));
 
 void test("hermetic-scan runs the scan over the repository and fails on a finding", () => {
@@ -616,7 +619,7 @@ void test("hermetic-scan runs the scan over the repository and fails on a findin
   const io = (files) => {
     const fs = memoryFs();
     for (const [path, content] of Object.entries(files)) {
-      fs.mkdirSync(dirname(path), { recursive: true });
+      fs.mkdirSync(nodePath.dirname(path), { recursive: true });
       fs.writeFileSync(path, content);
     }
     return dispatchIo(fs, {

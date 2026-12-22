@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
@@ -27,8 +27,8 @@ function directiveSources(policy, name) {
   const found = policy
     .split(";")
     .map((part) => part.trim())
-    .find((part) => part.split(/\s+/)[0] === name);
-  return found ? found.split(/\s+/).slice(1) : [];
+    .find((part) => part.split(/\s+/u)[0] === name);
+  return found ? found.split(/\s+/u).slice(1) : [];
 }
 
 /** @param {Record<string, string>} headers */
@@ -94,8 +94,10 @@ test("requests outside the access token path are not found", async ({ request })
 test("the viewer page and a request outside the token carry the safety headers", async ({ request }) => {
   const server = await goaStart({ files: { "a.md": "# A" } });
   try {
-    expectSafetyHeaders((await request.get(server.ready.url)).headers());
-    expectSafetyHeaders((await request.get(new URL("/api/info", server.ready.url).href)).headers());
+    const viewerResponse = await request.get(server.ready.url);
+    expectSafetyHeaders(viewerResponse.headers());
+    const outsideResponse = await request.get(new URL("/api/info", server.ready.url).href);
+    expectSafetyHeaders(outsideResponse.headers());
   } finally {
     expect(await server.stop()).toBe(0);
   }
@@ -161,7 +163,8 @@ test("a caller holding the viewer URL reads the details and content of notes.md"
     files: { "notes.md": "# Notes\n\nsecret words\n" },
   });
   try {
-    const details = await (await request.get(goaAt(server.ready, "api/file?path=notes.md"))).json();
+    const response = await request.get(goaAt(server.ready, "api/file?path=notes.md"));
+    const details = await response.json();
     expect(details).toMatchObject({
       kind: "markdown",
       name: "notes.md",
@@ -192,7 +195,7 @@ test.describe("excluded folder names are left out of the explorer listing", () =
   for (const folder of excludedFolders) {
     test(`folder ${folder}`, async ({ page }) => {
       const server = await goaStart({
-        files: { "visible.md": "v", [folder + "/inside.md"]: "x" },
+        files: { "visible.md": "v", [`${folder}/inside.md`]: "x" },
       });
       try {
         await page.goto(server.ready.url);
@@ -210,12 +213,13 @@ test.describe("excluded folder names are left out of the explorer listing", () =
 test.describe("excluded folder names are left out of search results", () => {
   for (const folder of excludedFolders) {
     test(`folder ${folder}`, async ({ request }) => {
-      const server = await goaStart({ files: { [folder + "/target.md"]: "x" } });
+      const server = await goaStart({ files: { [`${folder}/target.md`]: "x" } });
       try {
+        const response = await request.get(goaAt(server.ready, "api/search?q=target"));
         /** @type {unknown} */
-        const result = await (await request.get(goaAt(server.ready, "api/search?q=target"))).json();
+        const result = await response.json();
         const paths = searchPaths(result);
-        expect(paths, folder).not.toContain(folder + "/target.md");
+        expect(paths, folder).not.toContain(`${folder}/target.md`);
       } finally {
         expect(await server.stop()).toBe(0);
       }
@@ -243,7 +247,8 @@ test("a file in an excluded folder is still readable by its path", async ({ requ
   });
   try {
     const path = encodeURIComponent("node_modules/pkg/readme.md");
-    const details = await (await request.get(goaAt(server.ready, "api/file?path=" + path))).json();
+    const response = await request.get(goaAt(server.ready, `api/file?path=${path}`));
+    const details = await response.json();
     expect(details).toMatchObject({ kind: "markdown", name: "readme.md" });
     expect(details.html).toContain("package words");
   } finally {
@@ -256,7 +261,7 @@ test("a path that leaves the workspace is refused", async ({ request }) => {
   const server = await goaStart({ files: { "notes.md": "# Notes" } });
   try {
     for (const value of ["../outside.md", "/etc/hosts", "notes.md%00"]) {
-      const response = await request.get(goaAt(server.ready, "api/file?path=" + value));
+      const response = await request.get(goaAt(server.ready, `api/file?path=${value}`));
       expect(response.status(), value).toBe(HTTP_NOT_FOUND);
       expect(await response.text(), value).toContain("file is unavailable");
     }
@@ -267,11 +272,11 @@ test("a path that leaves the workspace is refused", async ({ request }) => {
 
 // @scenario specs/behaviours/workspace-access.feature: A symbolic link that points outside the workspace is refused
 test("a symbolic link that points outside the workspace is refused", async ({ request }) => {
-  const outside = await mkdtemp(join(tmpdir(), "goa-outside-"));
-  await writeFile(join(outside, "secret.md"), "# Secret");
+  const outside = await mkdtemp(nodePath.join(tmpdir(), "goa-outside-"));
+  await writeFile(nodePath.join(outside, "secret.md"), "# Secret");
   const server = await goaStart({
     prepare: async (root) => {
-      await symlink(join(outside, "secret.md"), join(root, "alias.md"));
+      await symlink(nodePath.join(outside, "secret.md"), nodePath.join(root, "alias.md"));
       return [];
     },
   });
@@ -311,7 +316,7 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
   };
   for (const [kind, make] of Object.entries(makers)) {
     const server = await goaStart({
-      prepare: async (root) => [await make(join(root, "special-entry"))],
+      prepare: async (root) => [await make(nodePath.join(root, "special-entry"))],
     });
     try {
       const response = await request.get(goaAt(server.ready, "api/file?path=special-entry"));
@@ -325,16 +330,13 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
 
 // @scenario specs/behaviours/workspace-access.feature: A file that cannot be shown inline is offered as a download
 test("a file that cannot be shown inline is offered as a download", async ({ request }) => {
-  const variants = [
-    "a".repeat(PREVIEW_LIMIT_MIB * BYTES_PER_MIB + 1),
-    "binary" + String.fromCharCode(0) + "data",
-    Buffer.from("6efffe", "hex"),
-  ];
+  const variants = ["a".repeat(PREVIEW_LIMIT_MIB * BYTES_PER_MIB + 1), "binary\0data", Buffer.from("6efffe", "hex")];
   const server = await goaStart({ files: { "sample.dat": "placeholder" } });
   try {
     for (const content of variants) {
-      await writeFile(join(server.root, "sample.dat"), content);
-      const details = await (await request.get(goaAt(server.ready, "api/file?path=sample.dat"))).json();
+      await writeFile(nodePath.join(server.root, "sample.dat"), content);
+      const response = await request.get(goaAt(server.ready, "api/file?path=sample.dat"));
+      const details = await response.json();
       expect(details.kind).toBe("download");
       expect(details).not.toHaveProperty("html");
       expect(details).not.toHaveProperty("text");

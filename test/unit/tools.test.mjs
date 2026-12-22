@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import nodePath from "node:path";
 import test from "node:test";
 import { downloads, goAnalyzers, golangciLint, goToolchain, installTools, sha256, vulncheck } from "#scripts/tools.mjs";
 import { golangciPinFindings } from "#scripts/wiring.mjs";
@@ -65,7 +65,7 @@ function runner(fs, calls) {
       if (command === "curl") {
         fs.writeFileSync(output, body);
       } else {
-        fs.writeFileSync(join(output, "stylua"), "synthetic binary");
+        fs.writeFileSync(nodePath.join(output, "stylua"), "synthetic binary");
       }
     }
     return { status: 0 };
@@ -98,9 +98,9 @@ void test("explicit development setup verifies bytes before extracting and alway
       io: fs,
       run: runner(fs, calls),
     });
-    assert.equal(location, join(root, ".deps"));
-    assert.ok(fs.existsSync(join(location, "bin/stylua")));
-    assert.equal(fs.modeOf(join(location, "bin/stylua")), EXECUTABLE_FILE_MODE);
+    assert.equal(location, nodePath.join(root, ".deps"));
+    assert.ok(fs.existsSync(nodePath.join(location, "bin/stylua")));
+    assert.equal(fs.modeOf(nodePath.join(location, "bin/stylua")), EXECUTABLE_FILE_MODE);
     assert.equal(calls.filter((c) => c.command === "curl").length, EXPECTED_TOOL_DOWNLOADS);
     assert.ok(calls.some((c) => c.args.includes("--strip-components=1")));
     assert.deepEqual(
@@ -164,9 +164,9 @@ void test("setup fails closed for bad downloads, extraction, spawn and unsupport
         }),
       /Unsupported/u
     );
-    fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
-    fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
-    assert.equal(installTools(root, { ...host, entries: [], io: fs, run: success }), join(root, ".deps"));
+    fs.mkdirSync(nodePath.join(root, ".deps/bin"), { recursive: true });
+    fs.writeFileSync(nodePath.join(root, ".deps/bin/stylua"), "existing");
+    assert.equal(installTools(root, { ...host, entries: [], io: fs, run: success }), nodePath.join(root, ".deps"));
   }));
 void test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the owner is exempt", () => {
   const files = {
@@ -184,8 +184,8 @@ void test("setup builds the pinned golangci-lint into .deps/bin with the pinned 
   fixture((root, fs) => {
     /** @type {ToolCall[]} */
     const calls = [];
-    fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
-    fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
+    fs.mkdirSync(nodePath.join(root, ".deps/bin"), { recursive: true });
+    fs.writeFileSync(nodePath.join(root, ".deps/bin/stylua"), "existing");
     installTools(root, {
       ...host,
       entries: [],
@@ -197,7 +197,7 @@ void test("setup builds the pinned golangci-lint into .deps/bin with the pinned 
     assert.ok(build);
     assert.ok(build.options.env);
     assert.deepEqual(build.args, ["install", `${golangciLint.module}@v${golangciLint.version}`]);
-    assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
+    assert.equal(build.options.env.GOBIN, nodePath.join(root, ".deps/bin"));
     assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.12");
     assert.equal(build.options.env.PATH, "/usr/bin");
   }));
@@ -206,8 +206,8 @@ void test("setup builds the pinned NilAway and govulncheck into .deps/bin with t
   fixture((root, fs) => {
     /** @type {ToolCall[]} */
     const calls = [];
-    fs.mkdirSync(join(root, ".deps/bin"), { recursive: true });
-    fs.writeFileSync(join(root, ".deps/bin/stylua"), "existing");
+    fs.mkdirSync(nodePath.join(root, ".deps/bin"), { recursive: true });
+    fs.writeFileSync(nodePath.join(root, ".deps/bin/stylua"), "existing");
     installTools(root, {
       ...host,
       entries: [],
@@ -221,7 +221,7 @@ void test("setup builds the pinned NilAway and govulncheck into .deps/bin with t
       assert.ok(build, `${tool.module} is built`);
       assert.equal(build.args[0], "install");
       assert.ok(build.options.env);
-      assert.equal(build.options.env.GOBIN, join(root, ".deps/bin"));
+      assert.equal(build.options.env.GOBIN, nodePath.join(root, ".deps/bin"));
       assert.equal(build.options.env.GOTOOLCHAIN, "go1.26.12");
     }
   }));

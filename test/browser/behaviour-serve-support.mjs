@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
 
 const VIEWER_EXIT_WAIT_MS = 1000;
@@ -18,7 +18,7 @@ const VIEWER_EXIT_WAIT_MS = 1000;
  */
 export async function goaStart(
   { root = "", files = {}, dirs = [], initial = "", prepare = async () => [] } = {},
-  { binary = resolve("build/media-glance"), scratchBase = tmpdir(), onSpawn } = {}
+  { binary = nodePath.resolve("build/media-glance"), scratchBase = tmpdir(), onSpawn } = {}
 ) {
   const ownsWorkspace = root === "";
   /** @type {string | undefined} */
@@ -89,19 +89,19 @@ export async function goaStart(
   };
 
   try {
-    workspace = ownsWorkspace ? await mkdtemp(join(scratchBase, "goa-root-")) : root;
-    state = await mkdtemp(join(scratchBase, "goa-state-"));
+    workspace = ownsWorkspace ? await mkdtemp(nodePath.join(scratchBase, "goa-root-")) : root;
+    state = await mkdtemp(nodePath.join(scratchBase, "goa-state-"));
     for (const dir of dirs) {
-      await mkdir(join(workspace, dir), { recursive: true });
+      await mkdir(nodePath.join(workspace, dir), { recursive: true });
     }
     for (const [name, content] of Object.entries(files)) {
-      await mkdir(dirname(join(workspace, name)), { recursive: true });
-      await writeFile(join(workspace, name), content);
+      await mkdir(nodePath.dirname(nodePath.join(workspace, name)), { recursive: true });
+      await writeFile(nodePath.join(workspace, name), content);
     }
     cleanups = await prepare(workspace);
     const args = ["serve", "--root", workspace, "--state-dir", state, "--owner-pid", String(process.pid)];
     if (initial) {
-      args.push("--initial-file", initial.startsWith("/") ? initial : join(workspace, initial));
+      args.push("--initial-file", initial.startsWith("/") ? initial : nodePath.join(workspace, initial));
     }
     owned = createOwnedViewerProcess({ args, binary, forwardStderr: true });
     onSpawn?.(owned.child);
