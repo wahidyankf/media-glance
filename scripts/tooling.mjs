@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checked } from "./command.mjs";
-import { checkCoverage, inventory } from "./coverage.mjs";
+import { inventory } from "./coverage.mjs";
 import { parseGateArgs, runSurface, runTarget } from "./gate-runner.mjs";
 import { targets as gateTargets } from "./gates.mjs";
 import { runScan } from "./hermetic-scan.mjs";
@@ -69,18 +69,22 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
   const output = join(root, "web/vendor");
   io.writeFileSync(join(root, "node_modules/go.mod"), "module media-glance-vendor\ngo 1.26\n");
   const math = io.readFileSync(join(root, "node_modules/katex/dist/katex.mjs"), "utf8");
-  if (!math.includes(`var version = "${versions.katex}"`)) throw new Error("Patched KaTeX version marker missing");
+  if (!math.includes(`var version = "${versions.katex}"`)) {
+    throw new Error("Patched KaTeX version marker missing");
+  }
   const chunk = "katex-C5OPUE3Q.mjs";
-  if (!io.readdirSync(join(source, "chunks/mermaid.esm.min")).includes(chunk))
+  if (!io.readdirSync(join(source, "chunks/mermaid.esm.min")).includes(chunk)) {
     throw new Error("Expected Mermaid math chunk changed; inspect upstream graph before updating");
+  }
   io.rmSync(output, { recursive: true, force: true });
   io.mkdirSync(output, { recursive: true });
   io.cpSync(join(source, "mermaid.esm.min.mjs"), join(output, "mermaid.esm.min.mjs"));
   io.writeFileSync(join(output, "mermaid.esm.min.d.mts"), `export { default } from "mermaid";\n`);
   io.mkdirSync(join(output, "chunks/mermaid.esm.min"), { recursive: true });
   for (const name of io.readdirSync(join(source, "chunks/mermaid.esm.min"))) {
-    if (name.endsWith(".mjs"))
+    if (name.endsWith(".mjs")) {
       io.cpSync(join(source, "chunks/mermaid.esm.min", name), join(output, "chunks/mermaid.esm.min", name));
+    }
   }
   io.writeFileSync(join(output, "chunks/mermaid.esm.min", chunk), math);
   // Mermaid 11.16.1 ER rows discard explicit class/node fill on odd stripes.
@@ -88,8 +92,9 @@ export function vendor(root, io = { readFileSync, writeFileSync, mkdirSync, rmSy
   const erChunk = "chunk-NLANEA3F.mjs";
   const er = io.readFileSync(join(source, "chunks/mermaid.esm.min", erChunk), "utf8");
   const expression = "fill:at?o:f,stroke:i";
-  if (er.split(expression).length !== 2)
+  if (er.split(expression).length !== 2) {
     throw new Error("ER renderer compatibility input changed; inspect upstream before updating");
+  }
   io.writeFileSync(
     join(output, "chunks/mermaid.esm.min", erChunk),
     er.replace(expression, "fill:/(^|;)fill:/.test(g)?O.fill:at?o:f,stroke:i")
@@ -244,12 +249,18 @@ export function dispatch(
         log: out,
       }),
   });
-  if (command === "tools") return tools(root);
-  if (command === "setup") return exec("git", ["config", "core.hooksPath", ".husky"]);
+  if (command === "tools") {
+    return tools(root);
+  }
+  if (command === "setup") {
+    return exec("git", ["config", "core.hooksPath", ".husky"]);
+  }
   if (command === "vendor") {
     return vendor(root, fsIo);
   }
-  if (command === "vulncheck") return vulncheck(root, { run, env: host.env });
+  if (command === "vulncheck") {
+    return vulncheck(root, { run, env: host.env });
+  }
   if (command === "build") {
     vendor(root, fsIo);
     if (!io.mkdirSync) {
@@ -264,8 +275,12 @@ export function dispatch(
   }
   if (command === "wiring") {
     const findings = io.wiring ? io.wiring() : runWiring(root);
-    for (const item of findings) out(formatFinding(item));
-    if (findings.length) throw new Error(`wiring: ${findings.length} finding(s)`);
+    for (const item of findings) {
+      out(formatFinding(item));
+    }
+    if (findings.length) {
+      throw new Error(`wiring: ${findings.length} finding(s)`);
+    }
     return findings;
   }
   if (command === "hermetic-scan") {
@@ -276,12 +291,18 @@ export function dispatch(
       },
       out
     );
-    if (code !== 0) throw new Error("hermetic-scan: findings above");
+    if (code !== 0) {
+      throw new Error("hermetic-scan: findings above");
+    }
     return code;
   }
-  if (command === "gate") return runSurface(parseGateArgs(args), gateDeps());
-  if (isGateTarget(command)) return runTarget(command, gateDeps());
-  if (command === "browser-install")
+  if (command === "gate") {
+    return runSurface(parseGateArgs(args), gateDeps());
+  }
+  if (isGateTarget(command)) {
+    return runTarget(command, gateDeps());
+  }
+  if (command === "browser-install") {
     return exec("pnpm", ["exec", "playwright", "install", "--with-deps", "chromium"], {
       env: {
         ...host.env,
@@ -289,6 +310,7 @@ export function dispatch(
         PLAYWRIGHT_SKIP_BROWSER_GC: "1",
       },
     });
+  }
   throw new Error(`Unknown command: ${command}`);
 }
 
@@ -301,10 +323,11 @@ export function dispatch(
 export function main(args, root, options = {}) {
   try {
     const [command, ...rest] = args;
-    if (!command || (rest.length > 0 && command !== "gate"))
+    if (!command || (rest.length > 0 && command !== "gate")) {
       throw new Error(
         "Usage: node scripts/cli.mjs <setup|tools|vendor|vulncheck|build|release|browser-install|wiring|test-quick|test-integration|test-e2e|test-behaviour-coverage|gate <surface>>"
       );
+    }
     return {
       code: 0,
       result: dispatch(command, resolve(root), options.run, options.io, options.now, undefined, rest),
