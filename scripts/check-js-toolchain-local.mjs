@@ -263,6 +263,14 @@ export function inspectToolchain({ root, files: trackedFiles, readText, registry
     if (pnpm === undefined || `pnpm@${pnpm}` !== packageManager) {
       fail("6", ".mise.toml pins pnpm to a version other than packageManager in package.json");
     }
+    const userConfig = /^NPM_CONFIG_USERCONFIG\s*=\s*"(?<value>[^"]+)"\s*$/mu.exec(text)?.groups?.value;
+    const globalConfig = /^NPM_CONFIG_GLOBALCONFIG\s*=\s*"(?<value>[^"]+)"\s*$/mu.exec(text)?.groups?.value;
+    if (userConfig !== "/dev/null" || globalConfig === undefined || !globalConfig.startsWith("/dev/null/")) {
+      fail(
+        "6",
+        ".mise.toml must load npm's user config from /dev/null and its global config from a path under /dev/null"
+      );
+    }
     for (const [index, line] of text.split("\n").entries()) {
       if (line.length > MAX_COLUMNS) {
         fail("6", `.mise.toml:${index + 1} runs past ${MAX_COLUMNS} columns`);

@@ -24,7 +24,8 @@ const typecheckConfig = [
   "",
 ].join("\n");
 const base = {
-  ".mise.toml": 'node = "24.24.0"\npnpm = "12.29.0"\n',
+  ".mise.toml":
+    'node = "24.24.0"\npnpm = "12.29.0"\n[env]\nNPM_CONFIG_USERCONFIG = "/dev/null"\nNPM_CONFIG_GLOBALCONFIG = "/dev/null/global-config"\n',
   ".oxlintrc.json": JSON.stringify({ categories }),
   "package.json": JSON.stringify({
     devDependencies: { typescript: "7.0.2" },
@@ -301,6 +302,27 @@ await test("The checker requires the typecheck step and the repo-config entry to
     { ...base, "repo-config.yml": "gates: [" },
   ]) {
     assert.ok(inspect(files).failures.some((finding) => finding.includes("js-typecheck")));
+  }
+  assert.deepEqual(inspect(base).failures, []);
+});
+
+/**
+ * @param {string[]} lines - The [env] lines of a .mise.toml.
+ * @returns {string} A .mise.toml with a node and pnpm pin and those lines.
+ */
+function miseWithEnv(lines) {
+  return `node = "24.24.0"\npnpm = "12.29.0"\n[env]\n${lines.join("\n")}\n`;
+}
+
+await test("The checker requires npm's user and global config to load from distinct inert paths", () => {
+  for (const lines of [
+    ['NPM_CONFIG_USERCONFIG = "/dev/null"', 'NPM_CONFIG_GLOBALCONFIG = "/dev/null"'],
+    ['NPM_CONFIG_USERCONFIG = "/dev/null"'],
+    ['NPM_CONFIG_USERCONFIG = "/dev/null"', 'NPM_CONFIG_GLOBALCONFIG = "/tmp/global"'],
+  ]) {
+    assert.ok(
+      inspect({ ...base, ".mise.toml": miseWithEnv(lines) }).failures.some((finding) => finding.startsWith("rule 6:"))
+    );
   }
   assert.deepEqual(inspect(base).failures, []);
 });
