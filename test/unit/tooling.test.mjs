@@ -547,10 +547,15 @@ void test("wiring writes each finding to standard output when no sink is given",
   scratch((root, fs) => {
     /** @type {string[]} */
     const written = [];
-    const restore = mock.method(standardOutput, "write", (chunk) => {
-      written.push(String(chunk));
+    /**
+     * @param {string} chunk - The text written to standard output.
+     * @returns {boolean} Always true, as a write sink reports success.
+     */
+    const captureWrite = (chunk) => {
+      written.push(chunk);
       return true;
-    });
+    };
+    const restore = mock.method(standardOutput, "write", captureWrite);
     try {
       assert.throws(
         () =>

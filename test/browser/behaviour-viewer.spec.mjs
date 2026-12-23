@@ -164,6 +164,28 @@ async function behaviourScheme(browser, colorScheme, options = {}) {
   return { context, page };
 }
 
+/**
+ * @param {import("@playwright/test").Locator} locator
+ * @returns {Promise<number[]>} The image pixel RGB channels.
+ */
+const pixel = (locator) =>
+  locator.evaluate((image) => {
+    if (!(image instanceof HTMLImageElement)) {
+      throw new TypeError("Expected an image");
+    }
+    const canvas = globalThis.document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Expected a 2D canvas context");
+    }
+    context.drawImage(image, 0, 0);
+    const sampleOffsetPx = 10;
+    const rgbChannels = 3;
+    return [...context.getImageData(sampleOffsetPx, sampleOffsetPx, 1, 1).data].slice(0, rgbChannels);
+  });
+
 test("viewer information requires a string workspace root", async ({ request }) => {
   let body = '{"root":"/synthetic/workspace"}';
   const server = createServer((_request, response) => {
@@ -996,27 +1018,6 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
   request,
 }) => {
   const session = await behaviourSession(request);
-  /**
-   * @param {import("@playwright/test").Locator} locator
-   * @returns {Promise<number[]>} The image pixel RGB channels.
-   */
-  const pixel = (locator) =>
-    locator.evaluate((image) => {
-      if (!(image instanceof HTMLImageElement)) {
-        throw new TypeError("Expected an image");
-      }
-      const canvas = globalThis.document.createElement("canvas");
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext("2d");
-      if (!context) {
-        throw new Error("Expected a 2D canvas context");
-      }
-      context.drawImage(image, 0, 0);
-      const sampleOffsetPx = 10;
-      const rgbChannels = 3;
-      return [...context.getImageData(sampleOffsetPx, sampleOffsetPx, 1, 1).data.slice(0, rgbChannels)];
-    });
   try {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto(behaviourAt(session, behaviourCurrent));

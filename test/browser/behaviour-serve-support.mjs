@@ -104,13 +104,14 @@ export async function goaStart(
 
   try {
     workspace = ownsWorkspace ? await mkdtemp(nodePath.join(scratchBase, "goa-root-")) : root;
+    const workspaceRoot = workspace;
     state = await mkdtemp(nodePath.join(scratchBase, "goa-state-"));
     await inOrder(dirs, async (dir) => {
-      await mkdir(nodePath.join(workspace, dir), { recursive: true });
+      await mkdir(nodePath.join(workspaceRoot, dir), { recursive: true });
     });
     await inOrder(Object.entries(files), async ([name, content]) => {
-      await mkdir(nodePath.dirname(nodePath.join(workspace, name)), { recursive: true });
-      await writeFile(nodePath.join(workspace, name), content);
+      await mkdir(nodePath.dirname(nodePath.join(workspaceRoot, name)), { recursive: true });
+      await writeFile(nodePath.join(workspaceRoot, name), content);
     });
     cleanups = await prepare(workspace);
     const args = ["serve", "--root", workspace, "--state-dir", state, "--owner-pid", String(process.pid)];

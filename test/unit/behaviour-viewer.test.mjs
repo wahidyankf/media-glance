@@ -60,6 +60,40 @@ function jsonResponse(value) {
   return Object.assign(new Response(null), { json: () => Promise.resolve(value) });
 }
 
+/**
+ * @returns {Promise<void>} Settles once the viewer has run its pending promise chains.
+ */
+function behaviourShellSettle() {
+  return drainMicrotasks(SHELL_SETTLE_MICROTASK_TURNS);
+}
+
+/**
+ * @param {string} query - The media query the viewer asks about.
+ * @param {boolean} dark - Whether the system prefers dark.
+ * @param {number} width - The window width in pixels.
+ * @returns {boolean} Whether the query matches.
+ */
+function matchesQuery(query, dark, width) {
+  if (query === "(prefers-color-scheme: dark)") {
+    return dark;
+  }
+  if (query === "(max-width: 700px)") {
+    return width <= NARROW_LAYOUT_BREAKPOINT;
+  }
+  return false;
+}
+
+/**
+ * @param {RequestInfo | URL} route - The request target.
+ * @returns {string} The address the request names.
+ */
+function requestedAddress(route) {
+  if (typeof route === "string") {
+    return route;
+  }
+  return route instanceof URL ? route.href : route.url;
+}
+
 // A jsdom window with the viewer markup and injected doubles for every browser
 // boundary the viewer reads: network, live stream, timers, Mermaid and media.
 /**
@@ -68,7 +102,7 @@ function jsonResponse(value) {
  * @param {{url?: string, root?: string, files?: Record<string, MarkdownFile | Error>,
  *   tree?: TreeEntry[] | ((path: string | null) => TreeEntry[]), info?: {error: string},
  *   width?: number, platform?: string, dark?: boolean, storage?: Record<string, string>}} [options]
- * @returns The synthetic window and its observation state.
+ * @returns {{close: () => void, mediaCalls: {image: number}, mediaStates: import("../../web/media.js").MediaState[], mermaidOptions: Array<{theme?: string, themeVariables?: {textColor?: string, primaryTextColor?: string}}>, mermaidRenders: string[], requests: string[], revealed: WeakSet<HTMLElement>, streams: Array<{url: string, listeners: Map<string, (event: MessageEvent) => void>, closed: boolean, addEventListener: (name: string, listener: (event: MessageEvent) => void) => void, close: () => void, emit: (name: string, data?: string) => Promise<void>}>, w: DOMWindow & {CSS: import("../../web/app.js").AppHost["CSS"], EventSource: import("../../web/app.js").AppHost["EventSource"], matchMedia: import("../../web/app.js").AppHost["matchMedia"], mediaViewers: NonNullable<import("../../web/app.js").AppHost["mediaViewers"]>}}} The synthetic window and its observation state.
  */
 function behaviourShellWindow({
   url = "http://127.0.0.1:57300/v/token/",
@@ -98,14 +132,7 @@ function behaviourShellWindow({
   w.document.documentElement.style.fontSize = "16px";
   Object.defineProperty(w.navigator, "platform", { value: platform });
   /** @type {import("../../web/app.js").AppHost["matchMedia"]} */
-  const matchMedia = (query) => ({
-    matches:
-      query === "(prefers-color-scheme: dark)"
-        ? dark
-        : query === "(max-width: 700px)"
-          ? width <= NARROW_LAYOUT_BREAKPOINT
-          : false,
-  });
+  const matchMedia = (query) => ({ matches: matchesQuery(query, dark, width) });
   for (const [key, value] of Object.entries(storage)) {
     w.localStorage.setItem(key, value);
   }
@@ -113,7 +140,7 @@ function behaviourShellWindow({
   /** @type {string[]} */
   const requests = [];
   w.fetch = async (route) => {
-    const requested = typeof route === "string" ? route : route instanceof URL ? route.href : route.url;
+    const requested = requestedAddress(route);
     requests.push(requested);
     const address = new URL(requested, w.location.href);
     if (address.pathname.endsWith("/info")) {
@@ -166,13 +193,13 @@ function behaviourShellWindow({
     }
   };
   const timers = [];
-  w.setTimeout = (callback) => {
-    timers.push(callback);
+  w.setTimeout = (timer) => {
+    timers.push(timer);
     return timers.length;
   };
   w.clearTimeout = mock.fn();
 
-  /** @type {Parameters<import("../../web/app.js").MermaidPort["initialize"]>[0][]} */
+  /** @type {Array<{theme?: string, themeVariables?: {textColor?: string, primaryTextColor?: string}}>} */
   const mermaidOptions = [];
   /** @type {string[]} */
   const mermaidRenders = [];
@@ -218,10 +245,6 @@ function behaviourShellWindow({
   };
 }
 
-function behaviourShellSettle() {
-  return drainMicrotasks(SHELL_SETTLE_MICROTASK_TURNS);
-}
-
 /**
  * @param {DOMWindow} w
  * @param {KeyboardEventInit} init
@@ -240,17 +263,11 @@ function behaviourShellKey(w, init) {
  * @param {DOMWindow} w
  * @param {string} type
  * @param {number} clientX
- * @returns {PointerEvent} The synthetic pointer event.
+ * @returns {Event & {button: number, clientX: number, isPrimary: boolean, pointerId: number}} The synthetic pointer event.
  */
 function behaviourShellPointer(w, type, clientX) {
-  return new w.PointerEvent(type, {
-    bubbles: true,
-    button: 0,
-    cancelable: true,
-    clientX,
-    isPrimary: true,
-    pointerId: 7,
-  });
+  const event = new w.Event(type, { bubbles: true, cancelable: true });
+  return Object.assign(event, { button: 0, clientX, isPrimary: true, pointerId: 7 });
 }
 
 /**
@@ -571,7 +588,10 @@ void test("behaviour explorer sidebar: opening a file expands its folders and sc
     url: "http://127.0.0.1:57300/v/token/?file=docs/deep/guide.md",
   });
   const app = await boot(f.w);
-  /** @param {string} name */
+  /**
+   * @param {string} name - The tree entry's label.
+   * @returns {HTMLButtonElement} The tree button with that label.
+   */
   const named = (name) => {
     const button = [...f.w.document.querySelectorAll("#tree button")].find((item) => item.textContent === name);
     assert.ok(button instanceof f.w.HTMLButtonElement);

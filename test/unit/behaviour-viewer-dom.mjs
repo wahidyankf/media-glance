@@ -2,8 +2,11 @@
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import { afterEach, mock } from "node:test";
-import { boot } from "#web/app.js";
+import { inOrder } from "#test/browser/in-order.mjs";
+import { fakeResizeObserver } from "./fake-resize-observer.mjs";
 import { drainMicrotasks } from "./microtasks.mjs";
+
+export { boot } from "#web/app.js";
 
 afterEach(() => {
   mock.reset();
@@ -18,9 +21,6 @@ const SETTLE_MICROTASK_TURNS = 100;
 
 const markup =
   '<header><button id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">Hide sidebar</button><b id="workspace"></b><span id="status"></span><button id="search-files" type="button">Search files</button><button id="theme-toggle" type="button">Light mode</button></header><dialog id="file-finder" aria-labelledby="file-finder-title"><h2 id="file-finder-title">Search files</h2><label for="file-finder-query">File name or path</label><input id="file-finder-query" type="search" aria-controls="file-finder-results" /><p id="file-finder-status" role="status"></p><div id="file-finder-results" role="listbox" aria-label="Files"></div><button id="file-finder-close" type="button">Close</button></dialog><div class="layout"><nav id="sidebar"><div id="tree"></div></nav><div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="176" aria-valuemax="640" aria-valuenow="272" tabindex="0"></div><main id="panel"></main></div>';
-
-export { boot };
-
 export function settle() {
   // The viewer runs its events on promise chains, not timers, so yielding a fixed number of turns drains them.
   return drainMicrotasks(SETTLE_MICROTASK_TURNS);
@@ -34,9 +34,68 @@ function isTimerCallback(value) {
   return typeof value === "function";
 }
 
+/** @type {import("#web/app.js").AppHost["CSS"]} */
+const CSS = { escape: (value) => value };
+
+/** @type {import("#web/app.js").AppHost["matchMedia"]} */
+const matchMedia = () => ({ matches: false });
+
+/** @this {HTMLDialogElement} */
+function showModal() {
+  this.open = true;
+  this.querySelector("input")?.focus();
+}
+
+/** @this {HTMLDialogElement} */
+function closeDialog() {
+  this.open = false;
+}
+
+/**
+ * @param {Array<{name: string, path: string}>} entries
+ * @param {boolean} incomplete
+ * @returns {Response} The synthetic search response.
+ */
+export function searchResponse(entries, incomplete = false) {
+  return Object.assign(new Response(null), { json: async () => ({ entries, incomplete }) });
+}
+
+/**
+ * @param {URL} url - The request address.
+ * @param {string} path - The file the request names.
+ * @param {Record<string, Record<string, unknown> | Error | (() => Promise<Response>)>} files - The synthetic files.
+ * @param {{tree?: unknown[]}} options - The fixture options.
+ * @returns {Record<string, unknown> | Error | (() => Promise<Response>) | undefined} The answer for the request.
+ */
+function viewerAnswer(url, path, files, options) {
+  if (url.pathname.endsWith("/info")) {
+    return { root: "/synthetic/workspace" };
+  }
+  if (url.pathname.endsWith("/tree")) {
+    return { entries: options.tree ?? [] };
+  }
+  return files[path];
+}
+
+/**
+ * @typedef {object} BehaviourViewer
+ * @property {() => Promise<void>} advanceTimers - Runs each pending timer, one after another.
+ * @property {() => void} close - Closes the jsdom window.
+ * @property {number[]} delays - The delay of each scheduled timer.
+ * @property {number} disconnects - How many observers have disconnected.
+ * @property {JSDOM} dom - The jsdom instance.
+ * @property {Record<string, Record<string, unknown> | Error | (() => Promise<Response>)>} files - The synthetic files.
+ * @property {string[]} requests - Every request the viewer made, in order.
+ * @property {WeakSet<HTMLElement>} revealed - Elements the viewer scrolled into view.
+ * @property {Array<{url: string, listeners: Map<string, (event: MessageEvent) => void>, closed: boolean, addEventListener: (name: string, listener: (event: MessageEvent) => void) => void, close: () => void}>} streams - Every event stream the viewer opened.
+ * @property {Array<() => void>} timers - The pending timer callbacks.
+ * @property {DOMWindow & {CSS: {escape: (value: string) => string}, EventSource: new (url: string) => {url: string, listeners: Map<string, (event: MessageEvent) => void>, closed: boolean, addEventListener: (name: string, listener: (event: MessageEvent) => void) => void, close: () => void}, ResizeObserver: ReturnType<typeof fakeResizeObserver>, matchMedia: (query: string) => {matches: boolean}}} w - The window, with the fixture's browser doubles installed.
+ */
+
 /**
  * @param {Record<string, Record<string, unknown> | Error | (() => Promise<Response>)>} [files]
  * @param {{url?: string, tree?: unknown[], search?: (url: URL) => Response | Promise<Response>}} [options]
+ * @returns {BehaviourViewer} The synthetic viewer and its observation state.
  */
 export function behaviourViewer(files = {}, options = {}) {
   const dom = new JSDOM(markup, {
@@ -45,7 +104,7 @@ export function behaviourViewer(files = {}, options = {}) {
   const w = dom.window;
   /** @type {string[]} */
   const requests = [];
-  /** @type {InstanceType<typeof EventSource>[]} */
+  /** @type {BehaviourViewer["streams"]} */
   const streams = [];
   /** @type {Array<() => void>} */
   const timers = [];
@@ -57,38 +116,11 @@ export function behaviourViewer(files = {}, options = {}) {
   w.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {
     revealed.add(this);
   };
-  w.HTMLDialogElement.prototype.showModal = function showModal() {
-    this.open = true;
-    this.querySelector("input")?.focus();
-  };
-  w.HTMLDialogElement.prototype.close = function close() {
-    this.open = false;
-  };
-  /** @type {import("#web/app.js").AppHost["CSS"]} */
-  const CSS = { escape: (value) => value };
-  /** @type {import("#web/app.js").AppHost["matchMedia"]} */
-  const matchMedia = () => ({ matches: false });
-  const ResizeObserver = class {
-    /** @param {ResizeObserverCallback} callback */
-    constructor(callback) {
-      this.callback = callback;
-      /** @type {Set<Element>} */
-      this.targets = new Set();
-    }
-    /** @param {Element} target */
-    observe(target) {
-      this.targets.add(target);
-      this.callback([], this);
-    }
-    disconnect() {
-      this.targets.clear();
-      disconnects += 1;
-    }
-    /** @param {Element} target */
-    unobserve(target) {
-      this.targets.delete(target);
-    }
-  };
+  w.HTMLDialogElement.prototype.showModal = showModal;
+  w.HTMLDialogElement.prototype.close = closeDialog;
+  const ResizeObserver = fakeResizeObserver(() => {
+    disconnects += 1;
+  });
   w.fetch = async (route) => {
     assert.ok(typeof route === "string", "Viewer requests use string routes");
     requests.push(route);
@@ -97,11 +129,7 @@ export function behaviourViewer(files = {}, options = {}) {
       return options.search ? options.search(url) : searchResponse([]);
     }
     const path = url.searchParams.get("path") ?? "";
-    const result = url.pathname.endsWith("/info")
-      ? { root: "/synthetic/workspace" }
-      : url.pathname.endsWith("/tree")
-        ? { entries: options.tree ?? [] }
-        : files[path];
+    const result = viewerAnswer(url, path, files, options);
     if (result instanceof Error) {
       return new Response(result.message, { status: 500 });
     }
@@ -141,15 +169,18 @@ export function behaviourViewer(files = {}, options = {}) {
   w.clearTimeout = mock.fn();
   return {
     async advanceTimers() {
-      for (const callback of timers.splice(0)) {
-        callback();
+      await inOrder(timers.splice(0), async (timer) => {
+        timer();
         await settle();
-      }
+      });
     },
     close() {
       dom.window.close();
     },
     delays,
+    get disconnects() {
+      return disconnects;
+    },
     dom,
     files,
     requests,
@@ -157,19 +188,7 @@ export function behaviourViewer(files = {}, options = {}) {
     streams,
     timers,
     w: Object.assign(w, { CSS, EventSource, ResizeObserver, matchMedia }),
-    get disconnects() {
-      return disconnects;
-    },
   };
-}
-
-/**
- * @param {Array<{name: string, path: string}>} entries
- * @param {boolean} incomplete
- * @returns {Response} The synthetic search response.
- */
-export function searchResponse(entries, incomplete = false) {
-  return Object.assign(new Response(null), { json: async () => ({ entries, incomplete }) });
 }
 
 /**

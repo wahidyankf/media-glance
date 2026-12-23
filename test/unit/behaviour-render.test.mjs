@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test, { afterEach, mock } from "node:test";
 import { JSDOM } from "jsdom";
+
+/** @import { DOMWindow } from "jsdom" */
 import { boot } from "#web/app.js";
 import { drainMicrotasks } from "./microtasks.mjs";
 
@@ -36,11 +38,11 @@ function required(value) {
 
 /**
  * @param {{fail?: string, parseError?: string}} [options]
- * @returns {{calls: {loads: number, configs: Array<Parameters<import("../../web/app.js").MermaidPort["initialize"]>[0]>,
+ * @returns {{calls: {loads: number, configs: Array<{fontFamily?: string, securityLevel?: string, themeCSS?: string, themeVariables?: {textColor?: string, primaryTextColor?: string}}>,
  *   sources: string[]}, load: NonNullable<import("../../web/app.js").AppHost["loadMermaid"]>}} The renderer fixture.
  */
 function behaviourRenderMermaid({ fail = "", parseError = "" } = {}) {
-  /** @type {{loads: number, configs: Array<Parameters<import("../../web/app.js").MermaidPort["initialize"]>[0]>, sources: string[]}} */
+  /** @type {{loads: number, configs: Array<{fontFamily?: string, securityLevel?: string, themeCSS?: string, themeVariables?: {textColor?: string, primaryTextColor?: string}}>, sources: string[]}} */
   const calls = { configs: [], loads: 0, sources: [] };
   return {
     calls,
@@ -83,9 +85,16 @@ function jsonResponse(value) {
 }
 
 /**
+ * @returns {object} The fake observer, whose methods are mocks.
+ */
+function FakeResizeObserver() {
+  return { disconnect: mock.fn(), observe: mock.fn() };
+}
+
+/**
  * @param {{files?: Record<string, {path: string, kind: string, url: string, html?: string, text?: string} | Error>,
  *   mermaid?: ReturnType<typeof behaviourRenderMermaid>, prefersDark?: boolean, location?: string}} [options]
- * @returns The window and renderer fixture state.
+ * @returns {{dom: JSDOM, mermaid: ReturnType<typeof behaviourRenderMermaid>, requests: string[], w: DOMWindow & {CSS: import("../../web/app.js").AppHost["CSS"], EventSource: import("../../web/app.js").AppHost["EventSource"], matchMedia: import("../../web/app.js").AppHost["matchMedia"], mediaViewers: NonNullable<import("../../web/app.js").AppHost["mediaViewers"]>}}}
  */
 function behaviourRenderFixture({
   files = {},
@@ -106,10 +115,7 @@ function behaviourRenderFixture({
   });
   /** @type {string[]} */
   const requests = [];
-  w.ResizeObserver = class {
-    observe = mock.fn();
-    disconnect = mock.fn();
-  };
+  w.ResizeObserver = FakeResizeObserver;
   w.fetch = async (route) => {
     assert.ok(typeof route === "string", "Viewer requests use string routes");
     requests.push(route);

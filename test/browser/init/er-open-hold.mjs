@@ -45,9 +45,9 @@ export function erOpenHold() {
   const FIRST_HELD_RENDER = 6;
   const SECOND_HELD_RENDER = 10;
   /**
-   * @returns {Promise<{default: {initialize: (config: unknown) => unknown, render: (...args: unknown[]) => Promise<unknown>}}>} The Mermaid API the journey loads.
+   * @returns {Promise<{default: {initialize: (config: unknown) => unknown, render: (...args: unknown[]) => Promise<{svg: string}>}}>} The Mermaid API the journey loads.
    */
-  globalThis.loadMermaid = async () => {
+  Reflect.set(globalThis, "loadMermaid", async () => {
     /** @type {unknown} */
     const loaded = await import(new URL("vendor/mermaid.esm.min.mjs", globalThis.location.href).href);
     if (typeof loaded !== "object" || loaded === null || !("default" in loaded)) {
@@ -69,6 +69,9 @@ export function erOpenHold() {
         render: async (...args) => {
           /** @type {unknown} */
           const result = await Reflect.apply(render, api, args);
+          if (typeof result !== "object" || result === null || !("svg" in result) || typeof result.svg !== "string") {
+            throw new TypeError("Expected a Mermaid render result");
+          }
           // Hold the first SSE refresh before its first and fifth SVGs attach.
           const current = ++renders;
           if (current === FIRST_HELD_RENDER || current === SECOND_HELD_RENDER) {
@@ -78,9 +81,9 @@ export function erOpenHold() {
             globalThis.releaseERRender = gate.resolve;
             await gate.promise;
           }
-          return result;
+          return { svg: result.svg };
         },
       },
     };
-  };
+  });
 }

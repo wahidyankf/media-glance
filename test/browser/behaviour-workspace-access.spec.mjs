@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { once } from "node:events";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -12,6 +11,22 @@ import { inOrder } from "./in-order.mjs";
 
 const execFileAsync = promisify(execFile);
 const excludedFolders = [".git", "node_modules", ".cache", "worktrees"];
+
+/**
+ * @param {unknown} entry
+ * @returns {string} The entry path.
+ */
+const entryPath = (entry) => {
+  if (typeof entry !== "object" || entry === null) {
+    throw new TypeError("Expected a search result entry");
+  }
+  /** @type {unknown} */
+  const path = Reflect.get(entry, "path");
+  if (typeof path !== "string") {
+    throw new TypeError("Expected a search result path");
+  }
+  return path;
+};
 
 const HTTP_NOT_FOUND = 404;
 const PREVIEW_LIMIT_MIB = 2;
@@ -53,22 +68,7 @@ function searchPaths(result) {
   if (!Array.isArray(entries)) {
     throw new TypeError("Expected search result entries");
   }
-  /**
-   * @param {unknown} entry
-   * @returns {string} The entry path.
-   */
-  const entryPath = (entry) => {
-    if (typeof entry !== "object" || entry === null) {
-      throw new TypeError("Expected a search result entry");
-    }
-    /** @type {unknown} */
-    const path = Reflect.get(entry, "path");
-    if (typeof path !== "string") {
-      throw new TypeError("Expected a search result path");
-    }
-    return path;
-  };
-  return entries.map(entryPath);
+  return entries.map((entry) => entryPath(entry));
 }
 
 test("search paths reject malformed responses without hiding excluded results", () => {
@@ -307,17 +307,11 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
     "socket file": async (path) => {
       const listener = createServer();
       listener.listen(path);
-      await once(listener, "listening");
-      return () =>
-        new Promise((resolve, reject) => {
-          listener.close((error) => {
-            if (error) {
-              reject(error);
-            } else {
-              resolve();
-            }
-          });
-        });
+      await new Promise((resolve) => {
+        listener.once("listening", resolve);
+      });
+      const closeListener = promisify(listener.close.bind(listener));
+      return () => closeListener();
     },
   };
   await inOrder(Object.entries(makers), async ([kind, make]) => {

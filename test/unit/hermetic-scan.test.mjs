@@ -112,8 +112,8 @@ void test("comment lines are not scanned", () => {
 void test("the runner and the integration specs are outside the scan", () => {
   const io = fakeIo({
     ...luaSpecs(),
-    "test/lua/runner.lua": "local f = io.open('.coverage/lua.json')\n",
     "test/lua/integration.lua": "os.execute('true')\n",
+    "test/lua/runner.lua": "local f = io.open('.coverage/lua.json')\n",
   });
   assert.deepEqual(hermeticFindings(io), []);
 });
@@ -122,10 +122,10 @@ void test("a JavaScript unit test that reads the clock, randomness, or process I
   const io = fakeIo({
     ...luaSpecs(),
     "test/unit/clock.test.mjs": `const a = ${call("Date", ".now()")};\nconst b = ${call("new ", "Date(0)")};\n`,
-    "test/unit/random.test.mjs": `const c = ${call("Math", ".random()")};\nconst d = ${call("perf", "ormance", ".now()")};\n`,
     "test/unit/id.test.mjs": `const e = ${call("crypto", ".random", "UUID()")};\nconst f = ${call("crypto", ".randomBytes(4)")};\n`,
-    "test/unit/ok.test.mjs": "const g = now();\nconst h = new Map();\n",
     "test/unit/memory-fs.mjs": `const i = ${call("Date", ".now();")}\n`,
+    "test/unit/ok.test.mjs": "const g = now();\nconst h = new Map();\n",
+    "test/unit/random.test.mjs": `const c = ${call("Math", ".random()")};\nconst d = ${call("perf", "ormance", ".now()")};\n`,
   });
   const secondCallLine = 2;
   assert.deepEqual(

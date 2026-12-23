@@ -42,7 +42,7 @@ const behaviourMediaPanel = (f) => {
 /**
  * @param {string} name
  * @param {string} kind
- * @param {Record<string, ReturnType<typeof markdownFile>>} files
+ * @param {Record<string, ReturnType<typeof import("./behaviour-viewer-dom.mjs").markdownFile>>} files
  * @returns {Promise<{app: Awaited<ReturnType<typeof boot>>, f: ReturnType<typeof behaviourViewer>}>} The opened fixture and application.
  */
 async function behaviourMediaOpen(name, kind, files = {}) {

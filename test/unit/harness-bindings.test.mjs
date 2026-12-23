@@ -345,10 +345,15 @@ void test("the OpenCode process runner returns what a run wrote and rejects a fa
 void test("OpenCode writes its warning to standard error by default and never warns for a non-error rejection", async (context) => {
   /** @type {string[]} */
   const written = [];
-  context.mock.method(errorStream, "write", (chunk) => {
-    written.push(String(chunk));
+  /**
+   * @param {string} chunk - The text written to standard error.
+   * @returns {boolean} Always true, as a write sink reports success.
+   */
+  const captureWrite = (chunk) => {
+    written.push(chunk);
     return true;
-  });
+  };
+  context.mock.method(errorStream, "write", captureWrite);
   const quiet = {
     async *subscribe() {
       yield* [];

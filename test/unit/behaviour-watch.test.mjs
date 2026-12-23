@@ -3,6 +3,7 @@ import test, { afterEach, mock } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { JSDOM } from "jsdom";
 import { boot } from "#web/app.js";
+import { inOrder, repeatInOrder } from "#test/browser/in-order.mjs";
 
 afterEach(() => {
   mock.reset();
@@ -52,6 +53,38 @@ function isTimerCallback(handler) {
 }
 
 // The viewer's page in a DOM, with its stream, timers, and media viewers recorded so a test can drive them.
+/** Yields enough turns for the page's promise chains to run to their next wait. */
+async function settle() {
+  await repeatInOrder(SETTLE_TURNS, async () => {
+    await nextTurn();
+  });
+}
+
+/**
+ * @param {ResizeObserverCallback} fn - The observer callback the viewer registers.
+ * @returns {{disconnect: () => void, fn: ResizeObserverCallback, observe: (target: Element) => void, targets: Set<Element>, unobserve: (target: Element) => void}} The fake observer.
+ */
+function FakeResizeObserver(fn) {
+  /** @type {Set<Element>} */
+  const targets = new Set();
+  return {
+    disconnect() {
+      targets.clear();
+    },
+    fn,
+    /** @param {Element} target - The element to watch. */
+    observe(target) {
+      targets.add(target);
+      fn([], this);
+    },
+    targets,
+    /** @param {Element} target - The element to stop watching. */
+    unobserve(target) {
+      targets.delete(target);
+    },
+  };
+}
+
 /**
  * @typedef {{name: string, path: string, kind: string, size: number}} WatchEntry
  * @typedef {{name: string, path: string, kind: string, url: string, html?: string}} WatchFile
@@ -82,26 +115,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
      */
     escape: (value) => value,
   };
-  w.ResizeObserver = class {
-    /** @param {ResizeObserverCallback} fn */
-    constructor(fn) {
-      this.fn = fn;
-      /** @type {Set<Element>} */
-      this.targets = new Set();
-    }
-    /** @param {Element} target */
-    observe(target) {
-      this.targets.add(target);
-      this.fn([], this);
-    }
-    /** @param {Element} target */
-    unobserve(target) {
-      this.targets.delete(target);
-    }
-    disconnect() {
-      this.targets.clear();
-    }
-  };
+  w.ResizeObserver = FakeResizeObserver;
   /** @type {string[]} */
   const requests = [];
   /** @type {Array<InstanceType<typeof EventSource>>} */
@@ -115,12 +129,7 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
   /** @type {Promise<void> | null} */
   let pendingTree = null;
   const fixture = {
-    w,
-    requests,
-    streams,
     delays,
-    timers,
-    states,
     get gate() {
       return pendingTree;
     },
@@ -128,6 +137,11 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
     set gate(value) {
       pendingTree = value;
     },
+    requests,
+    states,
+    streams,
+    timers,
+    w,
   };
   /**
    * @param {string} path
@@ -222,13 +236,6 @@ function watchFixture({ files = {}, tree = [], selected = "" } = {}) {
   return Object.assign(fixture, {
     w: Object.assign(w, { CSS, EventSource, matchMedia: unmatchedMedia, mediaViewers }),
   });
-}
-
-// Yields enough turns for the page's promise chains to run to their next wait.
-async function settle() {
-  for (let turn = 0; turn < SETTLE_TURNS; turn += 1) {
-    await nextTurn();
-  }
 }
 
 /**
@@ -339,7 +346,7 @@ void test("each failed stream waits longer before reconnecting, up to five secon
     MAX_RETRY_DELAY_MS,
     MAX_RETRY_DELAY_MS,
   ];
-  for (const [index, wait] of waits.entries()) {
+  await inOrder([...waits.entries()], async ([index, wait]) => {
     const scheduled = f.delays.length;
     await stream.emit("error");
     assert.equal(f.delays.length, scheduled + 1, `failure ${index + 1} schedules one reconnection`);
@@ -348,7 +355,7 @@ void test("each failed stream waits longer before reconnecting, up to five secon
     runLatestTimer(f);
     await settle();
     stream = latestStream(f);
-  }
+  });
 });
 
 // @scenario specs/behaviours/file-watching.feature: Changes that arrive during a refresh cause one more refresh

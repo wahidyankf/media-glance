@@ -170,9 +170,9 @@ void test("setup fails closed for bad downloads, extraction, spawn and unsupport
   }));
 void test("a golangci-lint pin stated outside scripts/tools.mjs is a finding, and the owner is exempt", () => {
   const files = {
-    "scripts/tools.mjs": `version: "${golangciLint.version}"`,
-    "docs/planted.md": `Install golangci-lint ${golangciLint.version}.`,
     "docs/clean.md": "No version is stated here.",
+    "docs/planted.md": `Install golangci-lint ${golangciLint.version}.`,
+    "scripts/tools.mjs": `version: "${golangciLint.version}"`,
   };
   assert.deepEqual(
     golangciPinFindings(files).map((finding) => `${finding.path}:${finding.line} ${finding.rule}`),

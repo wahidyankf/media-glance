@@ -36,10 +36,9 @@ const behaviourRenderLoaded = (locator) =>
 
 /**
  * @param {BrowserContext} context
- * @param {Page} page
  * @returns {Promise<void>} The permission grant.
  */
-const behaviourRenderGrant = (context, page) =>
+const behaviourRenderGrant = (context) =>
   context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: new URL(viewer.url).origin,
   });
@@ -234,7 +233,7 @@ test("behaviour render: Copy puts the exact two lines with the tab and newline o
   page,
   context,
 }) => {
-  await behaviourRenderGrant(context, page);
+  await behaviourRenderGrant(context);
   await page.goto(viewer.address("copy.md"));
   await page.getByRole("button", { exact: true, name: "Copy code" }).click();
   await expect(page.locator("pre [role=status]")).toHaveText("Copied");
@@ -243,7 +242,7 @@ test("behaviour render: Copy puts the exact two lines with the tab and newline o
 
 // @scenario specs/behaviours/markdown-and-code.feature: Copy reports whether the clipboard accepted the text
 test("behaviour render: Copy shows Copied when accepted and Copy failed when refused", async ({ page, context }) => {
-  await behaviourRenderGrant(context, page);
+  await behaviourRenderGrant(context);
   await page.goto(viewer.address("copy.md"));
   const button = page.getByRole("button", { exact: true, name: "Copy code" });
   await button.click();
