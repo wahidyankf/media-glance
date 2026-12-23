@@ -694,3 +694,20 @@ policies:
         - "**/test-results/**"
         - "**/playwright-report/**"
         - "**/local-tmp/**"
+
+gates:
+  composition:
+    pull-request: { relation: at-least }
+  entries:
+    - id: js-typecheck
+      type: check
+      command:
+        executable: pnpm
+        args:
+          - { literal: exec }
+          - { literal: tsc }
+          - { literal: -p }
+          - { literal: tsconfig.json }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."

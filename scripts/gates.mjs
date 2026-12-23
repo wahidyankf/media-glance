@@ -140,6 +140,7 @@ export const registry = [
     cmd(["pnpm", "exec", "tsc", "-p", "tsconfig.json"]),
     cmd(["pnpm", "audit", "--audit-level", "low"]),
     cmd([ctx.execPath, "scripts/check-js-toolchain.mjs"]),
+    cmd([ctx.execPath, "scripts/check-js-toolchain-local.mjs"]),
     ...[...ctx.inventory("web", /\.js$/u), ...ctx.inventory("scripts", /\.mjs$/u)].map((file) =>
       cmd([ctx.execPath, "--check", file])
     ),
