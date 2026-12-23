@@ -404,11 +404,10 @@ test("behaviour viewer shell: every font face the page uses is served from the v
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await page.evaluate(async () => {
-      await inOrder(
-        ['16px "Source Serif 4"', '16px "Source Sans 3"', '16px "Source Code Pro"', '16px "STIX Two Math"'],
-        async (face) => {
-          await globalThis.document.fonts.load(face);
-        }
+      await Promise.all(
+        ['16px "Source Serif 4"', '16px "Source Sans 3"', '16px "Source Code Pro"', '16px "STIX Two Math"'].map(
+          (face) => globalThis.document.fonts.load(face)
+        )
       );
     });
     await expect.poll(() => faces.length).toBeGreaterThanOrEqual(EXPECTED_FONT_FACE_COUNT);

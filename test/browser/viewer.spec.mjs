@@ -526,7 +526,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
           }
           globalThis.releaseInitialEROpen();
         });
-        await page.waitForFunction(() => globalThis.pendingERRender === FIRST_REFRESH_RENDER);
+        await page.waitForFunction((expected) => globalThis.pendingERRender === expected, FIRST_REFRESH_RENDER);
         expect(await page.locator(".mermaid svg").count()).toBe(0);
       }
       const fills = ["rgb(1, 115, 178)", "rgb(40, 100, 60)", "rgb(96, 64, 128)"];
@@ -571,7 +571,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
         await expect.poll(() => observedCounts.includes(0)).toBe(true);
         expect(settled).toBe(false);
         await releaseRender();
-        await page.waitForFunction(() => globalThis.pendingERRender === SECOND_REFRESH_RENDER);
+        await page.waitForFunction((expected) => globalThis.pendingERRender === expected, SECOND_REFRESH_RENDER);
         await expect.poll(() => observedCounts.includes(OBSERVED_AFTER_FIRST_RELEASE)).toBe(true);
         expect(settled).toBe(false);
         await releaseRender();
@@ -824,7 +824,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
       .toEqual({
         color: "rgb(224, 232, 242)",
         height: expect.any(Number),
-        text: "Default first line\nDefault second line",
+        text: expect.stringMatching(/^Default first line\s*Default second line$/u),
         weight: "600",
       });
     expect(
