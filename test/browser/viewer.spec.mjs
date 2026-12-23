@@ -816,6 +816,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
           return {
             color: getComputedStyle(label).color,
             height: label.getBoundingClientRect().height,
+            html: label.innerHTML,
             text: label.textContent,
             weight: getComputedStyle(label).fontWeight,
           };
@@ -824,7 +825,8 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
       .toEqual({
         color: "rgb(224, 232, 242)",
         height: expect.any(Number),
-        text: expect.stringMatching(/^Default first line\s*Default second line$/u),
+        html: expect.stringMatching(/Default first line<br\s*\/?>Default second line/u),
+        text: "Default first lineDefault second line",
         weight: "600",
       });
     expect(
