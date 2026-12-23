@@ -945,6 +945,25 @@ void test("viewer reports when its tree is removed during a refresh", async () =
   f.close();
 });
 
+void test("viewer reports a failed live refresh through the window instead of leaving it unhandled", async () => {
+  const f = behaviourShellWindow();
+  /** @type {unknown[]} */
+  const reported = [];
+  f.w.reportError = (error) => {
+    reported.push(error);
+  };
+  const app = await boot(f.w);
+  requiredValue(f.w.document.querySelector("#tree")).remove();
+  await requiredValue(f.streams[0]).emit("change");
+  await behaviourShellSettle();
+  assert.equal(reported.length, 1);
+  const [first] = reported;
+  assert.ok(first instanceof Error);
+  assert.match(first.message, /Viewer tree has no parent/u);
+  app.dispose();
+  f.close();
+});
+
 void test("disposing during folder expansion prevents a new event subscription", async () => {
   const f = behaviourShellWindow({ tree: [{ kind: "directory", name: "folder", path: "folder" }] });
   const fetch = f.w.fetch.bind(f.w);

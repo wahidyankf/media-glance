@@ -22,8 +22,39 @@ interface Host {
   readonly warn?: (message: string) => void;
 }
 
-// Each background task handles its own failure and never rejects. The set keeps every handle, so none is left unawaited.
-const background = new Set<Promise<void>>();
+// The background tasks that have not settled yet, keyed by the number each one was started with.
+const background = new Map<number, Promise<void>>();
+let startedTasks = 0;
+
+// Runs a background task and reports its failure through warn, so no rejection goes unhandled. It leaves the map once it settles.
+const track = async (
+  work: () => Promise<void>,
+  warn: (message: string) => void,
+  release: () => void
+): Promise<void> => {
+  try {
+    await work();
+  } catch (error: unknown) {
+    warn(`warning: adapter task failed: ${String(error)}`);
+  } finally {
+    release();
+  }
+};
+
+// Starts a background task and keeps it in the map until it settles.
+const keep = (work: () => Promise<void>, warn: (message: string) => void): void => {
+  const id = startedTasks;
+  startedTasks += 1;
+  background.set(
+    id,
+    track(work, warn, () => {
+      background.delete(id);
+    })
+  );
+};
+
+// The number of background tasks still running. A test reads it to check that finished tasks leave the map.
+export const backgroundTaskCount = (): number => background.size;
 
 // Runs a command and collects what it writes. A run that exits non-zero rejects with the stderr it left behind.
 export const runProcess: ProcessRunner = async (command, args) =>
@@ -94,15 +125,15 @@ const generateAdaptersPlugin = {
     const watch = async (): Promise<void> => {
       try {
         for await (const _ of event.subscribe({ types: ["session.created"] })) {
-          background.add(generate());
+          keep(generate, warn);
         }
       } catch (error: unknown) {
         warn(`warning: adapter generation stopped watching: ${String(error)}`);
       }
     };
     // OpenCode can create a project's first session before it loads the project's plugins, so loading generates too.
-    background.add(generate());
-    background.add(watch());
+    keep(generate, warn);
+    keep(watch, warn);
   },
 };
 

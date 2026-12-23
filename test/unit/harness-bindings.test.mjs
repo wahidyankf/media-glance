@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execPath, stderr as errorStream } from "node:process";
 import test from "node:test";
-import openCode, { runProcess as openCodeRunProcess } from "#opencode/generate-adapters.ts";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import openCode, { backgroundTaskCount, runProcess as openCodeRunProcess } from "#opencode/generate-adapters.ts";
 import piGuard from "#pi/agent-policy.js";
 import piGeneration, { runProcess as piRunProcess } from "#pi/generate-adapters.js";
 import { drainMicrotasks } from "./microtasks.mjs";
@@ -279,6 +280,16 @@ void test("OpenCode generates when it loads the project and for each new session
   assert.match(host.calls[0].args[0], generator);
   await host.created();
   assert.equal(host.calls.length, REPEATED_GENERATION_CALLS);
+  assert.deepEqual(host.warnings, []);
+});
+
+void test("OpenCode releases each background task once it settles", async () => {
+  const before = backgroundTaskCount();
+  const host = await load();
+  await host.created();
+  await host.created();
+  await nextTurn();
+  assert.equal(backgroundTaskCount(), before + 1, "only this load's watch loop may still be running");
   assert.deepEqual(host.warnings, []);
 });
 

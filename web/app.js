@@ -196,6 +196,7 @@ function storedValue(host, key) {
  *   CSS: Pick<typeof CSS, "escape">,
  *   EventSource: new (url: string) => {addEventListener: (type: string, listener: (event: MessageEvent) => void) => void, close: () => void},
  *   loadMermaid?: () => Promise<{default: MermaidPort}>
+ *   reportError?: (error: unknown) => void,
  * } & ({mediaViewers: typeof mediaViewers, ResizeObserver?: typeof ResizeObserver} |
  *      {mediaViewers?: undefined, ResizeObserver: typeof ResizeObserver})} AppHost
  * @param {AppHost} host
@@ -344,8 +345,6 @@ export async function boot(host) {
   let treeRevision = 0;
   let disposed = false;
   const disposedNow = () => disposed;
-  /** @type {Set<Promise<unknown>>} */
-  const tasks = new Set();
   /** @type {{navigate: (path: string, anchor?: string, push?: boolean, record?: boolean) => Promise<void>, refreshTree: (reveal?: boolean) => Promise<void>, subscribe: (force?: boolean) => void}} */
   const actions = {
     navigate: async () => {
@@ -360,9 +359,39 @@ export async function boot(host) {
   };
   const refreshRequested = () => refreshAgain;
   const parentOf = () => tree.parentElement;
-  /** @param {Promise<unknown>} task - Work an event started; it reports its own failures. */
-  const keepTask = (task) => {
-    tasks.add(task);
+  /** @param {unknown} error - A failure from work an event started. The window reports it. */
+  const reportFailure = (error) => {
+    if (typeof host.reportError === "function") {
+      host.reportError(error);
+      return;
+    }
+    setTimeout(() => {
+      throw error;
+    }, 0);
+  };
+  /** @type {Map<number, Promise<void>>} */
+  const tasks = new Map();
+  let nextTaskId = 0;
+  /**
+   * Runs work an event started. A failure goes to the window. The task leaves the map once it settles.
+   * @param {() => Promise<unknown>} work
+   * @param {number} id
+   * @returns {Promise<void>}
+   */
+  const runTask = async (work, id) => {
+    try {
+      await work();
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      tasks.delete(id);
+    }
+  };
+  /** @param {() => Promise<unknown>} work - Work an event started. */
+  const startTask = (work) => {
+    const id = nextTaskId;
+    nextTaskId += 1;
+    tasks.set(id, runTask(work, id));
   };
 
   /**
@@ -480,12 +509,12 @@ export async function boot(host) {
             }
           }
         };
-        button.addEventListener("click", () => keepTask(activateFolder()), { signal: lifetime.signal });
+        button.addEventListener("click", () => startTask(() => activateFolder()), { signal: lifetime.signal });
       } else {
         if (entryPath === selected) {
           button.setAttribute("aria-current", "page");
         }
-        button.addEventListener("click", () => keepTask(actions.navigate(entryPath)), {
+        button.addEventListener("click", () => startTask(() => actions.navigate(entryPath)), {
           signal: lifetime.signal,
         });
       }
@@ -908,11 +937,11 @@ export async function boot(host) {
       reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
       watchFailure = "";
       status.textContent = "Live";
-      keepTask(refresh());
+      startTask(() => refresh());
     });
     stream.addEventListener("change", () => {
       if (!disposed && source === stream) {
-        keepTask(refresh());
+        startTask(() => refresh());
       }
     });
     stream.addEventListener("watch-error", (event) => {
@@ -959,7 +988,7 @@ export async function boot(host) {
     applyTheme();
     await display(true);
   };
-  themeToggle.addEventListener("click", () => keepTask(toggleTheme()), { signal: lifetime.signal });
+  themeToggle.addEventListener("click", () => startTask(() => toggleTheme()), { signal: lifetime.signal });
   function toggleSidebar() {
     sidebar = sidebar === "shown" ? "hidden" : "shown";
     try {
@@ -1008,7 +1037,7 @@ export async function boot(host) {
       return;
     }
     event.preventDefault();
-    keepTask(stepHistory(key === "o" ? -1 : 1));
+    startTask(() => stepHistory(key === "o" ? -1 : 1));
   }
   document.addEventListener("keydown", historyShortcut, {
     signal: lifetime.signal,
@@ -1125,7 +1154,7 @@ export async function boot(host) {
       button.disabled = false;
     }
   };
-  document.addEventListener("click", (event) => keepTask(copyFromClick(event)), { signal: lifetime.signal });
+  document.addEventListener("click", (event) => startTask(() => copyFromClick(event)), { signal: lifetime.signal });
   panel.addEventListener(
     "click",
     (event) => {
@@ -1147,7 +1176,7 @@ export async function boot(host) {
         return;
       }
       event.preventDefault();
-      keepTask(navigate(file, decodeURIComponent(new URL(link.href).hash.slice(1))));
+      startTask(() => navigate(file, decodeURIComponent(new URL(link.href).hash.slice(1))));
     },
     { signal: lifetime.signal }
   );
@@ -1156,7 +1185,7 @@ export async function boot(host) {
     () => {
       const path = new URL(location.href).searchParams.get("file") ?? "";
       syncHistoryPosition(path);
-      keepTask(navigate(path, decodeURIComponent(location.hash.slice(1)), false, false));
+      startTask(() => navigate(path, decodeURIComponent(location.hash.slice(1)), false, false));
     },
     { signal: lifetime.signal }
   );
