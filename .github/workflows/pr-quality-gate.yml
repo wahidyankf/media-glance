@@ -311,9 +311,9 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
-      # The Pi search probe needs ripgrep and reports a skip without it.
       - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
       - run: pnpm install --frozen-lockfile
+      # The Pi search probe needs ripgrep and reports a skip without it.
       - name: Install ripgrep
         run: |
           set -euo pipefail
