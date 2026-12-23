@@ -825,7 +825,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
         height: expect.any(Number),
         weight: "600",
       });
-    await expect(defaultLabel).toHaveText("Default first line\nDefault second line", { useInnerText: true });
+    await expect(defaultLabel).toHaveText(/^Default first line\nDefault second line$/u, { useInnerText: true });
     expect(
       await defaultLabel.evaluate((label) => {
         const box = label.getBoundingClientRect();
