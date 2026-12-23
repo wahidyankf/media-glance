@@ -143,9 +143,10 @@ await test("the lint gate runs strict oxlint, oxfmt and the hermetic scan", () =
   assert.ok(commands.includes("/node scripts/cli.mjs hermetic-scan"));
   assert.ok(commands.includes("pnpm exec oxlint -c .oxlintrc.json --deny-warnings --type-aware ."));
   assert.ok(commands.includes("pnpm exec oxfmt --check ."));
-  assert.ok(commands.includes("pnpm exec tsc --noEmit"));
+  assert.ok(commands.includes("pnpm exec tsc -p tsconfig.json"));
   assert.ok(commands.includes("pnpm audit --audit-level low"));
   assert.ok(commands.includes("/node scripts/check-js-toolchain.mjs"));
+  assert.ok(commands.includes("/node scripts/check-js-toolchain-local.mjs"));
   assert.ok(!commands.some((command) => command.includes("check-js-toolchain.test.mjs")));
 });
 
@@ -157,7 +158,7 @@ await test("checker integration runs globally outside the fast gate", () => {
   assert.deepEqual(item.surfaces, ["pull-request"]);
   assert.deepEqual(
     item.run.argv(ctx()).map((step) => step.argv),
-    [["/node", "--test", "test/integration/check-js-toolchain.test.mjs"]]
+    [["/node", "--test", "scripts/check-js-toolchain.test.mjs"]]
   );
   assert.ok(!targets["test-quick"].includes("checker-integration"));
 });

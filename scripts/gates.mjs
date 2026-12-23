@@ -5,6 +5,7 @@
 //   { ensure } or { remove }                   a directory made, or a path cleared
 //   { coverage: "go" | "lua" | "js" }          that runtime's 99% floor
 import path from "node:path";
+import { jsCoverageExcludes } from "./coverage.mjs";
 import { goToolchain } from "./tools.mjs";
 
 export const surfaces = ["pre-commit", "commit-msg", "pre-push", "pull-request", "scheduled"];
@@ -229,6 +230,7 @@ export const registry = [
       "--include=.pi/extensions/**",
       "--include=.opencode/plugins/**",
       "--exclude=web/vendor/**",
+      ...jsCoverageExcludes.map((pattern) => `--exclude=${pattern}`),
       "--reports-dir=.coverage/js",
       "--reporter=json-summary",
       "--reporter=text",

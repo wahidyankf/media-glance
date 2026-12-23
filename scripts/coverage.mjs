@@ -2,11 +2,25 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 const hostIo = { readFileSync, readdirSync, statSync };
+// Files that the unit-js c8 run leaves out. gates.mjs passes these as --exclude patterns, and the inventory skips them
+// too, so the two cannot drift. Test files are not source. The canonical checker is proved by checker-integration,
+// which runs it from fixture copies that c8 cannot measure.
+export const jsCoverageExcludes = ["scripts/*.test.mjs", "scripts/check-js-toolchain.mjs"];
 const PERCENT_SCALE = 100;
 const MINIMUM_PERCENT = 99;
 
 // Coverage inventory and the 99% floor, per runtime (contract C15). A whole run
 // checks all three runtimes; a runtime's entry checks only its own report.
+
+/**
+ * @param {string} file - A root-relative path.
+ * @returns {boolean} True when a jsCoverageExcludes pattern names the file.
+ */
+function jsCoverageExcluded(file) {
+  return jsCoverageExcludes.some((pattern) =>
+    new RegExp(`^${pattern.replaceAll(".", String.raw`\.`).replaceAll("*", "[^/]*")}$`, "u").test(file)
+  );
+}
 
 /** @param {string} root
  * @param {string} directory
@@ -166,7 +180,7 @@ function sourceInventory(root, reader) {
   const lua = inventory(root, "lua", /\.lua$/u, reader);
   const js = [
     ...inventory(root, "web", /\.js$/u, reader),
-    ...inventory(root, "scripts", /\.mjs$/u, reader),
+    ...inventory(root, "scripts", /\.mjs$/u, reader).filter((file) => !jsCoverageExcluded(file)),
     ...inventory(root, ".pi/extensions", /\.[cm]?[jt]s$/u, reader),
     ...inventory(root, ".opencode/plugins", /\.[cm]?[jt]s$/u, reader),
   ];
