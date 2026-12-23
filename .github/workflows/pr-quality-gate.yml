@@ -38,10 +38,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Install Neovim
         shell: bash
@@ -91,10 +92,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Allow unprivileged user namespaces
         # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
@@ -128,10 +130,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Install Neovim
         shell: bash
@@ -184,10 +187,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Allow unprivileged user namespaces
         # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
@@ -211,6 +215,8 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run behaviour-coverage
         run: node scripts/cli.mjs gate pull-request --entry behaviour-coverage
 
@@ -225,6 +231,8 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run staged-environment
         run: node scripts/cli.mjs gate pull-request --entry staged-environment
 
@@ -239,6 +247,8 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run repo-config
         run: node scripts/cli.mjs gate pull-request --entry repo-config
 
@@ -253,6 +263,8 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run word-budget
         run: node scripts/cli.mjs gate pull-request --entry word-budget
 
@@ -267,6 +279,8 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run harness-adapters
         run: node scripts/cli.mjs gate pull-request --entry harness-adapters
 
@@ -281,6 +295,8 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run remote-dispatch-refusal
         run: node scripts/cli.mjs gate pull-request --entry remote-dispatch-refusal
 
@@ -296,6 +312,8 @@ jobs:
         with:
           version: 2026.12.6
       # The Pi search probe needs ripgrep and reports a skip without it.
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Install ripgrep
         run: |
           set -euo pipefail
@@ -315,6 +333,7 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
       - run: pnpm install --frozen-lockfile
       - name: Run checker-integration
         run: node scripts/cli.mjs gate pull-request --entry checker-integration
@@ -336,10 +355,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Run integration-go
         run: node scripts/cli.mjs gate pull-request --entry integration-go
@@ -365,10 +385,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Install Neovim
         shell: bash
@@ -413,10 +434,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       # Chromium and its system dependencies, installed into the project-local cache.
       - run: pnpm run browser:install
@@ -435,10 +457,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Resolve the commit range
         id: range
@@ -485,10 +508,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Resolve the commit range
         id: range
@@ -534,10 +558,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Install shfmt
         run: |
@@ -558,10 +583,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run tools
       - name: Run wiring
         run: node scripts/cli.mjs gate pull-request --entry wiring
@@ -621,10 +647,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: pnpm install --frozen-lockfile
       - run: pnpm run release:build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
