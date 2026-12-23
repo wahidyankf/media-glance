@@ -5,4 +5,4 @@
 
 `integration.lua` drives commands and example mappings in two real isolated Neovim instances, with a fixture picker
 adapter. It checks focused-file selection, ports, immutable roots, cancellation, selected shutdown, normal exit,
-suspended owners, owner death, and teardown. It requires `npm run build` first.
+suspended owners, owner death, and teardown. It requires `pnpm run build` first.
