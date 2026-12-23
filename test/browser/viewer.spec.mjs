@@ -816,8 +816,6 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
           return {
             color: getComputedStyle(label).color,
             height: label.getBoundingClientRect().height,
-            // oxlint-disable-next-line unicorn/prefer-dom-node-text-content -- innerText is the rendered text, which keeps the line break that textContent drops
-            text: label.innerText,
             weight: getComputedStyle(label).fontWeight,
           };
         })
@@ -825,9 +823,9 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
       .toEqual({
         color: "rgb(224, 232, 242)",
         height: expect.any(Number),
-        text: "Default first line\nDefault second line",
         weight: "600",
       });
+    await expect(defaultLabel).toHaveText("Default first line\nDefault second line", { useInnerText: true });
     expect(
       await defaultLabel.evaluate((label) => {
         const box = label.getBoundingClientRect();
