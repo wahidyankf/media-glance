@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
+import { inOrder } from "./in-order.mjs";
 
 /** @import { Page } from "@playwright/test" */
 
@@ -71,7 +72,11 @@ export async function withBehaviourViewer({ files, initial }, journey, options =
     await mkdir(root, { recursive: true });
     await mkdir(state, { recursive: true });
     const names = Object.keys(files);
-    for (let start = 0; start < names.length; start += WORKSPACE_WRITE_BATCH_SIZE) {
+    const batchStarts = Array.from(
+      { length: Math.ceil(names.length / WORKSPACE_WRITE_BATCH_SIZE) },
+      (_, batch) => batch * WORKSPACE_WRITE_BATCH_SIZE
+    );
+    await inOrder(batchStarts, async (start) => {
       const writes = await Promise.allSettled(
         names.slice(start, start + WORKSPACE_WRITE_BATCH_SIZE).map(async (name) => {
           const content = files[name];
@@ -87,7 +92,7 @@ export async function withBehaviourViewer({ files, initial }, journey, options =
         const error = failed.reason;
         throw error instanceof Error ? error : new Error(String(error));
       }
-    }
+    });
     const executable = options.binary ?? binary;
     owned = createOwnedViewerProcess({
       args: [
@@ -176,25 +181,26 @@ const BINARY_FIXTURE_BYTES = Buffer.from("504b030400ff0001", "hex");
 
 // A PNG of the given size and colour, built from raw rows so the viewer decodes a real image.
 /**
+ * @param {string} type
+ * @param {Uint8Array} payload
+ * @returns {Buffer} The encoded PNG chunk.
+ */
+function pngChunk(type, payload) {
+  const content = Buffer.concat([Buffer.from(type), payload]);
+  const length = Buffer.alloc(PNG_WORD_BYTES);
+  length.writeUInt32BE(payload.length);
+  const crc = Buffer.alloc(PNG_WORD_BYTES);
+  crc.writeUInt32BE(crc32(content));
+  return Buffer.concat([length, content, crc]);
+}
+
+/**
  * @param {number} width
  * @param {number} height
  * @param {[number, number, number]} color
  * @returns {Buffer} The encoded PNG image.
  */
 export function pngBytes(width, height, [red, green, blue]) {
-  /**
-   * @param {string} type
-   * @param {Uint8Array} payload
-   * @returns {Buffer} The encoded PNG chunk.
-   */
-  function chunk(type, payload) {
-    const content = Buffer.concat([Buffer.from(type), payload]);
-    const length = Buffer.alloc(PNG_WORD_BYTES);
-    length.writeUInt32BE(payload.length);
-    const crc = Buffer.alloc(PNG_WORD_BYTES);
-    crc.writeUInt32BE(crc32(content));
-    return Buffer.concat([length, content, crc]);
-  }
   const header = Buffer.alloc(PNG_HEADER_BYTES);
   header.writeUInt32BE(width);
   header.writeUInt32BE(height, PNG_HEIGHT_OFFSET);
@@ -211,9 +217,9 @@ export function pngBytes(width, height, [red, green, blue]) {
   }
   return Buffer.concat([
     Buffer.from(PNG_SIGNATURE),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(pixels)),
-    chunk("IEND", Buffer.alloc(0)),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(pixels)),
+    pngChunk("IEND", Buffer.alloc(0)),
   ]);
 }
 

@@ -4,6 +4,15 @@ import { once } from "node:events";
 import { expect, test } from "@playwright/test";
 import { captureMediaSnapshot, mediaFitReady, mediaViewerBrowserSpec, requireNativeMathML } from "./journey.mjs";
 import { createFixture } from "./process.mjs";
+import { inOrder, repeatInOrder } from "./in-order.mjs";
+import { erOpenHold, imageFitsHold, mathOpenHold, suppressInitialOpen } from "./init/index.mjs";
+
+// Diagram counts and render indexes that the Mermaid journeys hold to.
+const EXPECTED_DIAGRAM_COUNT = 5;
+const FIRST_REFRESH_RENDER = 6;
+const SECOND_REFRESH_RENDER = 10;
+const OBSERVED_AFTER_FIRST_RELEASE = 4;
+const SKIPPED_SNAPSHOT_COUNT = 3;
 
 const SIDEBAR_DRAG_INPUT_PX = 80;
 const EXPECTED_SIDEBAR_DRAG_GROWTH_PX = 80;
@@ -39,30 +48,6 @@ async function fixtureInfo(page, fixtureUrl) {
     throw new Error("Expected a loopback viewer URL");
   }
   return { viewerUrl: info.viewerUrl };
-}
-
-// These journeys observe the subscription but suppress the initial open refresh while they inspect scroll state.
-function suppressInitialOpen() {
-  const Source = globalThis.EventSource;
-  globalThis.EventSource = class extends Source {
-    /**
-     * @param {string} type
-     * @param {unknown} listener
-     * @param {boolean | AddEventListenerOptions} [options]
-     */
-    addEventListener(type, listener, options) {
-      if (type === "open") {
-        globalThis.liveSubscribed = true;
-        return;
-      }
-      /** @type {unknown} */
-      const add = Reflect.get(Source.prototype, "addEventListener");
-      if (typeof add !== "function") {
-        throw new TypeError("Expected native event registration");
-      }
-      Reflect.apply(add, this, [type, listener, options]);
-    }
-  };
 }
 
 test("fixture information requires a loopback viewer URL", async ({ page }) => {
@@ -128,28 +113,31 @@ test("external Markdown links open safe new contexts while local navigation stay
     address.searchParams.set("file", "zz-selected/nested/links.md");
     await page.goto(address.href);
     const before = page.url();
-    for (const selector of [
-      'article a[href="https://example.test/guide"]',
-      'article a[href="https://example.test/auto"]',
-      '.media-canvas a[href="https://example.test/image"]',
-    ]) {
-      const link = page.locator(selector);
-      await expect(link).toHaveAttribute("target", "_blank");
-      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-      const opened = context.waitForEvent("page");
-      await link.click();
-      const other = await opened;
-      await other.waitForLoadState("domcontentloaded");
-      expect(
-        await other.evaluate(() => ({
-          openerIsNull: window.opener === null,
-          referrer: globalThis.document.referrer,
-        }))
-      ).toEqual({ openerIsNull: true, referrer: "" });
-      expect(page.url()).toBe(before);
-      await expect(page.getByRole("heading", { exact: true, name: "Link behavior" })).toBeVisible();
-      await other.close();
-    }
+    await inOrder(
+      [
+        'article a[href="https://example.test/guide"]',
+        'article a[href="https://example.test/auto"]',
+        '.media-canvas a[href="https://example.test/image"]',
+      ],
+      async (selector) => {
+        const link = page.locator(selector);
+        await expect(link).toHaveAttribute("target", "_blank");
+        await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+        const opened = context.waitForEvent("page");
+        await link.click();
+        const other = await opened;
+        await other.waitForLoadState("domcontentloaded");
+        expect(
+          await other.evaluate(() => ({
+            openerIsNull: window.opener === null,
+            referrer: globalThis.document.referrer,
+          }))
+        ).toEqual({ openerIsNull: true, referrer: "" });
+        expect(page.url()).toBe(before);
+        await expect(page.getByRole("heading", { exact: true, name: "Link behavior" })).toBeVisible();
+        await other.close();
+      }
+    );
     expect(referrers).toEqual(["", "", ""]);
     await expect(page.locator('article a[href^="mailto:"]')).not.toHaveAttribute("target", "_blank");
     await page.getByRole("link", { exact: true, name: "Local document" }).click();
@@ -178,8 +166,8 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       page.evaluate(() => {
         const style = globalThis.getComputedStyle(globalThis.document.documentElement);
         return {
-          page: style.getPropertyValue("--page").trim(),
           ink: style.getPropertyValue("--ink").trim(),
+          page: style.getPropertyValue("--page").trim(),
           sidebar: style.getPropertyValue("--sidebar").trim(),
         };
       });
@@ -200,11 +188,11 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       image.src = link.href;
       await image.decode();
       return {
-        status: response.status,
-        mime: response.headers.get("content-type"),
-        viewBox: svg.documentElement.getAttribute("viewBox"),
-        scripts: svg.querySelectorAll("script, parsererror").length,
         decoded: image.naturalWidth > 0,
+        mime: response.headers.get("content-type"),
+        scripts: svg.querySelectorAll("script, parsererror").length,
+        status: response.status,
+        viewBox: svg.documentElement.getAttribute("viewBox"),
       };
     });
     expect(icon).toEqual({
@@ -319,7 +307,9 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       throw new Error("Expected diagram zoom text");
     }
     await diagram.getByRole("button", { exact: true, name: "Expand Mermaid diagram" }).click();
-    await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/u })).toHaveCount(0);
+    await expect(
+      page.locator(".media-dialog").getByRole("button", { name: /^(?<mode>Light|Dark) mode$/u })
+    ).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog")).toBeVisible();
     await expect(page.locator(".media-dialog output")).toHaveText(diagramZoom);
@@ -327,7 +317,9 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
     await expect(page.locator(".media-dialog")).toContainText("externally_updated_field");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog output")).toHaveText(diagramZoom);
-    await expect(page.locator(".media-dialog").getByRole("button", { name: /^(Light|Dark) mode$/u })).toHaveCount(0);
+    await expect(
+      page.locator(".media-dialog").getByRole("button", { name: /^(?<mode>Light|Dark) mode$/u })
+    ).toHaveCount(0);
     await page.locator(".media-dialog").getByRole("button", { exact: true, name: "Close expanded view" }).click();
     await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -374,11 +366,11 @@ test("sidebar toggle hides the explorer, keeps document scroll, and persists acr
     expect(
       await page.evaluate(() => {
         const panel = globalThis.document.querySelector("#panel");
-        const layout = globalThis.document.querySelector(".layout");
-        if (!panel || !layout) {
+        const layoutElement = globalThis.document.querySelector(".layout");
+        if (!panel || !layoutElement) {
           throw new Error("Expected viewer layout");
         }
-        return panel.getBoundingClientRect().width - layout.getBoundingClientRect().width;
+        return panel.getBoundingClientRect().width - layoutElement.getBoundingClientRect().width;
       })
     ).toBe(0);
     await page.getByRole("button", { exact: true, name: "Show sidebar" }).click();
@@ -490,72 +482,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
     const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/er-styles.md");
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      /** @type {Array<() => void>} */
-      const pending = [];
-      let holdOpen = true;
-      globalThis.releaseInitialEROpen = () => {
-        holdOpen = false;
-        for (const callback of pending.splice(0)) {
-          callback();
-        }
-      };
-      globalThis.EventSource = class extends Source {
-        /**
-         * @param {string} type
-         * @param {unknown} listener
-         * @param {boolean | AddEventListenerOptions} [options]
-         */
-        addEventListener(type, listener, options) {
-          /** @param {Event} event */
-          const onOpen = (event) => {
-            const apply = () => {
-              if (typeof listener !== "function") {
-                throw new TypeError("Expected the open listener");
-              }
-              Reflect.apply(listener, this, [event]);
-            };
-            if (holdOpen) {
-              pending.push(apply);
-              globalThis.initialEROpenQueued = true;
-            } else {
-              apply();
-            }
-          };
-          const wrapped = type === "open" ? onOpen : listener;
-          /** @type {unknown} */
-          const add = Reflect.get(Source.prototype, "addEventListener");
-          if (typeof add !== "function") {
-            throw new TypeError("Expected native event registration");
-          }
-          Reflect.apply(add, this, [type, wrapped, options]);
-        }
-      };
-      let renders = 0;
-      globalThis.loadMermaid = async () => {
-        const { default: mermaid } = await import(
-          new URL("./vendor/mermaid.esm.min.mjs", globalThis.location.href).href
-        );
-        return {
-          default: {
-            initialize: (config) => mermaid.initialize(config),
-            render: async (...args) => {
-              const result = await mermaid.render(...args);
-              // Hold the first SSE refresh before its first and fifth SVGs attach.
-              if ([6, 10].includes(++renders)) {
-                /** @type {PromiseWithResolvers<void>} */
-                const gate = Promise.withResolvers();
-                globalThis.pendingERRender = renders;
-                globalThis.releaseERRender = gate.resolve;
-                await gate.promise;
-              }
-              return result;
-            },
-          },
-        };
-      };
-    });
+    await page.addInitScript(erOpenHold);
     await page.goto(address.href);
     const colors = () =>
       page.locator(".mermaid svg").evaluateAll((svgs) =>
@@ -573,16 +500,16 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
               .filter((path) => path.getAttribute("fill") !== "none")
               .map((path) => globalThis.getComputedStyle(path).fill);
           return {
-            labels: [...node.querySelectorAll(".nodeLabel")].map((label) => globalThis.getComputedStyle(label).color),
-            rows: painted(".row-rect-odd path, .row-rect-even path"),
-            odd: painted(".row-rect-odd path"),
             even: painted(".row-rect-even path"),
+            labels: [...node.querySelectorAll(".nodeLabel")].map((label) => globalThis.getComputedStyle(label).color),
+            odd: painted(".row-rect-odd path"),
+            rows: painted(".row-rect-odd path, .row-rect-even path"),
           };
         })
       );
-    for (const mode of ["light", "dark"]) {
+    await inOrder(["light", "dark"], async (mode) => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
-      await expect.poll(() => page.locator(".mermaid svg").count()).toBe(5);
+      await expect.poll(() => page.locator(".mermaid svg").count()).toBe(EXPECTED_DIAGRAM_COUNT);
       const expectedLabel = mode === "light" ? "rgb(36, 41, 47)" : "rgb(224, 232, 242)";
       const releaseRender = () =>
         page.evaluate(() => {
@@ -599,7 +526,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
           }
           globalThis.releaseInitialEROpen();
         });
-        await page.waitForFunction(() => globalThis.pendingERRender === 6);
+        await page.waitForFunction(() => globalThis.pendingERRender === FIRST_REFRESH_RENDER);
         expect(await page.locator(".mermaid svg").count()).toBe(0);
       }
       const fills = ["rgb(1, 115, 178)", "rgb(40, 100, 60)", "rgb(96, 64, 128)"];
@@ -608,45 +535,44 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
       /** @type {number[]} */
       const observedCounts = [];
       let settled = false;
-      const readiness = expect
-        .poll(async () => {
-          samples = await colors();
-          observedCounts.push(samples.length);
-          return samples.map((sample, index) => {
-            const fill = fills[index];
-            return {
-              labels:
-                sample.labels.length > 0 &&
-                sample.labels.every((value) => value === (fill ? "rgb(255, 255, 255)" : expectedLabel)),
-              rows:
-                sample.rows.length > 0 &&
-                (fill
-                  ? sample.rows.every((value) => value === fill)
-                  : sample.odd.length > 0 &&
-                    sample.even.length > 0 &&
-                    sample.odd.every((value) => value === sample.odd[0]) &&
-                    sample.even.every((value) => value === sample.even[0]) &&
-                    sample.odd[0] !== sample.even[0]),
-            };
-          });
-        })
-        .toEqual(Array.from({ length: 5 }, () => ({ labels: true, rows: true })))
-        .then(
-          () => {
-            settled = true;
-            return null;
-          },
-          (error) => {
-            settled = true;
-            return error;
-          }
-        );
+      const readiness = (async () => {
+        try {
+          await expect
+            .poll(async () => {
+              samples = await colors();
+              observedCounts.push(samples.length);
+              return samples.map((sample, index) => {
+                const fill = fills[index];
+                return {
+                  labels:
+                    sample.labels.length > 0 &&
+                    sample.labels.every((value) => value === (fill ? "rgb(255, 255, 255)" : expectedLabel)),
+                  rows:
+                    sample.rows.length > 0 &&
+                    (fill
+                      ? sample.rows.every((value) => value === fill)
+                      : sample.odd.length > 0 &&
+                        sample.even.length > 0 &&
+                        sample.odd.every((value) => value === sample.odd[0]) &&
+                        sample.even.every((value) => value === sample.even[0]) &&
+                        sample.odd[0] !== sample.even[0]),
+                };
+              });
+            })
+            .toEqual(Array.from({ length: EXPECTED_DIAGRAM_COUNT }, () => ({ labels: true, rows: true })));
+          settled = true;
+          return null;
+        } catch (error) {
+          settled = true;
+          return error;
+        }
+      })();
       if (mode === "light") {
         await expect.poll(() => observedCounts.includes(0)).toBe(true);
         expect(settled).toBe(false);
         await releaseRender();
-        await page.waitForFunction(() => globalThis.pendingERRender === 10);
-        await expect.poll(() => observedCounts.includes(4)).toBe(true);
+        await page.waitForFunction(() => globalThis.pendingERRender === SECOND_REFRESH_RENDER);
+        await expect.poll(() => observedCounts.includes(OBSERVED_AFTER_FIRST_RELEASE)).toBe(true);
         expect(settled).toBe(false);
         await releaseRender();
       }
@@ -665,7 +591,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
         expect(sample.rows.every((value) => value === fill)).toBe(true);
         expect(sample.labels.every((value) => value === "rgb(255, 255, 255)")).toBe(true);
       }
-      for (const sample of samples.slice(3)) {
+      for (const sample of samples.slice(SKIPPED_SNAPSHOT_COUNT)) {
         expect(sample.labels.length).toBeGreaterThan(0);
         expect(sample.odd.length).toBeGreaterThan(0);
         expect(sample.even.length).toBeGreaterThan(0);
@@ -675,7 +601,7 @@ test("explicit ER fills and label colors remain readable while unstyled rows kee
       if (mode === "light") {
         await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
       }
-    }
+    });
   } finally {
     const stopped = await fixture.stop();
     expect(stopped.code, stopped.stderr).toBe(0);
@@ -890,7 +816,7 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
           return {
             color: getComputedStyle(label).color,
             height: label.getBoundingClientRect().height,
-            text: label.innerText,
+            text: label.textContent,
             weight: getComputedStyle(label).fontWeight,
           };
         })
@@ -915,14 +841,17 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
         };
       })
     ).toEqual({ fits: true, height: expect.any(Number) });
-    for (const [selector, text] of [
-      ["svg text", "Default title"],
-      [".edgeLabels span.edgeLabel", "Default edge"],
-    ]) {
-      const label = page.locator(`.mermaid ${selector}`).filter({ hasText: text });
-      await expect(label).toHaveCSS("font-weight", "600");
-      await expect(label).toHaveCSS("color", "rgb(224, 232, 242)");
-    }
+    await inOrder(
+      [
+        ["svg text", "Default title"],
+        [".edgeLabels span.edgeLabel", "Default edge"],
+      ],
+      async ([selector, text]) => {
+        const label = page.locator(`.mermaid ${selector}`).filter({ hasText: text });
+        await expect(label).toHaveCSS("font-weight", "600");
+        await expect(label).toHaveCSS("color", "rgb(224, 232, 242)");
+      }
+    );
     const explicitLabel = page.locator(".mermaid .nodeLabel").filter({ hasText: "Explicit style" });
     await expect(explicitLabel).toHaveCSS("color", "rgb(255, 221, 0)");
     await expect(explicitLabel).toHaveCSS("font-weight", "400");
@@ -1061,7 +990,7 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
       await globalThis.document.fonts.ready;
       return loaded;
     });
-    expect(fonts).toEqual(Array(EXPECTED_WEB_FONT_COUNT).fill(true));
+    expect(fonts).toEqual(Array.from({ length: EXPECTED_WEB_FONT_COUNT }, () => true));
     const familiesHandle = await page.waitForFunction(() => {
       const prose = globalThis.document.querySelector("article");
       const ui = globalThis.document.querySelector("#theme-toggle");
@@ -1093,7 +1022,6 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
      */
     const geometry = (selector) =>
       page.locator(selector).evaluate((svg) => ({
-        viewBox: svg.getAttribute("viewBox"),
         labels: [...svg.querySelectorAll(".nodeLabel")].map((label) => {
           if (!(label instanceof HTMLElement)) {
             throw new TypeError("Expected HTML diagram label");
@@ -1101,6 +1029,7 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
           return { family: globalThis.getComputedStyle(label).fontFamily, width: label.offsetWidth };
         }),
         math: [...svg.querySelectorAll("math")].map((node) => globalThis.getComputedStyle(node).fontFamily),
+        viewBox: svg.getAttribute("viewBox"),
       }));
     const ordinary = await geometry(".mermaid svg");
     expect(ordinary.labels.length).toBeGreaterThan(0);
@@ -1136,70 +1065,7 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
   try {
     const ready = await fixture.ready;
     const info = await fixtureInfo(page, ready.fixtureUrl);
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      /** @type {Array<() => void>} */
-      const pending = [];
-      let holdOpen = true;
-      globalThis.releaseInitialOpen = () => {
-        holdOpen = false;
-        for (const callback of pending.splice(0)) {
-          callback();
-        }
-      };
-      globalThis.EventSource = class extends Source {
-        /**
-         * @param {string} type
-         * @param {unknown} listener
-         * @param {boolean | AddEventListenerOptions} [options]
-         */
-        addEventListener(type, listener, options) {
-          /** @param {Event} event */
-          const onOpen = (event) => {
-            const apply = () => {
-              if (typeof listener !== "function") {
-                throw new TypeError("Expected the open listener");
-              }
-              Reflect.apply(listener, this, [event]);
-            };
-            if (holdOpen) {
-              pending.push(apply);
-              globalThis.initialOpenQueued = true;
-            } else {
-              apply();
-            }
-          };
-          const wrapped = type === "open" ? onOpen : listener;
-          /** @type {unknown} */
-          const add = Reflect.get(Source.prototype, "addEventListener");
-          if (typeof add !== "function") {
-            throw new TypeError("Expected native event registration");
-          }
-          Reflect.apply(add, this, [type, wrapped, options]);
-        }
-      };
-      let renders = 0;
-      globalThis.loadMermaid = async () => {
-        const { default: mermaid } = await import(
-          new URL("./vendor/mermaid.esm.min.mjs", globalThis.location.href).href
-        );
-        return {
-          default: {
-            initialize: (config) => mermaid.initialize(config),
-            render: async (...args) => {
-              const result = await mermaid.render(...args);
-              if (++renders === 2) {
-                /** @type {PromiseWithResolvers<void>} */
-                const gate = Promise.withResolvers();
-                globalThis.releaseSecondMathRender = gate.resolve;
-                await gate.promise;
-              }
-              return result;
-            },
-          },
-        };
-      };
-    });
+    await page.addInitScript(mathOpenHold);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/math.md");
     await page.goto(address.href);
@@ -1218,10 +1084,14 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
       timeout: 10_000,
     });
     expect(await page.locator(".mermaid math").count()).toBe(0);
-    const outcome = requireNativeMathML(page).then(
-      () => null,
-      (error) => error
-    );
+    const outcome = (async () => {
+      try {
+        await requireNativeMathML(page);
+        return null;
+      } catch (error) {
+        return error;
+      }
+    })();
     await page.evaluate(() => {
       if (!globalThis.releaseSecondMathRender) {
         throw new Error("Expected math render release");
@@ -1243,62 +1113,7 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     const ready = await fixture.ready;
     await page.goto(ready.fixtureUrl);
     const info = await fixtureInfo(page, ready.fixtureUrl);
-    await page.addInitScript(() => {
-      /** @type {Array<() => void>} */
-      const queued = [];
-      globalThis.holdImageFits = () => {
-        globalThis.releaseImageFits = () => {
-          globalThis.releaseImageFits = undefined;
-          for (const callback of queued.splice(0)) {
-            callback();
-          }
-        };
-      };
-      globalThis.holdImageFits();
-      const Observer = globalThis.ResizeObserver;
-      globalThis.ResizeObserver = class extends Observer {
-        /** @param {ResizeObserverCallback} callback */
-        constructor(callback) {
-          super((entries, observer) => {
-            const apply = () => callback(entries, observer);
-            if (globalThis.releaseImageFits && entries.some((entry) => entry.target.querySelector("img"))) {
-              queued.push(apply);
-            } else {
-              apply();
-            }
-          });
-        }
-      };
-      /** @type {unknown} */
-      const add = Reflect.get(globalThis.HTMLImageElement.prototype, "addEventListener");
-      if (typeof add !== "function") {
-        throw new TypeError("Expected native image event registration");
-      }
-      /**
-       * @this {HTMLImageElement}
-       * @param {string} type
-       * @param {unknown} listener
-       * @param {boolean | AddEventListenerOptions} [options]
-       */
-      globalThis.HTMLImageElement.prototype.addEventListener = function (type, listener, options) {
-        /** @param {Event} event */
-        const onLoad = (event) => {
-          const apply = () => {
-            if (typeof listener !== "function") {
-              throw new TypeError("Expected the image load listener");
-            }
-            Reflect.apply(listener, this, [event]);
-          };
-          if (globalThis.releaseImageFits) {
-            queued.push(apply);
-          } else {
-            apply();
-          }
-        };
-        const wrapped = type === "load" ? onLoad : listener;
-        Reflect.apply(add, this, [type, wrapped, options]);
-      };
-    });
+    await page.addInitScript(imageFitsHold);
     await page.goto(info.viewerUrl);
     await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).waitFor();
     await page.waitForFunction(() =>
@@ -1342,9 +1157,10 @@ test("downloaded images are not ready until their fit callbacks have applied", a
         await page.getByText("External sidebar-refresh marker.", { exact: true }).waitFor();
         await page.waitForFunction(() => {
           const images = [...globalThis.document.querySelectorAll("img")];
+          const expectedImages = 2;
           return (
             globalThis.document.querySelector(".mermaid svg") &&
-            images.length === 2 &&
+            images.length === expectedImages &&
             images.every((image) => image.complete && image.naturalWidth > 0) &&
             images[0]?.style.width === ""
           );
@@ -1357,9 +1173,9 @@ test("downloaded images are not ready until their fit callbacks have applied", a
     await releaseFits();
     await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10_000 });
     const before = baseline.imageWidth;
-    for (let index = 0; index < DIAGRAM_ZOOM_CLICKS; index++) {
+    await repeatInOrder(DIAGRAM_ZOOM_CLICKS, async () => {
       await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).click();
-    }
+    });
     expect(
       await page
         .locator("img")

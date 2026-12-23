@@ -12,6 +12,7 @@ import {
   setPlatform,
   settle,
 } from "./behaviour-viewer-dom.mjs";
+import { repeatInOrder } from "#test/browser/in-order.mjs";
 
 const DOWN_PRESSES_FOR_SECOND_MATCH = 2;
 const DOWN_PRESSES_TO_WRAP = 4;
@@ -246,9 +247,9 @@ void test("Down and Up move the highlight through the results and wrap around", 
   const app = await boot(f.w);
   await behaviourFinderSearchFor(f, "md");
   const selected = () => behaviourFinderOptions(f).map((option) => option.getAttribute("aria-selected") === "true");
-  for (let press = 0; press < DOWN_PRESSES_TO_WRAP; press += 1) {
+  await repeatInOrder(DOWN_PRESSES_TO_WRAP, async () => {
     await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
-  }
+  });
   assert.deepEqual(selected(), [true, false, false]);
   await pressKey(f, { key: "ArrowUp" }, behaviourFinderInput(f));
   assert.deepEqual(selected(), [false, false, true]);
@@ -271,18 +272,18 @@ void test(
         context.test(`${downPresses} Down presses opens ${opened}`, async () => {
           const f = behaviourViewer(
             {
-              "doc.md": markdownFile("doc.md"),
               "a.md": markdownFile("a.md"),
               "b.md": markdownFile("b.md"),
               "c.md": markdownFile("c.md"),
+              "doc.md": markdownFile("doc.md"),
             },
             { search: () => searchResponse(fileEntries(["a.md", "b.md", "c.md"])) }
           );
           const app = await boot(f.w);
           await behaviourFinderSearchFor(f, "md");
-          for (let press = 0; press < downPresses; press += 1) {
+          await repeatInOrder(downPresses, async () => {
             await pressKey(f, { key: "ArrowDown" }, behaviourFinderInput(f));
-          }
+          });
           await pressKey(f, { key: "Enter" }, behaviourFinderInput(f));
           await settle();
           assert.equal(f.w.location.search, `?file=${opened}`);

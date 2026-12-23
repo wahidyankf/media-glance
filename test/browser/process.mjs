@@ -15,7 +15,7 @@ const FIXTURE_SHUTDOWN_DEADLINE_MS = 15_000;
 export function createFixture(
   binary,
   {
-    script = fileURLToPath(new URL("./fixture.mjs", import.meta.url)),
+    script = fileURLToPath(new URL("fixture.mjs", import.meta.url)),
     timeout = FIXTURE_STARTUP_TIMEOUT_MS,
     termWait = FIXTURE_TERM_WAIT_MS,
     killWait = FIXTURE_KILL_WAIT_MS,
@@ -86,7 +86,7 @@ export function createFixture(
         return result();
       }
       const running = typeof child.pid === "number" && child.exitCode === null && child.signalCode === null;
-      let terminate, kill, limit;
+      let kill, limit, terminate;
       try {
         if (running) {
           child.stdin.end();

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { behaviourRenderPixel, behaviourRenderStart } from "./behaviour-render-support.mjs";
+import { inOrder } from "./in-order.mjs";
 
 /** @import { BrowserContext, Locator, Page, Route } from "@playwright/test" */
 
@@ -116,7 +117,7 @@ test("behaviour render: HTTP and HTTPS links open a new tab with no opener or re
   await context.route("http://docs.example.org/**", external);
   await context.route("https://docs.example.org/**", external);
   await page.goto(viewer.address("links.md"));
-  for (const name of ["Read over HTTP", "Read over HTTPS"]) {
+  await inOrder(["Read over HTTP", "Read over HTTPS"], async (name) => {
     const link = page.getByRole("link", { exact: true, name });
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -131,7 +132,7 @@ test("behaviour render: HTTP and HTTPS links open a new tab with no opener or re
       }))
     ).toEqual({ openerIsNull: true, referrer: "" });
     await other.close();
-  }
+  });
   expect(referrers).toEqual(["", ""]);
 });
 

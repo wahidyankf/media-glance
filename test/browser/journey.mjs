@@ -1,3 +1,4 @@
+import { inOrder, repeatInOrder } from "./in-order.mjs";
 /** @import { Locator, Page } from "@playwright/test" */
 
 const FIXTURE_PORT_MIN = 57_300;
@@ -70,40 +71,43 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
   const expectedMediaViewers = 3;
   const minimumImageFitHeightPx = 120;
   const maximumImageFitViewportRatio = 0.7;
+  /**
+   * @param {HTMLImageElement} candidate - One image in a media viewer.
+   * @returns {boolean} Whether the image has loaded, shows a readout, and meets the fit when one is required.
+   */
+  const imageReady = (candidate) => {
+    const wrapper = candidate.closest(".media-viewer");
+    if (!wrapper) {
+      return false;
+    }
+    const percent = wrapper.querySelector("output")?.textContent;
+    const width = Number(candidate.style.width.replace(/px$/u, ""));
+    const height = Number(candidate.style.height.replace(/px$/u, ""));
+    if (!candidate.complete || !candidate.naturalWidth || !percent || !(width > 0 && height > 0)) {
+      return false;
+    }
+    if (!requireFit) {
+      return true;
+    }
+    const viewport = wrapper.querySelector(".media-viewport");
+    if (!viewport) {
+      return false;
+    }
+    const fit = Math.min(
+      1,
+      viewport.clientWidth / candidate.naturalWidth,
+      Math.max(minimumImageFitHeightPx, window.innerHeight * maximumImageFitViewportRatio) / candidate.naturalHeight
+    );
+    const fittedStyle = document.createElement("div").style;
+    fittedStyle.width = `${candidate.naturalWidth * fit}px`;
+    fittedStyle.height = `${candidate.naturalHeight * fit}px`;
+    return (
+      percent === "100%" && candidate.style.width === fittedStyle.width && candidate.style.height === fittedStyle.height
+    );
+  };
   const ready =
     document.querySelectorAll(".media-viewer").length === expectedMediaViewers &&
-    [...document.querySelectorAll("img")].every((image) => {
-      const wrapper = image.closest(".media-viewer");
-      if (!wrapper) {
-        return false;
-      }
-      const percent = wrapper.querySelector("output")?.textContent;
-      const width = Number.parseFloat(image.style.width);
-      const height = Number.parseFloat(image.style.height);
-      if (!image.complete || !image.naturalWidth || !percent || !(width > 0 && height > 0)) {
-        return false;
-      }
-      if (!requireFit) {
-        return true;
-      }
-      const viewport = wrapper.querySelector(".media-viewport");
-      if (!viewport) {
-        return false;
-      }
-      const fit = Math.min(
-        1,
-        viewport.clientWidth / image.naturalWidth,
-        Math.max(minimumImageFitHeightPx, window.innerHeight * maximumImageFitViewportRatio) / image.naturalHeight
-      );
-      const fittedStyle = document.createElement("div").style;
-      fittedStyle.width = `${image.naturalWidth * fit}px`;
-      fittedStyle.height = `${image.naturalHeight * fit}px`;
-      return percent === "100%" && image.style.width === fittedStyle.width && image.style.height === fittedStyle.height;
-    });
-  if (!ready || !snapshot) {
-    return ready;
-  }
-
+    [...document.querySelectorAll("img")].every((candidate) => imageReady(candidate));
   const selected = document.querySelector('[aria-current="page"]');
   const nav = document.querySelector("nav");
   const panel = document.querySelector("#panel");
@@ -112,37 +116,49 @@ export function mediaFitReady({ requireFit = false, snapshot = false } = {}) {
   const image = document.querySelector("img");
   const imageOutput = image?.closest(".media-viewer")?.querySelector("output");
   const diagram = document.querySelector(".mermaid svg");
-  const documentRule = [...document.styleSheets]
-    .flatMap((sheet) => [...sheet.cssRules])
-    .find((rule) => rule instanceof CSSStyleRule && rule.selectorText === ".document");
-  if (
-    !selected ||
-    !nav ||
-    !panel ||
-    !article ||
-    !documentElement ||
-    !image ||
-    !imageOutput ||
-    !diagram ||
-    !(documentRule instanceof CSSStyleRule)
-  ) {
-    throw new Error("Expected complete media snapshot fixture");
+  /** @type {CSSStyleRule | undefined} */
+  let documentRule;
+  for (const sheet of document.styleSheets) {
+    for (const rule of sheet.cssRules) {
+      if (documentRule === undefined && rule instanceof CSSStyleRule && rule.selectorText === ".document") {
+        documentRule = rule;
+      }
+    }
   }
-  const item = selected.getBoundingClientRect();
-  const bounds = nav.getBoundingClientRect();
-  return {
-    selected: selected.textContent,
-    visible: item.top >= bounds.top && item.bottom <= bounds.bottom,
-    sidebarScroll: nav.scrollTop,
-    panelScroll: panel.scrollTop,
-    font: getComputedStyle(article).fontSize,
-    maxWidth: getComputedStyle(documentElement).maxWidth,
-    declaredWidth: documentRule.style.maxWidth,
-    imageWidth: image.getBoundingClientRect().width,
-    imageStyle: image.style.width,
-    imageFit: imageOutput.textContent,
-    diagramWidth: diagram.getBoundingClientRect().width,
+  const snapshotOf = () => {
+    if (
+      !selected ||
+      !nav ||
+      !panel ||
+      !article ||
+      !documentElement ||
+      !image ||
+      !imageOutput ||
+      !diagram ||
+      !(documentRule instanceof CSSStyleRule)
+    ) {
+      throw new Error("Expected complete media snapshot fixture");
+    }
+    const item = selected.getBoundingClientRect();
+    const bounds = nav.getBoundingClientRect();
+    return {
+      declaredWidth: documentRule.style.maxWidth,
+      diagramWidth: diagram.getBoundingClientRect().width,
+      font: getComputedStyle(article).fontSize,
+      imageFit: imageOutput.textContent,
+      imageStyle: image.style.width,
+      imageWidth: image.getBoundingClientRect().width,
+      maxWidth: getComputedStyle(documentElement).maxWidth,
+      panelScroll: panel.scrollTop,
+      selected: selected.textContent,
+      sidebarScroll: nav.scrollTop,
+      visible: item.top >= bounds.top && item.bottom <= bounds.bottom,
+    };
   };
+  if (!ready || !snapshot) {
+    return ready;
+  }
+  return snapshotOf();
 }
 
 /**
@@ -158,6 +174,7 @@ export async function captureMediaSnapshot(page, options = {}) {
     if (options.afterReady) {
       await options.afterReady();
     }
+    /** @type {unknown} */
     const value = await snapshot.jsonValue();
     if (typeof value !== "object" || value === null) {
       throw new Error("Expected a media snapshot object");
@@ -168,6 +185,31 @@ export async function captureMediaSnapshot(page, options = {}) {
   }
 }
 
+/**
+ * Presses a control until it is disabled, or until the attempts run out.
+ * @param {() => Promise<boolean>} isDisabled - Whether the control refuses another press.
+ * @param {() => Promise<void>} press - Presses the control once.
+ * @param {number} attempts - How many presses remain to try.
+ * @returns {Promise<void>} Settles once no press is left to make.
+ */
+async function pressUntilDisabled(isDisabled, press, attempts) {
+  if (attempts <= 0 || (await isDisabled())) {
+    return;
+  }
+  await press();
+  await pressUntilDisabled(isDisabled, press, attempts - 1);
+}
+
+/**
+ * @param {unknown} condition - Whether the check holds.
+ * @param {string} message - What failed when it does not.
+ */
+const assert = (condition, message) => {
+  if (!condition) {
+    throw new Error(message);
+  }
+};
+
 /** @param {Page} page */
 export async function requireNativeMathML(page) {
   await page.locator(".mermaid math").first().waitFor({
@@ -176,7 +218,10 @@ export async function requireNativeMathML(page) {
   });
 }
 
-/** @param {Page} page */
+/**
+ * @param {Page} page
+ * @returns {Promise<{outcomes: unknown[], verdict: string}>} The recorded outcomes and the verdict.
+ */
 export async function mediaViewerBrowserSpec(page) {
   // The supplied tab must point at our synthetic fixture controller, never a user's workspace.
   const fixture = new URL(page.url());
@@ -197,12 +242,6 @@ export async function mediaViewerBrowserSpec(page) {
   const context = await browser.newContext({ viewport: { height: 1100, width: 1640 } });
   const test = await context.newPage();
   const outcomes = [];
-  /** @param {unknown} condition @param {string} message */
-  const assert = (condition, message) => {
-    if (!condition) {
-      throw new Error(message);
-    }
-  };
   /**
    * @param {string} file
    * @returns {string} The viewer address focused on this file.
@@ -237,9 +276,9 @@ export async function mediaViewerBrowserSpec(page) {
       initial.panelScroll === 0 && initial.font === "16px" && initial.declaredWidth === "123ch",
       "Content width/font or initial document position changed"
     );
-    for (let index = 0; index < INITIAL_DIAGRAM_ZOOM_CLICKS; index++) {
+    await repeatInOrder(INITIAL_DIAGRAM_ZOOM_CLICKS, async () => {
       await button("Zoom in Mermaid diagram").click();
-    }
+    });
     const zoom = await test.evaluate(() => {
       const viewport = document.querySelector(".mermaid .media-viewport");
       const svg = viewport?.querySelector("svg");
@@ -251,14 +290,14 @@ export async function mediaViewerBrowserSpec(page) {
       viewport.scrollLeft = viewport.scrollWidth;
       viewport.scrollTop = viewport.scrollHeight;
       return {
-        width: svg.getBoundingClientRect().width,
+        font: getComputedStyle(article).fontSize,
+        imageStyle: image.style.width,
+        imageWidth: image.getBoundingClientRect().width,
         left: viewport.scrollLeft,
         maximumLeft: viewport.scrollWidth - viewport.clientWidth,
-        top: viewport.scrollTop,
         maximumTop: viewport.scrollHeight - viewport.clientHeight,
-        font: getComputedStyle(article).fontSize,
-        imageWidth: image.getBoundingClientRect().width,
-        imageStyle: image.style.width,
+        top: viewport.scrollTop,
+        width: svg.getBoundingClientRect().width,
       };
     });
     assert(
@@ -282,34 +321,32 @@ export async function mediaViewerBrowserSpec(page) {
         throw new Error("Expected fitted diagram controls");
       }
       return {
-        percent: output.textContent,
         left: viewport.scrollLeft,
+        percent: output.textContent,
         top: viewport.scrollTop,
-        width: svg.getBoundingClientRect().width,
         viewportWidth: viewport.clientWidth,
+        width: svg.getBoundingClientRect().width,
       };
     });
     assert(
       fitted.percent === "100%" && fitted.left === 0 && fitted.top === 0 && fitted.width <= fitted.viewportWidth + 1,
       "Fit must reset scale and pan"
     );
-    for (let index = 0; index < MAX_ZOOM_OUT_ATTEMPTS; index++) {
-      if (await button("Zoom out Mermaid diagram").isDisabled()) {
-        break;
-      }
-      await button("Zoom out Mermaid diagram").click();
-    }
+    await pressUntilDisabled(
+      () => button("Zoom out Mermaid diagram").isDisabled(),
+      () => button("Zoom out Mermaid diagram").click(),
+      MAX_ZOOM_OUT_ATTEMPTS
+    );
     assert(
       (await button("Zoom out Mermaid diagram").isDisabled()) &&
         (await test.locator(".mermaid output").textContent()) === "25%",
       "Minimum zoom must stop at 25 percent"
     );
-    for (let index = 0; index < MAX_ZOOM_IN_ATTEMPTS; index++) {
-      if (await button("Zoom in Mermaid diagram").isDisabled()) {
-        break;
-      }
-      await button("Zoom in Mermaid diagram").click();
-    }
+    await pressUntilDisabled(
+      () => button("Zoom in Mermaid diagram").isDisabled(),
+      () => button("Zoom in Mermaid diagram").click(),
+      MAX_ZOOM_IN_ATTEMPTS
+    );
     assert(
       (await button("Zoom in Mermaid diagram").isDisabled()) &&
         (await test.locator(".mermaid output").textContent()) === "800%",
@@ -318,8 +355,8 @@ export async function mediaViewerBrowserSpec(page) {
     await button("Fit Mermaid diagram").click();
     outcomes.push({
       charter: "Specific-media zoom and pan",
-      outcome: "passed",
       initial,
+      outcome: "passed",
       zoom,
     });
 
@@ -356,11 +393,12 @@ export async function mediaViewerBrowserSpec(page) {
       if (!(image instanceof HTMLImageElement)) {
         return false;
       }
-      if (!image?.complete || !image.naturalWidth) {
+      if (!image.complete || !image.naturalWidth) {
         return false;
       }
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1;
+      canvas.width = 1;
+      canvas.height = 1;
       const drawing = canvas.getContext("2d");
       if (!drawing) {
         return false;
@@ -378,7 +416,7 @@ export async function mediaViewerBrowserSpec(page) {
     await button("Expand Mermaid diagram").click();
     await mutate("edit-diagram");
     await test.waitForFunction(() =>
-      document.querySelector(".media-dialog svg")?.textContent?.includes("externally_updated_field")
+      document.querySelector(".media-dialog svg")?.textContent.includes("externally_updated_field")
     );
     assert(
       (await test.locator(".media-dialog output").textContent()) === "125%",
@@ -407,7 +445,7 @@ export async function mediaViewerBrowserSpec(page) {
       scrollBefore,
     });
 
-    for (const file of ["large.svg", "large.png", "second.md"]) {
+    await inOrder(["large.svg", "large.png", "second.md"], async (file) => {
       await test.goto(address(file));
       const label = file === "second.md" ? "Second image" : file;
       await button(`Zoom in ${label}`).waitFor();
@@ -420,7 +458,7 @@ export async function mediaViewerBrowserSpec(page) {
         (await test.locator('[aria-current="page"]').textContent()) === file,
         "Reopened same server must select requested focused file"
       );
-    }
+    });
     await test.goto(address("math.md"));
     await button("Zoom in Mermaid diagram").waitFor();
     await requireNativeMathML(test);
@@ -476,12 +514,12 @@ export async function mediaViewerBrowserSpec(page) {
       }
       return {
         body: document.body.scrollWidth,
-        viewport: innerWidth,
         buttons: [...document.querySelectorAll(".media-toolbar button")].map((control) => ({
           height: control.getBoundingClientRect().height,
           width: control.getBoundingClientRect().width,
         })),
         font: getComputedStyle(article).fontSize,
+        viewport: innerWidth,
       };
     });
     assert(
@@ -503,10 +541,10 @@ export async function mediaViewerBrowserSpec(page) {
     await test.keyboard.press("Escape");
     outcomes.push({
       charter: "Responsive content and controls",
-      outcome: "passed",
       narrow,
+      outcome: "passed",
     });
-    return { verdict: "passed", outcomes };
+    return { outcomes, verdict: "passed" };
   } finally {
     await context.close();
   }

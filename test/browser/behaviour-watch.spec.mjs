@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { createInterface } from "node:readline";
 import { expect, test } from "@playwright/test";
+import { inOrder } from "./in-order.mjs";
 
 const OWNER_DIRECTORY_MODE = 0o700;
 const OWNER_FILE_MODE = 0o600;
@@ -33,6 +34,18 @@ const picture = Buffer.from(
   "base64"
 );
 
+/**
+ * @param {{root: string}} viewer
+ * @param {string} name
+ * @param {string | Buffer} content
+ * @returns {Promise<void>} When the file is written.
+ */
+async function watchWrite(viewer, name, content) {
+  const target = nodePath.join(viewer.root, name);
+  await mkdir(nodePath.dirname(target), { recursive: true });
+  await writeFile(target, content);
+}
+
 // A viewer over a fresh workspace. The workspace sits in its own scratch folder, so a test can lock that folder.
 /**
  * @param {Record<string, string | Buffer>} [files]
@@ -43,9 +56,9 @@ async function watchViewer(files = {}) {
   const root = nodePath.join(scratch, "workspace");
   const state = await mkdtemp(nodePath.join(tmpdir(), "media-glance-watch-state-"));
   await mkdir(root);
-  for (const [name, content] of Object.entries(files)) {
+  await inOrder(Object.entries(files), async ([name, content]) => {
     await watchWrite({ root }, name, content);
-  }
+  });
   const child = spawn(binary, ["serve", "--root", root, "--state-dir", state, "--owner-pid", String(process.pid)], {
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -89,18 +102,6 @@ async function watchViewer(files = {}) {
   };
 }
 
-/**
- * @param {{root: string}} viewer
- * @param {string} name
- * @param {string | Buffer} content
- * @returns {Promise<void>} When the file is written.
- */
-async function watchWrite(viewer, name, content) {
-  const target = nodePath.join(viewer.root, name);
-  await mkdir(nodePath.dirname(target), { recursive: true });
-  await writeFile(target, content);
-}
-
 // The page address for a viewer, opening the given file when one is named.
 /**
  * @param {unknown} ready
@@ -114,7 +115,7 @@ function watchPage(ready, file = "") {
   /** @type {unknown} */
   const url = Reflect.get(ready, "url");
   if (typeof url !== "string") {
-    throw new Error("Expected a viewer readiness URL");
+    throw new TypeError("Expected a viewer readiness URL");
   }
   const address = new URL(url);
   if (file) {
@@ -131,7 +132,7 @@ function watchPage(ready, file = "") {
 function watchRequests(page) {
   /** @type {{url: string, at: number}[]} */
   const sent = [];
-  page.on("request", (request) => sent.push({ url: request.url(), at: Date.now() }));
+  page.on("request", (request) => sent.push({ at: Date.now(), url: request.url() }));
   return sent;
 }
 

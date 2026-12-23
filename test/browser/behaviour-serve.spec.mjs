@@ -3,6 +3,10 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { expect, test } from "@playwright/test";
 import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
+import { inOrder } from "./in-order.mjs";
+
+// The path of a serve URL is /<kind>/<token>, so the token is the third segment.
+const TOKEN_PATH_INDEX = 2;
 
 const VIEWER_TOKEN_HEX_LENGTH = 64;
 const HTTP_OK = 200;
@@ -40,7 +44,7 @@ test("the browser opens README.md when the initial file is not usable", async ({
     },
   ];
   try {
-    for (const row of rows) {
+    await inOrder(rows, async (row) => {
       const server = await goaStart({
         dirs: row.dirs,
         files: { "README.md": "# Readme\n\nreadme words\n" },
@@ -53,7 +57,7 @@ test("the browser opens README.md when the initial file is not usable", async ({
       } finally {
         expect(await server.stop()).toBe(0);
       }
-    }
+    });
   } finally {
     await rm(outside, { force: true, recursive: true });
   }
@@ -65,12 +69,12 @@ test("two starts on one workspace get different identities and 64-character toke
   const second = await goaStart({ root: first.root });
   try {
     expect(second.ready.instance).not.toBe(first.ready.instance);
-    for (const server of [first, second]) {
-      const token = new URL(server.ready.url).pathname.split("/")[2];
+    await inOrder([first, second], async (server) => {
+      const token = new URL(server.ready.url).pathname.split("/").at(TOKEN_PATH_INDEX);
       expect(token).toHaveLength(VIEWER_TOKEN_HEX_LENGTH);
       const response = await page.goto(server.ready.url);
       expect(response?.status()).toBe(HTTP_OK);
-    }
+    });
   } finally {
     expect(await second.stop()).toBe(0);
     expect(await first.stop()).toBe(0);

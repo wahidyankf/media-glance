@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mediaViewers } from "#web/media.js";
-import {
-  behaviourViewer,
-  boot,
-  markdownFile,
-  mediaFixture,
-  settle,
-  setViewport,
-  standaloneFile,
-} from "./behaviour-viewer-dom.mjs";
+import { behaviourViewer, boot, mediaFixture, settle, setViewport, standaloneFile } from "./behaviour-viewer-dom.mjs";
 
 const CROSS_LIMIT_PRESSES = 20;
 const LARGE_MEDIA_VIEWPORT_SIZE = 3000;
@@ -332,7 +324,9 @@ void test("A video keeps a Download file link after its player", async () => {
   const link = [...f.w.document.querySelectorAll("a")].find((anchor) => anchor.textContent === "Download file");
   assert.ok(link, "a Download file link is offered");
   assert.equal(link.parentElement, player.parentElement);
-  assert.ok(player.compareDocumentPosition(link) & f.w.Node.DOCUMENT_POSITION_FOLLOWING);
+  const followingBit = f.w.Node.DOCUMENT_POSITION_FOLLOWING;
+  const pair = 2;
+  assert.ok(Math.floor(player.compareDocumentPosition(link) / followingBit) % pair === 1);
   assert.match(link.href, /download=1$/u);
   app.dispose();
   f.close();

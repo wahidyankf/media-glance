@@ -8,6 +8,7 @@ import nodePath from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { goaAt, goaStart } from "./behaviour-serve-support.mjs";
+import { inOrder } from "./in-order.mjs";
 
 const execFileAsync = promisify(execFile);
 const excludedFolders = [".git", "node_modules", ".cache", "worktrees"];
@@ -81,10 +82,10 @@ test("search paths reject malformed responses without hiding excluded results", 
 test("requests outside the access token path are not found", async ({ request }) => {
   const server = await goaStart({ files: { "a.md": "# A" } });
   try {
-    for (const path of ["/", "/api/info", "/v/not-the-token/api/info"]) {
+    await inOrder(["/", "/api/info", "/v/not-the-token/api/info"], async (path) => {
       const response = await request.get(new URL(path, server.ready.url).href);
       expect(response.status(), path).toBe(HTTP_NOT_FOUND);
-    }
+    });
   } finally {
     expect(await server.stop()).toBe(0);
   }
@@ -183,7 +184,7 @@ test("a caller holding the viewer URL reads the details and content of notes.md"
 test("folders are listed before files in case-insensitive name order", async ({ page }) => {
   const server = await goaStart({
     dirs: ["docs", "Assets"],
-    files: { "beta.md": "b", "Alpha.md": "a" },
+    files: { "Alpha.md": "a", "beta.md": "b" },
   });
   try {
     await page.goto(server.ready.url);
@@ -265,11 +266,11 @@ test("a file in an excluded folder is still readable by its path", async ({ requ
 test("a path that leaves the workspace is refused", async ({ request }) => {
   const server = await goaStart({ files: { "notes.md": "# Notes" } });
   try {
-    for (const value of ["../outside.md", "/etc/hosts", "notes.md%00"]) {
+    await inOrder(["../outside.md", "/etc/hosts", "notes.md%00"], async (value) => {
       const response = await request.get(goaAt(server.ready, `api/file?path=${value}`));
       expect(response.status(), value).toBe(HTTP_NOT_FOUND);
       expect(await response.text(), value).toContain("file is unavailable");
-    }
+    });
   } finally {
     expect(await server.stop()).toBe(0);
   }
@@ -319,7 +320,7 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
         });
     },
   };
-  for (const [kind, make] of Object.entries(makers)) {
+  await inOrder(Object.entries(makers), async ([kind, make]) => {
     const server = await goaStart({
       prepare: async (root) => [await make(nodePath.join(root, "special-entry"))],
     });
@@ -330,7 +331,7 @@ test("a named pipe or socket file in the workspace cannot be viewed", async ({ r
     } finally {
       expect(await server.stop()).toBe(0);
     }
-  }
+  });
 });
 
 // @scenario specs/behaviours/workspace-access.feature: A file that cannot be shown inline is offered as a download
@@ -338,7 +339,7 @@ test("a file that cannot be shown inline is offered as a download", async ({ req
   const variants = ["a".repeat(PREVIEW_LIMIT_MIB * BYTES_PER_MIB + 1), "binary\0data", Buffer.from("6efffe", "hex")];
   const server = await goaStart({ files: { "sample.dat": "placeholder" } });
   try {
-    for (const content of variants) {
+    await inOrder(variants, async (content) => {
       await writeFile(nodePath.join(server.root, "sample.dat"), content);
       const response = await request.get(goaAt(server.ready, "api/file?path=sample.dat"));
       /** @type {unknown} */
@@ -347,7 +348,7 @@ test("a file that cannot be shown inline is offered as a download", async ({ req
       expect(details.kind).toBe("download");
       expect(details).not.toHaveProperty("html");
       expect(details).not.toHaveProperty("text");
-    }
+    });
   } finally {
     expect(await server.stop()).toBe(0);
   }

@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { expect, test } from "@playwright/test";
 import { mediaFitReady } from "./journey.mjs";
 import { createFixture } from "./process.mjs";
+import { inOrder } from "./in-order.mjs";
 
 /** @import { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test" */
 
@@ -60,12 +61,12 @@ async function behaviourSession(request) {
     throw new TypeError("Expected viewer URL in fixture information");
   }
   return {
-    viewer: new URL(info.viewerUrl),
     async close() {
       const stopped = await fixture.stop();
       expect(stopped.code, stopped.stderr).toBe(0);
       expect(stopped.cleanup?.cleanup).toBe("complete");
     },
+    viewer: new URL(info.viewerUrl),
   };
 }
 
@@ -381,14 +382,12 @@ test("behaviour viewer shell: every font face the page uses is served from the v
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
     await page.evaluate(async () => {
-      for (const face of [
-        '16px "Source Serif 4"',
-        '16px "Source Sans 3"',
-        '16px "Source Code Pro"',
-        '16px "STIX Two Math"',
-      ]) {
-        await globalThis.document.fonts.load(face);
-      }
+      await inOrder(
+        ['16px "Source Serif 4"', '16px "Source Sans 3"', '16px "Source Code Pro"', '16px "STIX Two Math"'],
+        async (face) => {
+          await globalThis.document.fonts.load(face);
+        }
+      );
     });
     await expect.poll(() => faces.length).toBeGreaterThanOrEqual(EXPECTED_FONT_FACE_COUNT);
     for (const face of faces) {
@@ -597,7 +596,7 @@ test("behaviour explorer sidebar: the shortcut leaves the sidebar shown in the f
     await page.keyboard.press("Control+b");
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     await page.evaluate(() => {
-      const input = globalThis.document.getElementById("behaviour-typing");
+      const input = globalThis.document.querySelector("#behaviour-typing");
       if (!input) {
         throw new Error("Expected typing fixture");
       }
@@ -798,12 +797,12 @@ test("behaviour explorer sidebar: a saved width that is not a plain number is ig
     await page.setViewportSize({ height: 800, width: 1200 });
     await page.goto(behaviourAt(session, behaviourCurrent));
     await expect(page.locator("#panel .file-title")).toHaveText(behaviourCurrent);
-    for (const saved of ["wide", "12px", "16rem"]) {
+    await inOrder(["wide", "12px", "16rem"], async (saved) => {
       await page.evaluate((value) => globalThis.localStorage.setItem("media-glance.sidebar-width", value), saved);
       await page.reload();
       await expect(page.locator("#sidebar-resizer")).toHaveAttribute("aria-valuenow", "272");
       await expect.poll(() => behaviourNavWidth(page)).toBeCloseTo(EXPECTED_DEFAULT_SIDEBAR_PX, 0);
-    }
+    });
   } finally {
     await session.close();
   }
@@ -1016,7 +1015,7 @@ test("behaviour theme: an image keeps its own colours and is not inverted after 
       context.drawImage(image, 0, 0);
       const sampleOffsetPx = 10;
       const rgbChannels = 3;
-      return Array.from(context.getImageData(sampleOffsetPx, sampleOffsetPx, 1, 1).data.slice(0, rgbChannels));
+      return [...context.getImageData(sampleOffsetPx, sampleOffsetPx, 1, 1).data.slice(0, rgbChannels)];
     });
   try {
     await page.emulateMedia({ colorScheme: "light" });

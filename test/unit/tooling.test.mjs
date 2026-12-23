@@ -152,27 +152,28 @@ void test("coverage uses raw independent metrics and rejects every language belo
     assert.equal(result.lua.percent, EXPECTED_LUA_COVERAGE_PERCENT);
     assert.equal(result.js.total, EXPECTED_JS_LINE_COUNT);
     for (const lang of ["go", "lua", "js"]) {
-      const bad =
-        lang === "go"
-          ? {
-              go: "mode: set\ngithub.com/wahidyankf/media-glance/main.go:1.1,1.2 98 1\ngithub.com/wahidyankf/media-glance/main.go:2.1,2.2 2 0\n",
-            }
-          : lang === "lua"
-            ? {
-                lua: { files: { "lua/init.lua": { covered: 98, total: 100 } } },
-              }
-            : {
-                js: {
-                  "web/app.js": { lines: { covered: 97, total: 100 } },
-                  "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
-                  ".pi/extensions/guard.js": {
-                    lines: { covered: 0, total: 0 },
-                  },
-                  ".opencode/plugins/session.ts": {
-                    lines: { covered: 0, total: 0 },
-                  },
-                },
-              };
+      /** @type {Record<string, unknown>} */
+      let bad;
+      if (lang === "go") {
+        bad = {
+          go: "mode: set\ngithub.com/wahidyankf/media-glance/main.go:1.1,1.2 98 1\ngithub.com/wahidyankf/media-glance/main.go:2.1,2.2 2 0\n",
+        };
+      } else if (lang === "lua") {
+        bad = { lua: { files: { "lua/init.lua": { covered: 98, total: 100 } } } };
+      } else {
+        bad = {
+          js: {
+            ".opencode/plugins/session.ts": {
+              lines: { covered: 0, total: 0 },
+            },
+            ".pi/extensions/guard.js": {
+              lines: { covered: 0, total: 0 },
+            },
+            "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
+            "web/app.js": { lines: { covered: 97, total: 100 } },
+          },
+        };
+      }
       reports(fs, root, bad);
       assert.throws(() => checkCoverage(root, 0, fs), new RegExp(`${lang} coverage below`, "u"));
     }
@@ -183,16 +184,16 @@ void test("harness bindings are part of the JavaScript coverage inventory", () =
     for (const left of [".pi/extensions/guard.js", ".opencode/plugins/session.ts"]) {
       /** @type {Record<string, unknown>} */
       const entries = {
-        total: {},
-        "web/app.js": { lines: { covered: 100, total: 100 } },
-        "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
-        ".pi/extensions/guard.js": { lines: { covered: 100, total: 100 } },
         ".opencode/plugins/session.ts": {
           lines: { covered: 100, total: 100 },
         },
+        ".pi/extensions/guard.js": { lines: { covered: 100, total: 100 } },
+        "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
+        total: {},
+        "web/app.js": { lines: { covered: 100, total: 100 } },
       };
-      delete entries[left];
-      reports(fs, root, { js: entries });
+      const remaining = Object.fromEntries(Object.entries(entries).filter(([key]) => key !== left));
+      reports(fs, root, { js: remaining });
       assert.throws(() => checkCoverage(root, 0, fs, undefined, ["js"]), /inventory is incomplete/u, left);
     }
   }));
@@ -302,16 +303,16 @@ await test("vendor rejects missing or non-string package versions", () =>
 void test("ER compatibility staging preserves explicit fill and refuses missing or drifted renderer input", () =>
   scratch((root, fs) => {
     vendorFixture(fs, root);
-    const source = nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
+    const chunkPath = nodePath.join(root, "node_modules/mermaid/dist/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
     const output = nodePath.join(root, "web/vendor/chunks/mermaid.esm.min/chunk-NLANEA3F.mjs");
     vendor(root, fs);
     assert.match(fs.readFileSync(output, "utf8"), /fill:\/\(\^\|;\)fill:\/\.test\(g\)\?O\.fill:at\?o:f,stroke:i/u);
-    assert.match(fs.readFileSync(source, "utf8"), /fill:at\?o:f,stroke:i/u);
+    assert.match(fs.readFileSync(chunkPath, "utf8"), /fill:at\?o:f,stroke:i/u);
     for (const changed of ["changed renderer", "fill:at?o:f,stroke:i fill:at?o:f,stroke:i"]) {
-      fs.writeFileSync(source, changed);
+      fs.writeFileSync(chunkPath, changed);
       assert.throws(() => vendor(root, fs), /ER renderer compatibility input changed/u);
     }
-    fs.rmSync(source);
+    fs.rmSync(chunkPath);
     assert.throws(() => vendor(root, fs), /ENOENT/u);
   }));
 void test("source and release builds select targets, checksums and stop on build failures", () =>
@@ -386,13 +387,13 @@ void test("test targets run their entries in order with fresh reports and refuse
     ];
     assert.deepEqual(
       quick,
-      [...quick].sort((a, b) => a - b)
+      [...quick].toSorted((a, b) => a - b)
     );
     assert.ok(
       quick.every((index) => index >= 0),
       quick.join(" ")
     );
-    assert.ok(calls.some((call) => call.args.includes("-race")) === false);
+    assert.ok(!calls.some((call) => call.args.includes("-race")));
     dispatch("test-integration", root, run, io, clock);
     dispatch("test-e2e", root, run, io, clock);
     dispatch("test-behaviour-coverage", root, run, io, clock);
@@ -421,7 +422,7 @@ void test("test targets run their entries in order with fresh reports and refuse
         dispatch(
           "test-quick",
           root,
-          (command, args) => ({
+          (command) => ({
             status: 0,
             stdout: command === "gofmt" ? "main.go" : "",
           }),

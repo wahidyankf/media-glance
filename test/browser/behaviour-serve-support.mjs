@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { createOwnedViewerProcess } from "./owned-viewer-process.mjs";
+import { inOrder } from "./in-order.mjs";
 
 const VIEWER_EXIT_WAIT_MS = 1000;
 
@@ -10,6 +11,19 @@ const VIEWER_EXIT_WAIT_MS = 1000;
 /** @typedef {{url: string, instance: string}} GoaReady */
 
 // goaStart runs the built viewer over a workspace (fresh unless root is given) and returns its ready record.
+/**
+ * @param {object} readyRecord - The record the viewer printed when it became ready.
+ * @returns {string} The record's instance name, a non-empty string.
+ */
+function readyInstance(readyRecord) {
+  /** @type {unknown} */
+  const instance = Reflect.get(readyRecord, "instance");
+  if (typeof instance !== "string" || instance.length === 0) {
+    throw new Error("Invalid viewer readiness instance");
+  }
+  return instance;
+}
+
 /**
  * @param {{root?: string, files?: Record<string, string | Uint8Array>, dirs?: string[], initial?: string,
  *   prepare?: (root: string) => Promise<Array<() => Promise<void>>>}} [config]
@@ -65,14 +79,14 @@ export async function goaStart(
     if (alive) {
       failures.push(new Error(`Viewer may still run; retained workspace: ${workspace}`));
     } else {
-      for (const release of cleanups) {
+      await inOrder(cleanups, async (release) => {
         try {
           await release();
         } catch (error) {
           failures.push(error);
         }
-      }
-      for (const directory of [state, ownsWorkspace ? workspace : undefined]) {
+      });
+      await inOrder([state, ownsWorkspace ? workspace : undefined], async (directory) => {
         if (directory) {
           try {
             await rm(directory, { force: true, recursive: true });
@@ -80,7 +94,7 @@ export async function goaStart(
             failures.push(error);
           }
         }
-      }
+      });
     }
     if (failures.length > 0) {
       throw new AggregateError(failures, "Could not completely clean the serve fixture");
@@ -91,13 +105,13 @@ export async function goaStart(
   try {
     workspace = ownsWorkspace ? await mkdtemp(nodePath.join(scratchBase, "goa-root-")) : root;
     state = await mkdtemp(nodePath.join(scratchBase, "goa-state-"));
-    for (const dir of dirs) {
+    await inOrder(dirs, async (dir) => {
       await mkdir(nodePath.join(workspace, dir), { recursive: true });
-    }
-    for (const [name, content] of Object.entries(files)) {
+    });
+    await inOrder(Object.entries(files), async ([name, content]) => {
       await mkdir(nodePath.dirname(nodePath.join(workspace, name)), { recursive: true });
       await writeFile(nodePath.join(workspace, name), content);
-    }
+    });
     cleanups = await prepare(workspace);
     const args = ["serve", "--root", workspace, "--state-dir", state, "--owner-pid", String(process.pid)];
     if (initial) {
@@ -106,12 +120,7 @@ export async function goaStart(
     owned = createOwnedViewerProcess({ args, binary, forwardStderr: true });
     onSpawn?.(owned.child);
     const readyRecord = await owned.ready();
-    /** @type {unknown} */
-    const instance = Reflect.get(readyRecord, "instance");
-    if (typeof instance !== "string" || instance.length === 0) {
-      throw new Error("Invalid viewer readiness instance");
-    }
-    const ready = { ...readyRecord, instance };
+    const ready = { ...readyRecord, instance: readyInstance(readyRecord) };
     return { ready, root: workspace, stop: () => cleanup(true) };
   } catch (error) {
     try {

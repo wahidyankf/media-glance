@@ -6,19 +6,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { createInterface } from "node:readline";
-import { crc32, deflateSync } from "node:zlib";
 import { parseRenderReadiness } from "./owned-viewer-process.mjs";
-
-const PNG_WORD_BYTES = 4;
-const PNG_HEADER_BYTES = 13;
-const PNG_HEIGHT_OFFSET = 4;
-const PNG_COLOR_CHANNELS = 3;
-const PNG_BLUE_CHANNEL_OFFSET = 2;
-const PNG_DEPTH_OFFSET = 8;
-const PNG_DEPTH_BITS = 8;
-const PNG_COLOR_TYPE_OFFSET = 9;
-const PNG_RGB_COLOR_TYPE = 2;
-const PNG_SIGNATURE_HEX = "89504e470d0a1a0a";
+import { png } from "./fixture-png.mjs";
 
 const INITIAL_IMAGE_RED = 35;
 const INITIAL_IMAGE_GREEN = 112;
@@ -41,63 +30,6 @@ const VIEWER_KILL_TIMEOUT_MS = 10_000;
 
 const ARGUMENT_OFFSET = 2;
 const BINARY_ARGUMENT_COUNT = 2;
-
-const args = process.argv.slice(ARGUMENT_OFFSET);
-if (
-  args.length !== BINARY_ARGUMENT_COUNT ||
-  args[0] !== "--binary" ||
-  args[1] === undefined ||
-  !nodePath.isAbsolute(args[1])
-) {
-  console.error("Usage: node test/browser/fixture.mjs --binary ABS");
-  process.exitCode = 2;
-} else {
-  await run(args[1]);
-}
-
-/**
- * @param {number} red
- * @param {number} green
- * @param {number} blue
- * @returns {Buffer} The encoded image.
- */
-function png(red, green, blue) {
-  const width = 1600;
-  const height = 800;
-  /**
-   * @param {string} type
-   * @param {Buffer} payload
-   * @returns {Buffer} The encoded PNG chunk.
-   */
-  function chunk(type, payload) {
-    const content = Buffer.concat([Buffer.from(type), payload]);
-    const length = Buffer.alloc(PNG_WORD_BYTES);
-    length.writeUInt32BE(payload.length);
-    const crc = Buffer.alloc(PNG_WORD_BYTES);
-    crc.writeUInt32BE(crc32(content));
-    return Buffer.concat([length, content, crc]);
-  }
-  const header = Buffer.alloc(PNG_HEADER_BYTES);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(height, PNG_HEIGHT_OFFSET);
-  header[PNG_DEPTH_OFFSET] = PNG_DEPTH_BITS;
-  header[PNG_COLOR_TYPE_OFFSET] = PNG_RGB_COLOR_TYPE;
-  const pixels = Buffer.alloc((width * PNG_COLOR_CHANNELS + 1) * height);
-  for (let row = 0; row < height; row++) {
-    for (let column = 0; column < width; column++) {
-      const offset = row * (width * PNG_COLOR_CHANNELS + 1) + column * PNG_COLOR_CHANNELS + 1;
-      pixels[offset] = red;
-      pixels[offset + 1] = green;
-      pixels[offset + PNG_BLUE_CHANNEL_OFFSET] = blue;
-    }
-  }
-  return Buffer.concat([
-    Buffer.from(PNG_SIGNATURE_HEX, "hex"),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(pixels)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
 
 /**
  * @param {Buffer} bytes
@@ -127,6 +59,8 @@ async function remainingStateFiles(state) {
  * @returns {Promise<void>} When the owned fixture has exited.
  */
 async function run(binary) {
+  /** @type {Error | undefined} */
+  let teardownProblem;
   const parentClosed = new Promise((resolve) => {
     process.stdin.once("end", resolve);
   });
@@ -146,11 +80,13 @@ async function run(binary) {
   try {
     await mkdir(nested, { recursive: true });
     await mkdir(state);
-    for (let index = 0; index < FIXTURE_DIRECTORY_COUNT; index++) {
-      const folder = nodePath.join(root, `a${String(index).padStart(FIXTURE_DIRECTORY_DIGITS, "0")}-directory`);
-      await mkdir(folder);
-      await writeFile(nodePath.join(folder, "README.md"), "# Synthetic folder\n");
-    }
+    await Promise.all(
+      Array.from({ length: FIXTURE_DIRECTORY_COUNT }, async (_, index) => {
+        const folder = nodePath.join(root, `a${String(index).padStart(FIXTURE_DIRECTORY_DIGITS, "0")}-directory`);
+        await mkdir(folder);
+        await writeFile(nodePath.join(folder, "README.md"), "# Synthetic folder\n");
+      })
+    );
     const diagram = ["erDiagram"];
     for (let index = 0; index < FIXTURE_DIAGRAM_TABLE_COUNT; index++) {
       diagram.push(
@@ -259,7 +195,7 @@ async function run(binary) {
       startup = await Promise.race([
         once(lines, "line").then(([line]) => {
           if (typeof line !== "string") {
-            throw new Error("Invalid viewer readiness line");
+            throw new TypeError("Invalid viewer readiness line");
           }
           const record = parseRenderReadiness(line);
           /** @type {unknown} */
@@ -281,17 +217,24 @@ async function run(binary) {
       clearTimeout(startupTimer);
     }
     const ready = startup;
-    control = createServer(async (request, response) => {
+    /** @type {Set<Promise<void>>} */
+    const pendingResponses = new Set();
+    /**
+     * @param {import("node:http").IncomingMessage} request - The control request.
+     * @param {import("node:http").ServerResponse} response - The response to write.
+     * @returns {Promise<void>} Settles once the response is written.
+     */
+    const handleControl = async (request, response) => {
       try {
         if (request.method === "GET" && request.url === "/info") {
           response.setHeader("Content-Type", "application/json");
           response.end(
             JSON.stringify({
+              initialFile: "zz-selected/nested/current.md",
+              runId,
               type: "owned-media-viewer-browser-fixture",
               version: 1,
-              runId,
               viewerUrl: ready.url,
-              initialFile: "zz-selected/nested/current.md",
             })
           );
         } else if (request.method === "GET" && request.url === "/") {
@@ -335,6 +278,9 @@ async function run(binary) {
         response.writeHead(CONTROL_ERROR_STATUS);
         response.end(error instanceof Error ? error.message : String(error));
       }
+    };
+    control = createServer((request, response) => {
+      pendingResponses.add(handleControl(request, response));
     });
     control.listen(0, "127.0.0.1");
     await once(control, "listening");
@@ -342,12 +288,12 @@ async function run(binary) {
     if (!address || typeof address === "string") {
       throw new Error("Expected the control server TCP address");
     }
-    console.log(
-      JSON.stringify({
+    process.stdout.write(
+      `${JSON.stringify({
         fixtureUrl: `http://127.0.0.1:${address.port}/`,
-        viewerPort: ready.port,
         ownerPid: process.pid,
-      })
+        viewerPort: ready.port,
+      })}\n`
     );
     const runningChild = child;
     await Promise.race([
@@ -359,7 +305,7 @@ async function run(binary) {
       }),
     ]);
   } finally {
-    let forcedShutdown = false;
+    const shutdown = { forced: false };
     if (control) {
       const server = control;
       const closed = new Promise((resolve) => {
@@ -368,16 +314,16 @@ async function run(binary) {
       server.closeAllConnections();
       await closed;
     }
-    if (child && child.exitCode === null && child.signalCode === null) {
+    if (child?.exitCode === null && child.signalCode === null) {
       const viewer = child;
       const exited = once(viewer, "exit");
       viewer.stdin.end();
       const terminate = setTimeout(() => {
-        forcedShutdown = true;
+        shutdown.forced = true;
         viewer.kill("SIGTERM");
       }, VIEWER_TERMINATE_TIMEOUT_MS);
       const kill = setTimeout(() => {
-        forcedShutdown = true;
+        shutdown.forced = true;
         viewer.kill("SIGKILL");
       }, VIEWER_KILL_TIMEOUT_MS);
       try {
@@ -388,18 +334,35 @@ async function run(binary) {
       }
     }
     const remaining = await remainingStateFiles(state);
-    if ((await readFile(marker, "utf8")) !== "synthetic browser regression fixture\n") {
-      throw new Error("Cleanup ownership marker changed");
-    }
-    await rm(scratch, { recursive: true });
-    console.log(
-      JSON.stringify({
-        cleanup: "complete",
-        viewerExit: child?.exitCode ?? null,
-      })
-    );
-    if (forcedShutdown || remaining.some((name) => name.endsWith(".json"))) {
-      throw new Error("Viewer teardown required escalation or left registry records");
+    if ((await readFile(marker, "utf8")) === "synthetic browser regression fixture\n") {
+      await rm(scratch, { recursive: true });
+      process.stdout.write(
+        `${JSON.stringify({
+          cleanup: "complete",
+          viewerExit: child?.exitCode ?? null,
+        })}\n`
+      );
+      if (shutdown.forced || remaining.some((name) => name.endsWith(".json"))) {
+        teardownProblem = new Error("Viewer teardown required escalation or left registry records");
+      }
+    } else {
+      teardownProblem = new Error("Cleanup ownership marker changed");
     }
   }
+  if (teardownProblem) {
+    throw teardownProblem;
+  }
+}
+
+const args = process.argv.slice(ARGUMENT_OFFSET);
+if (
+  args.length !== BINARY_ARGUMENT_COUNT ||
+  args[0] !== "--binary" ||
+  args[1] === undefined ||
+  !nodePath.isAbsolute(args[1])
+) {
+  process.stderr.write("Usage: node test/browser/fixture.mjs --binary ABS\n");
+  process.exitCode = 2;
+} else {
+  await run(args[1]);
 }

@@ -63,21 +63,23 @@ behaviourRenderErWindow.matchMedia = (media) =>
     onchange: null,
     removeListener: mock.fn(),
   });
+/** @type {unknown} */
+const providedCss = behaviourRenderErWindow.CSS;
 Object.assign(globalThis, {
-  window: behaviourRenderErWindow,
-  document: behaviourRenderErWindow.document,
+  CSS: providedCss ?? { escape: String },
+  CSSStyleSheet: behaviourRenderErWindow.CSSStyleSheet,
   DOMParser: behaviourRenderErWindow.DOMParser,
   Element: behaviourRenderErWindow.Element,
-  HTMLElement: behaviourRenderErWindow.HTMLElement,
-  SVGElement: behaviourRenderErWindow.SVGElement,
-  SVGSVGElement: behaviourRenderErWindow.SVGSVGElement,
-  SVGGraphicsElement: behaviourRenderErWindow.SVGGraphicsElement,
-  CSSStyleSheet: behaviourRenderErWindow.CSSStyleSheet,
-  CSS: behaviourRenderErWindow.CSS ?? { escape: String },
-  MutationObserver: behaviourRenderErWindow.MutationObserver,
   Event: behaviourRenderErWindow.Event,
+  HTMLElement: behaviourRenderErWindow.HTMLElement,
+  MutationObserver: behaviourRenderErWindow.MutationObserver,
+  SVGElement: behaviourRenderErWindow.SVGElement,
+  SVGGraphicsElement: behaviourRenderErWindow.SVGGraphicsElement,
+  SVGSVGElement: behaviourRenderErWindow.SVGSVGElement,
   XMLSerializer: behaviourRenderErWindow.XMLSerializer,
+  document: behaviourRenderErWindow.document,
   getComputedStyle: behaviourRenderErWindow.getComputedStyle.bind(behaviourRenderErWindow),
+  window: behaviourRenderErWindow,
 });
 
 const { default: behaviourRenderErMermaid } = await import("#web/vendor/mermaid.esm.min.mjs");
