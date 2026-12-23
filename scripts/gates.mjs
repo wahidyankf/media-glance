@@ -137,7 +137,7 @@ export const registry = [
     cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),
     cmd(["pnpm", "exec", "oxlint", "-c", ".oxlintrc.json", "--deny-warnings", "--type-aware", "."]),
     cmd(["pnpm", "exec", "oxfmt", "--check", "."]),
-    cmd(["pnpm", "exec", "tsc", "--noEmit"]),
+    cmd(["pnpm", "exec", "tsc", "-p", "tsconfig.json"]),
     cmd(["pnpm", "audit", "--audit-level", "low"]),
     cmd([ctx.execPath, "scripts/check-js-toolchain.mjs"]),
     ...[...ctx.inventory("web", /\.js$/u), ...ctx.inventory("scripts", /\.mjs$/u)].map((file) =>
@@ -260,7 +260,7 @@ export const registry = [
     ].map((script) => cmd(["bash", script]))
   ),
   entry("checker-integration", ["pull-request"], "global", "integration", (ctx) => [
-    cmd([ctx.execPath, "--test", "test/integration/check-js-toolchain.test.mjs"]),
+    cmd([ctx.execPath, "--test", "scripts/check-js-toolchain.test.mjs"]),
   ]),
   entry("integration-go", ["pull-request"], "affected", "integration", (ctx) => [
     cmd([ctx.execPath, "scripts/cli.mjs", "vendor"]),

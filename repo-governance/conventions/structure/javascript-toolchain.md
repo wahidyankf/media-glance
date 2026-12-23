@@ -32,6 +32,11 @@ Read every ordered module below. Together they hold the complete rules.
    12, 14, and 15.
 4. [Enforcement](javascript-toolchain/004-enforcement.md): the disposition of every rule.
 
+## Principles
+
+This convention implements [Reproducibility](../../principles/reproducibility.md) through pinned tools and frozen
+installs, and [Fail Closed](../../principles/fail-closed.md) by failing the job when required verification fails.
+
 ## Related
 
 - [Stack Packs](stack-packs.md)
