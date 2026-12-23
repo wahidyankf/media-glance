@@ -44,7 +44,9 @@ export const runProcess: ProcessRunner = async (command, args) =>
       if (code === 0) {
         resolve({ stderr, stdout });
       } else {
-        reject(Object.assign(new Error(`Command failed: ${[command, ...args].join(" ")}\n${stderr}`), { stderr, stdout }));
+        reject(
+          Object.assign(new Error(`Command failed: ${[command, ...args].join(" ")}\n${stderr}`), { stderr, stdout })
+        );
       }
     });
   });
