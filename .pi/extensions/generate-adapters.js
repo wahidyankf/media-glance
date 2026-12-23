@@ -12,7 +12,7 @@ const script = fileURLToPath(new URL("../../scripts/generate-local-adapters.sh",
  * @param {{timeout: number}} options - Time limit in milliseconds.
  * @returns {Promise<{stdout: string, stderr: string}>} What the run wrote.
  */
-function runProcess(command, args, options) {
+export function runProcess(command, args, options) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], timeout: options.timeout });
     let stdout = "";

@@ -31,6 +31,156 @@ function errorMessage(error) {
 }
 
 /**
+ * @param {object} record - A response object.
+ * @param {string} key - The field to read.
+ * @returns {string | undefined} The field when it is a string, else undefined.
+ */
+function stringField(record, key) {
+  /** @type {unknown} */
+  const value = Reflect.get(record, key);
+  return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * @param {unknown} file - The file response from the server.
+ * @returns {{kind: string, path: string, url: string, html: string, text: string, name: string | undefined}} The checked response.
+ */
+export function checkedFileResponse(file) {
+  if (file === undefined) {
+    throw new TypeError("Invalid file response: undefined");
+  }
+  if (typeof file !== "object" || file === null) {
+    throw new TypeError("Invalid file response");
+  }
+  const kind = stringField(file, "kind");
+  const path = stringField(file, "path");
+  const url = stringField(file, "url");
+  const optionalFieldsValid = ["html", "text", "name"].every(
+    (key) => !(key in file) || stringField(file, key) !== undefined
+  );
+  if (kind === undefined || path === undefined || url === undefined || !optionalFieldsValid) {
+    throw new TypeError("Invalid file response");
+  }
+  return {
+    html: stringField(file, "html") ?? "",
+    kind,
+    name: stringField(file, "name"),
+    path,
+    text: stringField(file, "text") ?? "",
+    url,
+  };
+}
+
+/**
+ * @param {unknown} entry - One entry of a tree response.
+ * @returns {{name: string, path: string, kind: string}} The checked entry.
+ */
+export function checkedTreeEntry(entry) {
+  if (
+    typeof entry !== "object" ||
+    entry === null ||
+    !("name" in entry) ||
+    typeof entry.name !== "string" ||
+    !("path" in entry) ||
+    typeof entry.path !== "string" ||
+    !("kind" in entry) ||
+    typeof entry.kind !== "string"
+  ) {
+    throw new TypeError("Invalid tree entry");
+  }
+  return { kind: entry.kind, name: entry.name, path: entry.path };
+}
+
+/**
+ * Runs an async step for each item, and starts each step only after the one before it has finished.
+ * @template T - The type of one item.
+ * @param {readonly T[]} items - The items, in order.
+ * @param {(item: T) => Promise<void>} step - The step for one item.
+ * @returns {Promise<void>} Settles after the last step.
+ */
+async function eachInOrder(items, step) {
+  const pending = [...items];
+  /** @returns {Promise<void>} Settles once every remaining step has run. */
+  const runNext = async () => {
+    const next = pending.shift();
+    if (next === undefined) {
+      return;
+    }
+    await step(next);
+    await runNext();
+  };
+  await runNext();
+}
+
+/**
+ * @param {string} theme - The current theme name.
+ * @returns {Record<string, unknown>} The Mermaid settings for the viewer's fonts and colours.
+ */
+function mermaidConfig(theme) {
+  return {
+    c4: Object.fromEntries(
+      [
+        "person",
+        "external_person",
+        "system",
+        "external_system",
+        "system_db",
+        "external_system_db",
+        "system_queue",
+        "external_system_queue",
+        "boundary",
+        "message",
+        "container",
+        "external_container",
+        "container_db",
+        "external_container_db",
+        "container_queue",
+        "external_container_queue",
+        "component",
+        "external_component",
+        "component_db",
+        "external_component_db",
+        "component_queue",
+        "external_component_queue",
+      ].map((name) => [`${name}FontFamily`, "Source Sans 3"])
+    ),
+    fontFamily: "Source Sans 3",
+    journey: {
+      taskFontFamily: "Source Sans 3",
+      titleFontFamily: "Source Sans 3",
+    },
+    securityLevel: "strict",
+    sequence: Object.fromEntries(["actor", "note", "message"].map((name) => [`${name}FontFamily`, "Source Sans 3"])),
+    startOnLoad: false,
+    suppressErrorRendering: true,
+    theme: theme === "dark" ? "dark" : "default",
+    themeCSS:
+      ".nodeLabel,.edgeLabel,.cluster-label,.titleText,.labelText,.messageText,.actor,text{font-family:'Source Sans 3',sans-serif;font-weight:600}",
+    themeVariables: {
+      fontFamily: "Source Sans 3",
+      primaryTextColor: theme === "dark" ? "#e0e8f2" : "#24292f",
+      secondaryTextColor: theme === "dark" ? "#e0e8f2" : "#24292f",
+      tertiaryTextColor: theme === "dark" ? "#e0e8f2" : "#24292f",
+      textColor: theme === "dark" ? "#e0e8f2" : "#24292f",
+    },
+    timeline: { taskFontFamily: "Source Sans 3" },
+  };
+}
+
+/**
+ * @param {Pick<AppHost, "localStorage">} host - The host whose storage is read.
+ * @param {string} key - The key to read.
+ * @returns {string | null} The stored value, or null when storage denies the read.
+ */
+function storedValue(host, key) {
+  try {
+    return host.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * @typedef {Pick<Window, "document" | "location" | "history" | "fetch" | "setTimeout" | "clearTimeout" |
  *   "localStorage" | "navigator" | "getComputedStyle" | "innerWidth" | "innerHeight"> & {
  *   AbortController: typeof AbortController,
@@ -60,10 +210,18 @@ export async function boot(host) {
   const makeViewers = (state) => (host.mediaViewers ? host.mediaViewers(state) : mediaViewers(state, host));
   const loadMermaid = host.loadMermaid ?? (() => import("./vendor/mermaid.esm.min.mjs"));
   const lifetime = new host.AbortController();
+  /** @type {Omit<Document, "fonts"> & {fonts?: FontFaceSet}} */
+  const fontDocument = document;
+  const { fonts } = fontDocument;
+  /**
+   * @param {string} spec - The font shorthand to load.
+   * @returns {Promise<FontFace[]> | undefined} The load, when the browser has a font API.
+   */
+  const loadFont = (spec) => fonts?.load(spec);
   const fontsReady = Promise.all([
-    document.fonts?.load('16px "Source Sans 3"'),
-    document.fonts?.load('600 16px "Source Sans 3"'),
-    document.fonts?.load('16px "STIX Two Math"'),
+    loadFont('16px "Source Sans 3"'),
+    loadFont('600 16px "Source Sans 3"'),
+    loadFont('16px "STIX Two Math"'),
   ]);
 
   /**
@@ -82,13 +240,9 @@ export async function boot(host) {
   const status = requiredElement("#status");
   const themeToggle = requiredElement("#theme-toggle");
   let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  try {
-    const saved = host.localStorage.getItem("media-glance.theme");
-    if (saved === "dark" || saved === "light") {
-      theme = saved;
-    }
-  } catch {
-    // Storage can be denied; the system preference still works.
+  const savedTheme = storedValue(host, "media-glance.theme");
+  if (savedTheme === "dark" || savedTheme === "light") {
+    theme = savedTheme;
   }
   themeToggle.dataset.themeControl = "";
   function applyTheme() {
@@ -113,13 +267,9 @@ export async function boot(host) {
   const apple = /Mac|iPhone|iPad|iPod/u.test(host.navigator.platform);
   const editableTarget = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
   let sidebar = "shown";
-  try {
-    const saved = host.localStorage.getItem("media-glance.sidebar");
-    if (saved === "hidden" || saved === "shown") {
-      sidebar = saved;
-    }
-  } catch {
-    // Storage can be denied; the explorer stays visible for this tab.
+  const savedSidebar = storedValue(host, "media-glance.sidebar");
+  if (savedSidebar === "hidden" || savedSidebar === "shown") {
+    sidebar = savedSidebar;
   }
   function applySidebar() {
     const shown = sidebar === "shown";
@@ -130,7 +280,7 @@ export async function boot(host) {
     sidebarResizer.tabIndex = shown ? 0 : -1;
   }
   function sidebarLimits() {
-    const rootPx = parseFloat(host.getComputedStyle(document.documentElement).fontSize);
+    const rootPx = Number(host.getComputedStyle(document.documentElement).fontSize.replace(/px$/u, ""));
     return widthLimits(host.innerWidth, rootPx || FALLBACK_ROOT_FONT_PX);
   }
   // A null value keeps the stylesheet default; a number is a dragged or saved width in px.
@@ -193,6 +343,27 @@ export async function boot(host) {
   let renderedFile = "";
   let treeRevision = 0;
   let disposed = false;
+  const disposedNow = () => disposed;
+  /** @type {Set<Promise<unknown>>} */
+  const tasks = new Set();
+  /** @type {{navigate: (path: string, anchor?: string, push?: boolean, record?: boolean) => Promise<void>, refreshTree: (reveal?: boolean) => Promise<void>, subscribe: (force?: boolean) => void}} */
+  const actions = {
+    navigate: async () => {
+      // Replaced below, once the functions it stands for are defined.
+    },
+    refreshTree: async () => {
+      // Replaced below, once the functions it stands for are defined.
+    },
+    subscribe: () => {
+      // Replaced below, once the functions it stands for are defined.
+    },
+  };
+  const refreshRequested = () => refreshAgain;
+  const parentOf = () => tree.parentElement;
+  /** @param {Promise<unknown>} task - Work an event started; it reports its own failures. */
+  const keepTask = (task) => {
+    tasks.add(task);
+  };
 
   /**
    * @param {string} route
@@ -258,29 +429,17 @@ export async function boot(host) {
     }
     /** @type {unknown} */
     const result = await api(`tree?path=${encodeURIComponent(path)}`);
-    if (disposed) {
+    if (disposedNow()) {
       return;
     }
     if (typeof result !== "object" || result === null || !("entries" in result) || !Array.isArray(result.entries)) {
       throw new TypeError("Invalid tree response");
     }
     const fragment = document.createDocumentFragment();
-    for (const item of result.entries) {
+    await eachInOrder(result.entries, async (item) => {
       /** @type {unknown} */
       const entry = item;
-      if (
-        typeof entry !== "object" ||
-        entry === null ||
-        !("name" in entry) ||
-        typeof entry.name !== "string" ||
-        !("path" in entry) ||
-        typeof entry.path !== "string" ||
-        !("kind" in entry) ||
-        typeof entry.kind !== "string"
-      ) {
-        throw new TypeError("Invalid tree entry");
-      }
-      const { name, path: entryPath, kind } = entry;
+      const { name, path: entryPath, kind } = checkedTreeEntry(entry);
       const button = document.createElement("button");
       button.className = "entry";
       button.textContent = name;
@@ -299,42 +458,40 @@ export async function boot(host) {
           }
           wrapper.append(children);
         }
-        button.addEventListener(
-          "click",
-          async () => {
-            if (expanded.has(entryPath)) {
-              for (const value of expanded) {
-                if (value === entryPath || value.startsWith(`${entryPath}/`)) {
-                  expanded.delete(value);
-                }
+        /** @returns {Promise<void>} Settles once the folder's tree has been redrawn. */
+        const activateFolder = async () => {
+          if (expanded.has(entryPath)) {
+            for (const value of expanded) {
+              if (value === entryPath || value.startsWith(`${entryPath}/`)) {
+                expanded.delete(value);
               }
-            } else {
-              expanded.add(entryPath);
             }
-            await refreshTree();
-            if (disposed) {
-              return;
+          } else {
+            expanded.add(entryPath);
+          }
+          await actions.refreshTree();
+          if (disposedNow()) {
+            return;
+          }
+          actions.subscribe();
+          for (const folder of tree.querySelectorAll(".folder")) {
+            if (folder instanceof host.HTMLElement && folder.textContent === name) {
+              folder.focus();
             }
-            subscribe();
-            tree.querySelectorAll(".folder").forEach((folder) => {
-              if (folder instanceof host.HTMLElement && folder.textContent === name) {
-                folder.focus();
-              }
-            });
-          },
-          { signal: lifetime.signal }
-        );
+          }
+        };
+        button.addEventListener("click", () => keepTask(activateFolder()), { signal: lifetime.signal });
       } else {
         if (entryPath === selected) {
           button.setAttribute("aria-current", "page");
         }
-        button.addEventListener("click", () => navigate(entryPath), {
+        button.addEventListener("click", () => keepTask(actions.navigate(entryPath)), {
           signal: lifetime.signal,
         });
       }
       fragment.append(wrapper);
-    }
-    if (!disposed) {
+    });
+    if (!disposedNow()) {
       container.replaceChildren(fragment);
     }
   }
@@ -346,7 +503,9 @@ export async function boot(host) {
     const revision = ++treeRevision;
     if (reveal) {
       const ancestors = selected.split("/").slice(0, -1);
-      ancestors.forEach((_, index) => expanded.add(ancestors.slice(0, index + 1).join("/")));
+      for (const [index] of ancestors.entries()) {
+        expanded.add(ancestors.slice(0, index + 1).join("/"));
+      }
     }
     const content = document.createElement("div");
     try {
@@ -363,7 +522,7 @@ export async function boot(host) {
     }
     const scroll = parent.scrollTop;
     tree.replaceChildren(...content.childNodes);
-    const currentParent = tree.parentElement;
+    const currentParent = parentOf();
     if (!currentParent) {
       throw new Error("Viewer tree has no parent");
     }
@@ -380,7 +539,7 @@ export async function boot(host) {
    */
   async function diagrams(container, revision) {
     const nodes = [...container.querySelectorAll(".mermaid")];
-    if (!nodes.length) {
+    if (nodes.length === 0) {
       return;
     }
     try {
@@ -391,69 +550,22 @@ export async function boot(host) {
       if (disposed || revision !== generation) {
         return;
       }
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-        fontFamily: "Source Sans 3",
-        themeVariables: {
-          fontFamily: "Source Sans 3",
-          primaryTextColor: theme === "dark" ? "#e0e8f2" : "#24292f",
-          secondaryTextColor: theme === "dark" ? "#e0e8f2" : "#24292f",
-          tertiaryTextColor: theme === "dark" ? "#e0e8f2" : "#24292f",
-          textColor: theme === "dark" ? "#e0e8f2" : "#24292f",
-        },
-        themeCSS:
-          ".nodeLabel,.edgeLabel,.cluster-label,.titleText,.labelText,.messageText,.actor,text{font-family:'Source Sans 3',sans-serif;font-weight:600}",
-        sequence: Object.fromEntries(
-          ["actor", "note", "message"].map((name) => [`${name}FontFamily`, "Source Sans 3"])
-        ),
-        journey: {
-          taskFontFamily: "Source Sans 3",
-          titleFontFamily: "Source Sans 3",
-        },
-        timeline: { taskFontFamily: "Source Sans 3" },
-        c4: Object.fromEntries(
-          [
-            "person",
-            "external_person",
-            "system",
-            "external_system",
-            "system_db",
-            "external_system_db",
-            "system_queue",
-            "external_system_queue",
-            "boundary",
-            "message",
-            "container",
-            "external_container",
-            "container_db",
-            "external_container_db",
-            "container_queue",
-            "external_container_queue",
-            "component",
-            "external_component",
-            "component_db",
-            "external_component_db",
-            "component_queue",
-            "external_component_queue",
-          ].map((name) => [`${name}FontFamily`, "Source Sans 3"])
-        ),
-        theme: theme === "dark" ? "dark" : "default",
-        suppressErrorRendering: true,
-      });
-      for (const [index, node] of nodes.entries()) {
-        if (revision !== generation) {
+      mermaid.initialize(mermaidConfig(theme));
+      const renderer = mermaid;
+      let stopped = false;
+      await eachInOrder([...nodes.entries()], async ([index, node]) => {
+        if (stopped || revision !== generation) {
           return;
         }
         if (!(node instanceof host.HTMLElement) && !(node instanceof host.SVGElement)) {
-          continue;
+          return;
         }
         const { diagram } = node.dataset;
         try {
           if (diagram === undefined) {
             throw new Error("Diagram source is missing");
           }
-          const { svg } = await mermaid.render(`diagram-${revision}-${index}`, diagram);
+          const { svg } = await renderer.render(`diagram-${revision}-${index}`, diagram);
           if (revision === generation) {
             node.innerHTML = svg;
             const rendered = node.querySelector("svg");
@@ -464,6 +576,7 @@ export async function boot(host) {
           }
         } catch (error) {
           if (disposed || revision !== generation) {
+            stopped = true;
             return;
           }
           node.replaceChildren(
@@ -471,7 +584,7 @@ export async function boot(host) {
             message(diagram ?? "")
           );
         }
-      }
+      });
     } catch (error) {
       if (disposed || revision !== generation) {
         return;
@@ -479,6 +592,123 @@ export async function boot(host) {
       for (const node of nodes) {
         node.replaceChildren(message(errorMessage(error), true));
       }
+    }
+  }
+
+  /**
+   * @param {HTMLElement} container - The document container to fill.
+   * @param {string} html - The rendered markdown.
+   * @param {number} revision - The render revision that stamps this document's images.
+   */
+  function renderMarkdown(container, html, revision) {
+    const content = document.createElement("article");
+    content.innerHTML = html;
+    addCopyActions(content);
+    for (const link of content.querySelectorAll("a[href]")) {
+      const href = link.getAttribute("href");
+      if (
+        link instanceof host.HTMLAnchorElement &&
+        href !== null &&
+        !Object.hasOwn(link.dataset, "file") &&
+        /^[hH][tT][tT][pP][sS]?:/u.test(href)
+      ) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      }
+    }
+    const rawPath = new URL("api/raw", location.href).pathname;
+    for (const image of content.querySelectorAll("img")) {
+      const imageSource = image.getAttribute("src");
+      if (imageSource === null) {
+        continue;
+      }
+      const asset = new URL(imageSource, location.href);
+      if (asset.origin === location.origin && asset.pathname === rawPath) {
+        asset.searchParams.set("revision", String(revision));
+        image.src = asset.href;
+      }
+    }
+    container.append(content);
+  }
+
+  /**
+   * @param {HTMLElement} container - The document container to fill.
+   * @param {string} html - The highlighted source, when the server sent it.
+   * @param {string} text - The plain source.
+   */
+  function renderText(container, html, text) {
+    let highlighted = false;
+    if (html) {
+      const template = document.createElement("template");
+      template.innerHTML = html;
+      const pre = template.content.firstElementChild;
+      const code = pre?.matches("pre") ? pre.querySelector(":scope > code") : null;
+      if (template.content.children.length === 1 && pre?.matches("pre") && code?.textContent === text) {
+        addCopyAction(pre);
+        container.append(template.content);
+        highlighted = true;
+      }
+    }
+    if (!highlighted) {
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = text;
+      pre.append(code);
+      addCopyAction(pre);
+      container.append(pre);
+    }
+  }
+
+  /**
+   * @param {HTMLElement} container - The document container to fill.
+   * @param {{kind: "image" | "pdf" | "audio" | "video", url: string, name: string | undefined}} file - The media response.
+   * @param {number} revision - The render revision that stamps the media address.
+   */
+  function renderMedia(container, file, revision) {
+    const element = document.createElement({ audio: "audio", image: "img", pdf: "iframe", video: "video" }[file.kind]);
+    element.setAttribute("src", `${file.url}&revision=${revision}`);
+    if ((file.kind === "image" || file.kind === "pdf") && file.name === undefined) {
+      throw new TypeError("Invalid file response");
+    }
+    if (file.kind === "image" && file.name !== undefined) {
+      element.setAttribute("alt", file.name);
+    }
+    if (file.kind === "pdf" && file.name !== undefined) {
+      element.setAttribute("title", file.name);
+    }
+    if (file.kind === "audio" || file.kind === "video") {
+      element.setAttribute("controls", "");
+    }
+    container.append(element);
+  }
+
+  /**
+   * @param {HTMLElement} container - The document container to fill.
+   * @param {{kind: string, html: string, text: string, url: string, name: string | undefined}} file - The checked response.
+   * @param {number} revision - The render revision.
+   */
+  function renderFileBody(container, file, revision) {
+    if (file.kind === "markdown") {
+      renderMarkdown(container, file.html, revision);
+    } else if (file.kind === "text") {
+      renderText(container, file.html, file.text);
+    } else if (file.kind === "image" || file.kind === "pdf" || file.kind === "audio" || file.kind === "video") {
+      renderMedia(container, { kind: file.kind, name: file.name, url: file.url }, revision);
+    } else {
+      container.append(message("This file is available to download."));
+    }
+  }
+
+  /**
+   * Disposes the open media viewers, and keeps them when the same file is refreshed.
+   * @param {boolean} preserve - Whether this render keeps the current document's media.
+   * @param {string} path - The file being rendered.
+   */
+  function keepOpenMedia(preserve, path) {
+    const keepMedia = preserve && renderedFile === path;
+    viewers?.dispose(keepMedia);
+    if (!keepMedia) {
+      mediaState = { expanded: null, items: new Map() };
     }
   }
 
@@ -501,119 +731,26 @@ export async function boot(host) {
       return;
     }
     try {
-      const file = await api(`file?path=${encodeURIComponent(selected)}`);
+      const response = await api(`file?path=${encodeURIComponent(selected)}`);
       if (revision !== generation) {
         return;
       }
-      if (file === undefined) {
-        throw new TypeError("Invalid file response: undefined");
-      }
-      if (
-        typeof file !== "object" ||
-        file === null ||
-        !("kind" in file) ||
-        typeof file.kind !== "string" ||
-        !("path" in file) ||
-        typeof file.path !== "string" ||
-        !("url" in file) ||
-        typeof file.url !== "string" ||
-        ("html" in file && typeof file.html !== "string") ||
-        ("text" in file && typeof file.text !== "string") ||
-        ("name" in file && typeof file.name !== "string")
-      ) {
-        throw new TypeError("Invalid file response");
-      }
-      const kind = file.kind;
-      const html = "html" in file && typeof file.html === "string" ? file.html : "";
-      const text = "text" in file && typeof file.text === "string" ? file.text : "";
-      const name = "name" in file && typeof file.name === "string" ? file.name : undefined;
+      const file = checkedFileResponse(response);
       const title = document.createElement("div");
       title.className = "file-title";
       title.textContent = file.path;
       container.append(title);
-      if (kind === "markdown") {
-        const content = document.createElement("article");
-        content.innerHTML = html;
-        addCopyActions(content);
-        for (const link of content.querySelectorAll("a[href]")) {
-          const href = link.getAttribute("href");
-          if (
-            link instanceof host.HTMLAnchorElement &&
-            href !== null &&
-            !link.hasAttribute("data-file") &&
-            /^[hH][tT][tT][pP][sS]?:/u.test(href)
-          ) {
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-          }
-        }
-        const rawPath = new URL("api/raw", location.href).pathname;
-        for (const image of content.querySelectorAll("img")) {
-          const imageSource = image.getAttribute("src");
-          if (imageSource === null) {
-            continue;
-          }
-          const asset = new URL(imageSource, location.href);
-          if (asset.origin === location.origin && asset.pathname === rawPath) {
-            asset.searchParams.set("revision", String(revision));
-            image.src = asset.href;
-          }
-        }
-        container.append(content);
-      } else if (kind === "text") {
-        let highlighted;
-        if (html) {
-          const template = document.createElement("template");
-          template.innerHTML = html;
-          const pre = template.content.firstElementChild;
-          const code = pre?.matches("pre") ? pre.querySelector(":scope > code") : null;
-          if (template.content.children.length === 1 && pre?.matches("pre") && code && code.textContent === text) {
-            addCopyAction(pre);
-            container.append(template.content);
-            highlighted = true;
-          }
-        }
-        if (!highlighted) {
-          const pre = document.createElement("pre");
-          const code = document.createElement("code");
-          code.textContent = text;
-          pre.append(code);
-          addCopyAction(pre);
-          container.append(pre);
-        }
-      } else if (kind === "image" || kind === "pdf" || kind === "audio" || kind === "video") {
-        const element = document.createElement({ audio: "audio", image: "img", pdf: "iframe", video: "video" }[kind]);
-        element.setAttribute("src", `${file.url}&revision=${revision}`);
-        if ((kind === "image" || kind === "pdf") && name === undefined) {
-          throw new TypeError("Invalid file response");
-        }
-        if (kind === "image" && name !== undefined) {
-          element.setAttribute("alt", name);
-        }
-        if (kind === "pdf" && name !== undefined) {
-          element.setAttribute("title", name);
-        }
-        if (kind === "audio" || kind === "video") {
-          element.setAttribute("controls", "");
-        }
-        container.append(element);
-      } else {
-        container.append(message("This file is available to download."));
-      }
+      renderFileBody(container, file, revision);
       const download = document.createElement("a");
       download.href = `${file.url}&download=1`;
       download.textContent = "Download file";
       container.append(download);
-      const keepMedia = preserve && renderedFile === file.path;
-      viewers?.dispose(keepMedia);
-      if (!keepMedia) {
-        mediaState = { expanded: null, items: new Map() };
-      }
+      keepOpenMedia(preserve, file.path);
       renderedFile = file.path;
       panel.replaceChildren(container);
       await fontsReady;
-      await document.fonts?.ready;
-      if (disposed || revision !== generation) {
+      await fonts?.ready;
+      if (disposedNow() || revision !== generation) {
         return;
       }
       viewers = makeViewers(mediaState);
@@ -662,40 +799,39 @@ export async function boot(host) {
       address.hash = anchor;
       history.pushState(null, "", address);
     }
-    await Promise.all([display(false, anchor), refreshTree(true)]);
-    subscribe();
+    await Promise.all([display(false, anchor), actions.refreshTree(true)]);
+    actions.subscribe();
   }
 
   // Moves to the neighbouring history entry, skipping files that cannot be
   // opened. A probe that fails drops its entry and the next one is tried.
   /** @param {number} step */
   async function stepHistory(step) {
-    for (;;) {
-      const target = fileHistory.peek(step);
-      if (target === null || target === undefined) {
-        return;
-      }
-      let opened = true;
-      try {
-        await api(`file?path=${encodeURIComponent(target)}`);
-      } catch {
-        opened = false;
-      }
-      if (disposed) {
-        return;
-      }
-      // Another visit may have changed the history while the probe ran.
-      if (fileHistory.peek(step) !== target) {
-        continue;
-      }
-      if (!opened) {
-        fileHistory.drop(target);
-        continue;
-      }
-      fileHistory.move(step);
-      await navigate(target, "", true, false);
+    const target = fileHistory.peek(step);
+    if (target === null || target === undefined) {
       return;
     }
+    let opened = true;
+    try {
+      await api(`file?path=${encodeURIComponent(target)}`);
+    } catch {
+      opened = false;
+    }
+    if (disposed) {
+      return;
+    }
+    // Another visit may have changed the history while the probe ran.
+    if (fileHistory.peek(step) !== target) {
+      await stepHistory(step);
+      return;
+    }
+    if (!opened) {
+      fileHistory.drop(target);
+      await stepHistory(step);
+      return;
+    }
+    fileHistory.move(step);
+    await navigate(target, "", true, false);
   }
 
   // Browser Back and Forward move through the entries already recorded, so
@@ -724,6 +860,14 @@ export async function boot(host) {
     signal: lifetime.signal,
   });
 
+  /** @returns {Promise<void>} Settles once no refresh request is left to run. */
+  const refreshRound = async () => {
+    refreshAgain = false;
+    await Promise.all([refreshTree(), display(true)]);
+    if (refreshRequested() && !disposedNow()) {
+      await refreshRound();
+    }
+  };
   async function refresh() {
     if (disposed) {
       return;
@@ -734,10 +878,7 @@ export async function boot(host) {
     }
     refreshing = true;
     try {
-      do {
-        refreshAgain = false;
-        await Promise.all([refreshTree(), display(true)]);
-      } while (refreshAgain && !disposed);
+      await refreshRound();
     } finally {
       refreshing = false;
     }
@@ -767,11 +908,11 @@ export async function boot(host) {
       reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
       watchFailure = "";
       status.textContent = "Live";
-      refresh();
+      keepTask(refresh());
     });
     stream.addEventListener("change", () => {
       if (!disposed && source === stream) {
-        refresh();
+        keepTask(refresh());
       }
     });
     stream.addEventListener("watch-error", (event) => {
@@ -807,20 +948,18 @@ export async function boot(host) {
     });
   }
 
-  themeToggle.addEventListener(
-    "click",
-    async () => {
-      theme = theme === "dark" ? "light" : "dark";
-      try {
-        host.localStorage.setItem("media-glance.theme", theme);
-      } catch {
-        // Keep the explicit choice for this tab when persistence is denied.
-      }
-      applyTheme();
-      await display(true);
-    },
-    { signal: lifetime.signal }
-  );
+  /** @returns {Promise<void>} Settles once the theme change has redrawn the document. */
+  const toggleTheme = async () => {
+    theme = theme === "dark" ? "light" : "dark";
+    try {
+      host.localStorage.setItem("media-glance.theme", theme);
+    } catch {
+      // Keep the explicit choice for this tab when persistence is denied.
+    }
+    applyTheme();
+    await display(true);
+  };
+  themeToggle.addEventListener("click", () => keepTask(toggleTheme()), { signal: lifetime.signal });
   function toggleSidebar() {
     sidebar = sidebar === "shown" ? "hidden" : "shown";
     try {
@@ -869,7 +1008,7 @@ export async function boot(host) {
       return;
     }
     event.preventDefault();
-    void stepHistory(key === "o" ? -1 : 1);
+    keepTask(stepHistory(key === "o" ? -1 : 1));
   }
   document.addEventListener("keydown", historyShortcut, {
     signal: lifetime.signal,
@@ -958,37 +1097,35 @@ export async function boot(host) {
     },
     { signal: lifetime.signal }
   );
-  document.addEventListener(
-    "click",
-    async (event) => {
-      if (!(event.target instanceof host.Element)) {
-        return;
-      }
-      const button = event.target.closest("[data-copy-code]");
-      if (!(button instanceof host.HTMLButtonElement)) {
-        return;
-      }
-      const code = button.parentElement?.querySelector(":scope > code");
-      const feedback = button.parentElement?.querySelector("[role=status]");
-      if (!code || !feedback) {
-        return;
-      }
-      const revision = generation;
-      button.disabled = true;
-      let result;
-      try {
-        await host.navigator.clipboard.writeText(code.textContent ?? "");
-        result = "Copied";
-      } catch {
-        result = "Copy failed";
-      }
-      if (!disposed && button.isConnected && revision === generation) {
-        feedback.textContent = result;
-        button.disabled = false;
-      }
-    },
-    { signal: lifetime.signal }
-  );
+  /** @param {MouseEvent} event - The click. @returns {Promise<void>} Settles once the copy feedback is shown. */
+  const copyFromClick = async (event) => {
+    if (!(event.target instanceof host.Element)) {
+      return;
+    }
+    const button = event.target.closest("[data-copy-code]");
+    if (!(button instanceof host.HTMLButtonElement)) {
+      return;
+    }
+    const code = button.parentElement?.querySelector(":scope > code");
+    const feedback = button.parentElement?.querySelector("[role=status]");
+    if (!code || !feedback) {
+      return;
+    }
+    const revision = generation;
+    button.disabled = true;
+    let result;
+    try {
+      await host.navigator.clipboard.writeText(code.textContent);
+      result = "Copied";
+    } catch {
+      result = "Copy failed";
+    }
+    if (!disposed && button.isConnected && revision === generation) {
+      feedback.textContent = result;
+      button.disabled = false;
+    }
+  };
+  document.addEventListener("click", (event) => keepTask(copyFromClick(event)), { signal: lifetime.signal });
   panel.addEventListener(
     "click",
     (event) => {
@@ -1005,12 +1142,12 @@ export async function boot(host) {
       ) {
         return;
       }
-      const file = link.dataset.file;
+      const { file } = link.dataset;
       if (file === undefined) {
         return;
       }
       event.preventDefault();
-      navigate(file, decodeURIComponent(new URL(link.href).hash.slice(1)));
+      keepTask(navigate(file, decodeURIComponent(new URL(link.href).hash.slice(1))));
     },
     { signal: lifetime.signal }
   );
@@ -1019,7 +1156,7 @@ export async function boot(host) {
     () => {
       const path = new URL(location.href).searchParams.get("file") ?? "";
       syncHistoryPosition(path);
-      return navigate(path, decodeURIComponent(location.hash.slice(1)), false, false);
+      keepTask(navigate(path, decodeURIComponent(location.hash.slice(1)), false, false));
     },
     { signal: lifetime.signal }
   );
@@ -1040,9 +1177,12 @@ export async function boot(host) {
   window.addEventListener("pagehide", dispose, { signal: lifetime.signal });
 
   const controller = { dispose, navigate, refresh, subscribe };
+  actions.navigate = navigate;
+  actions.refreshTree = refreshTree;
+  actions.subscribe = subscribe;
   try {
     const info = await api("info");
-    if (disposed) {
+    if (disposedNow()) {
       return controller;
     }
     if (typeof info !== "object" || info === null || !("root" in info) || typeof info.root !== "string") {
@@ -1052,12 +1192,12 @@ export async function boot(host) {
     if (!workspace) {
       throw new Error("Viewer workspace label is missing");
     }
-    workspace.textContent = info.root.split("/").filter(Boolean).at(-1) ?? "";
-    document.title = `${info.root.split("/").filter(Boolean).at(-1)} · Workspace media`;
+    workspace.textContent = info.root.split("/").findLast(Boolean) ?? "";
+    document.title = `${info.root.split("/").findLast(Boolean)} · Workspace media`;
     await Promise.all([refreshTree(true), display(false, decodeURIComponent(location.hash.slice(1)))]);
     subscribe();
   } catch (error) {
-    if (disposed) {
+    if (disposedNow()) {
       return controller;
     }
     status.textContent = "Unavailable";

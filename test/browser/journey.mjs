@@ -174,10 +174,10 @@ export async function captureMediaSnapshot(page, options = {}) {
     if (options.afterReady) {
       await options.afterReady();
     }
-    /** @type {unknown} */
+    /** @type {ReturnType<typeof mediaFitReady>} */
     const value = await snapshot.jsonValue();
-    if (typeof value !== "object" || value === null) {
-      throw new Error("Expected a media snapshot object");
+    if (typeof value !== "object") {
+      throw new TypeError("Expected a media snapshot object");
     }
     return value;
   } finally {

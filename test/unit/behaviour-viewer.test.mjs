@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { afterEach, mock } from "node:test";
 import { JSDOM } from "jsdom";
-import { boot } from "#web/app.js";
+import { boot, checkedFileResponse, checkedTreeEntry } from "#web/app.js";
 import { drainMicrotasks } from "./microtasks.mjs";
 
 afterEach(() => {
@@ -948,4 +948,29 @@ void test("disposing during folder expansion prevents a new event subscription",
   assert.equal(f.streams.length, 1);
   assert.equal(requiredValue(f.streams[0]).closed, true);
   f.close();
+});
+
+void test("file and tree responses are checked before the viewer renders them", () => {
+  assert.throws(() => checkedFileResponse(Reflect.get({}, "absent")), { message: "Invalid file response: undefined" });
+  assert.throws(() => checkedFileResponse(null), { message: "Invalid file response" });
+  assert.throws(() => checkedFileResponse({ kind: "text", path: "a.md" }), { message: "Invalid file response" });
+  assert.throws(() => checkedFileResponse({ html: 3, kind: "text", path: "a.md", url: "u" }), {
+    message: "Invalid file response",
+  });
+  assert.deepEqual(
+    checkedFileResponse({ html: "<p>x</p>", kind: "text", name: "n", path: "a.md", text: "x", url: "u" }),
+    {
+      html: "<p>x</p>",
+      kind: "text",
+      name: "n",
+      path: "a.md",
+      text: "x",
+      url: "u",
+    }
+  );
+  const { name, ...minimal } = checkedFileResponse({ kind: "text", path: "a.md", url: "u" });
+  assert.equal(name, undefined, "an absent name stays absent");
+  assert.deepEqual(minimal, { html: "", kind: "text", path: "a.md", text: "", url: "u" });
+  assert.throws(() => checkedTreeEntry({ name: "a" }), { message: "Invalid tree entry" });
+  assert.deepEqual(checkedTreeEntry({ kind: "file", name: "a", path: "a" }), { kind: "file", name: "a", path: "a" });
 });

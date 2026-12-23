@@ -26,7 +26,7 @@ interface Host {
 const background = new Set<Promise<void>>();
 
 // Runs a command and collects what it writes. A run that exits non-zero rejects with the stderr it left behind.
-const runProcess: ProcessRunner = async (command, args) =>
+export const runProcess: ProcessRunner = async (command, args) =>
   new Promise<ProcessResult>((resolve, reject) => {
     const child = spawn(command, [...args], { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";

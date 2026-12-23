@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { execPath, stderr as errorStream } from "node:process";
 import test from "node:test";
-import openCode from "#opencode/generate-adapters.ts";
+import openCode, { runProcess as openCodeRunProcess } from "#opencode/generate-adapters.ts";
 import piGuard from "#pi/agent-policy.js";
-import piGeneration from "#pi/generate-adapters.js";
+import piGeneration, { runProcess as piRunProcess } from "#pi/generate-adapters.js";
+import { drainMicrotasks } from "./microtasks.mjs";
 
 const REPEATED_GENERATION_CALLS = 2;
+const SETTLE_TURNS = 5;
 
 const generator = /\/scripts\/generate-local-adapters\.sh$/u;
 const refused = "Repository secret policy could not judge this call; tool refused.";
@@ -208,7 +211,7 @@ async function load({ answer, failure } = {}) {
   const warnings = [];
   /** @type {{event: {type: string}, handled: () => void}[]} */
   const queue = [];
-  /** @type {(() => void) | undefined} */
+  /** @type {((value?: unknown) => void) | undefined} */
   let wake;
   /** @type {Parameters<Parameters<typeof openCode.setup>[0]["event"]["subscribe"]>[0] | undefined} */
   let filter;
@@ -223,7 +226,10 @@ async function load({ answer, failure } = {}) {
       await untilQueued();
     }
   };
-  /** @yields {{type: string}} Each queued session event, in order, as it arrives. */
+  /**
+   * @yields {{type: string}} Each queued session event, in order, as it arrives.
+   * @returns {AsyncGenerator<{type: string}, void, undefined>} The queued session events.
+   */
   async function* streamQueued() {
     await untilQueued();
     const next = queue.shift();
@@ -311,4 +317,59 @@ void test("OpenCode warns when it can no longer watch for sessions", async () =>
   const host = await load({ failure: new Error("stream closed") });
   await host.ended;
   assert.deepEqual(host.warnings, ["warning: adapter generation stopped watching: Error: stream closed"]);
+});
+
+void test("the Pi process runner returns what a run wrote and rejects a failed run with its stderr", async () => {
+  const done = await piRunProcess(execPath, ["-e", "process.stdout.write('out'); process.stderr.write('note');"], {
+    timeout: 10_000,
+  });
+  assert.deepEqual(done, { stderr: "note", stdout: "out" });
+  await assert.rejects(
+    piRunProcess(execPath, ["-e", "process.stderr.write('bad'); process.exit(3)"], { timeout: 10_000 }),
+    (error) =>
+      error instanceof Error && "stderr" in error && error.stderr === "bad" && /Command failed/u.test(error.message)
+  );
+  await assert.rejects(piRunProcess("/nonexistent/adapter-runner", [], { timeout: 10_000 }), /ENOENT/u);
+});
+
+void test("the OpenCode process runner returns what a run wrote and rejects a failed run with its stderr", async () => {
+  const done = await openCodeRunProcess(execPath, ["-e", "process.stdout.write('out');"]);
+  assert.deepEqual(done, { stderr: "", stdout: "out" });
+  await assert.rejects(
+    openCodeRunProcess(execPath, ["-e", "process.stderr.write('bad'); process.exit(3)"]),
+    (error) => error instanceof Error && "stderr" in error && error.stderr === "bad"
+  );
+  await assert.rejects(openCodeRunProcess("/nonexistent/adapter-runner", []), /ENOENT/u);
+});
+
+void test("OpenCode writes its warning to standard error by default and never warns for a non-error rejection", async (context) => {
+  /** @type {string[]} */
+  const written = [];
+  context.mock.method(errorStream, "write", (chunk) => {
+    written.push(String(chunk));
+    return true;
+  });
+  const quiet = {
+    async *subscribe() {
+      yield* [];
+    },
+  };
+  await openCode.setup({ event: quiet }, { run: async () => ({ stderr: "warning: stale\n", stdout: "" }) });
+  await drainMicrotasks(SETTLE_TURNS);
+  assert.deepEqual(written, ["warning: stale\n"]);
+  written.length = 0;
+  /** @type {unknown} */
+  const plainFailure = "plain";
+  await openCode.setup(
+    {
+      event: quiet,
+    },
+    {
+      run: async () => {
+        throw plainFailure;
+      },
+    }
+  );
+  await drainMicrotasks(SETTLE_TURNS);
+  assert.deepEqual(written, []);
 });

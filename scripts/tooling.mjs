@@ -38,7 +38,7 @@ function isGateTarget(command) {
  *   cpSync?: (source: string, destination: string) => void,
  *   host?: {platform: NodeJS.Platform, arch: string, env: NodeJS.ProcessEnv, execPath: string},
  *   out?: (line: string) => void, readStdin?: () => string,
- *   wiring?: () => ReturnType<typeof runWiring>}} DispatchIo
+ *   wiring?: () => ReturnType<typeof import("./wiring.mjs").runWiring>}} DispatchIo
  */
 
 /**
@@ -117,10 +117,7 @@ export function dispatch(
       }),
     build: () => {
       vendor(root, fsIo);
-      if (!io.mkdirSync) {
-        throw new TypeError("io.mkdirSync is not a function");
-      }
-      io.mkdirSync(nodePath.join(root, "build"), { recursive: true });
+      fsIo.mkdirSync(nodePath.join(root, "build"), { recursive: true });
       return build(root, run, host.platform, host.arch, host.env);
     },
     gate: () => runSurface(parseGateArgs(args), gateDeps()),

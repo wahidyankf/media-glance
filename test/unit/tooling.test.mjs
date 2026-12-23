@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import nodePath from "node:path";
+import { stdout as standardOutput } from "node:process";
 import test, { afterEach, mock } from "node:test";
 import { build, checkCoverage, checked, dispatch, inventory, main, release, vendor } from "#scripts/tooling.mjs";
 import { memoryFs } from "./memory-fs.mjs";
@@ -542,6 +543,36 @@ void test("Go coverage merges duplicated package blocks and rejects inconsistent
     reports(fs, root, { go: "mode: set\nother.go:1.1,1.2 1 1\n" });
     assert.throws(() => checkCoverage(root, 0, fs), /Unexpected/u);
   }));
+void test("wiring writes each finding to standard output when no sink is given", () =>
+  scratch((root, fs) => {
+    /** @type {string[]} */
+    const written = [];
+    const restore = mock.method(standardOutput, "write", (chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      assert.throws(
+        () =>
+          dispatch(
+            "wiring",
+            root,
+            noSubprocess,
+            dispatchIo(fs, {
+              wiring: () => [
+                { field: "pre-push", line: 7, message: "entry unit", path: "scripts/gates.mjs", rule: "W07" },
+              ],
+            }),
+            clock
+          ),
+        /wiring: 1 finding/u
+      );
+    } finally {
+      restore.mock.restore();
+    }
+    assert.deepEqual(written, ["scripts/gates.mjs:7 W07 pre-push entry unit\n"]);
+  }));
+
 void test("wiring prints each finding and fails the run, and passes when none is found", () =>
   scratch((root, fs) => {
     /** @type {string[]} */
