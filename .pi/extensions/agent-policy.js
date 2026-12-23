@@ -20,7 +20,7 @@ const guard = new URL("../../scripts/pi-guard.mjs", import.meta.url);
  * @param {(url: string) => Promise<GuardModule>} [load] - Guard module loader.
  * @returns {void} Registers the event callback.
  */
-export default function (pi, load = (url) => import(url)) {
+export default function guardToolCalls(pi, load = (url) => import(url)) {
   pi.on("tool_call", async (event, ctx) => {
     let reason;
     try {

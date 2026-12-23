@@ -90,7 +90,7 @@ void test("a path is rewritten as Pi rewrites it before it opens the file", () =
     ["~", "../home/u"],
     ["~/a", "../home/u/a"],
     ["file:///repo/a%20b", "a b"],
-    [`a${String.fromCharCode(NON_BREAKING_SPACE_CODE_POINT)}b`, "a b"],
+    [`a${String.fromCodePoint(NON_BREAKING_SPACE_CODE_POINT)}b`, "a b"],
   ];
   for (const [path, judged] of cases) {
     const io = host();

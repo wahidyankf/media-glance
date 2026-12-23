@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import openCode from "../../.opencode/plugins/generate-adapters.ts";
-import piGuard from "../../.pi/extensions/agent-policy.js";
-import piGeneration from "../../.pi/extensions/generate-adapters.js";
+import openCode from "#opencode/generate-adapters.ts";
+import piGuard from "#pi/agent-policy.js";
+import piGeneration from "#pi/generate-adapters.js";
 
 const REPEATED_GENERATION_CALLS = 2;
 
@@ -47,9 +47,9 @@ function toolHandler(moduleLoader) {
   return handler;
 }
 
-/** @typedef {(error: Error | null, stdout: string, stderr: string) => void} Completion */
-/** @typedef {{command: string, args: readonly string[], options: {timeout: number} | undefined, done: Completion}} ExecutionCall */
-/** @typedef {(command: string, args: readonly string[], optionsOrDone: {timeout: number} | Completion, callback?: Completion) => void} FixtureRunner */
+/** @typedef {[Error | null, string, string]} Answer */
+/** @typedef {{command: string, args: readonly string[], options: {timeout: number} | undefined, complete: (answer: Answer) => void}} ExecutionCall */
+/** @typedef {(command: string, args: readonly string[], options?: {timeout: number}) => Promise<{stdout: string, stderr: string}>} FixtureRunner */
 // A process double that answers each run with what the case gives it.
 /**
  * @param {[Error | null, string, string] | null} [answer]
@@ -61,19 +61,25 @@ function runner(answer = [null, "", ""]) {
   /**
    * @param {string} command
    * @param {readonly string[]} args
-   * @param {{timeout: number} | ((error: Error | null, stdout: string, stderr: string) => void)} optionsOrDone
-   * @param {(error: Error | null, stdout: string, stderr: string) => void} [callback]
+   * @param {{timeout: number}} [options]
+   * @returns {Promise<{stdout: string, stderr: string}>} The run's settlement.
    */
-  const run = (command, args, optionsOrDone, callback) => {
-    const done = typeof optionsOrDone === "function" ? optionsOrDone : callback;
-    if (!done) {
-      throw new Error("Expected an execution callback");
-    }
-    const options = typeof optionsOrDone === "function" ? undefined : optionsOrDone;
-    calls.push({ args, command, done, options });
+  const run = (command, args, options) => {
+    /** @type {PromiseWithResolvers<{stdout: string, stderr: string}>} */
+    const { promise, resolve, reject } = Promise.withResolvers();
+    /** @param {Answer} result */
+    const complete = ([error, stdout, stderr]) => {
+      if (error) {
+        reject(Object.assign(error, { stderr, stdout }));
+      } else {
+        resolve({ stderr, stdout });
+      }
+    };
+    calls.push({ args, command, complete, options });
     if (answer) {
-      done(...answer);
+      complete(answer);
     }
+    return promise;
   };
   return { calls, run };
 }
@@ -113,15 +119,16 @@ void test("a Pi session start shows the generator's warning only with a UI", asy
   assert.deepEqual(withoutUi.notes, []);
 });
 
+const pathReadCall = { input: { path: "a" }, toolName: "read" };
 // Judge one call through the guard, with the given module loader.
 /** @typedef {(root: string, cwd: string, tool: string, input: Record<string, unknown>) => string} Judge */
 /**
- * @param {(url: string) => Promise<{judge?: Judge}>} load
+ * @param {(url: string) => Promise<{judge?: Judge}>} loadModule
  * @param {{toolName: string, input: {path: string}}} [event]
  * @returns {Promise<{block: boolean, reason: string} | undefined>} The guard decision.
  */
-function judged(load, event = { input: { path: "a" }, toolName: "read" }) {
-  return toolHandler(load)(event, { cwd: "/work" });
+function judged(loadModule, event = pathReadCall) {
+  return toolHandler(loadModule)(event, { cwd: "/work" });
 }
 
 void test("the Pi guard asks the judgement about the call and obeys it", async () => {
@@ -153,7 +160,7 @@ void test("the Pi guard asks the judgement about the call and obeys it", async (
     reason: "denied",
   });
   assert.match(loaded, /\/scripts\/pi-guard\.mjs$/u);
-  const call = calls[0];
+  const [call] = calls;
   assert.ok(call);
   const [root, ...rest] = call;
   assert.match(root, /\/$/u);
@@ -173,9 +180,11 @@ void test("the Pi guard refuses a call it cannot judge", async () => {
       },
     }),
   ];
-  for (const load of broken) {
-    assert.deepEqual(await judged(load), { block: true, reason: refused });
-  }
+  await Promise.all(
+    broken.map(async (loader) => {
+      assert.deepEqual(await judged(loader), { block: true, reason: refused });
+    })
+  );
 });
 
 void test("by default the Pi guard loads the repository's judgement", async () => {
@@ -205,6 +214,26 @@ async function load({ answer, failure } = {}) {
   let filter;
   /** @type {PromiseWithResolvers<void>} */
   const { promise: ended, resolve: stopped } = Promise.withResolvers();
+  /** @returns {Promise<void>} Resolves once the queue holds an event. */
+  const untilQueued = async () => {
+    if (queue.length === 0) {
+      await new Promise((resolve) => {
+        wake = resolve;
+      });
+      await untilQueued();
+    }
+  };
+  /** @yields {{type: string}} Each queued session event, in order, as it arrives. */
+  async function* streamQueued() {
+    await untilQueued();
+    const next = queue.shift();
+    if (!next) {
+      throw new Error("Expected a queued event");
+    }
+    yield next.event;
+    next.handled();
+    yield* streamQueued();
+  }
   const event = {
     /**
      * @param {Parameters<Parameters<typeof openCode.setup>[0]["event"]["subscribe"]>[0]} options
@@ -215,21 +244,7 @@ async function load({ answer, failure } = {}) {
       if (failure) {
         throw failure;
       }
-      for (;;) {
-        while (queue.length === 0) {
-          /** @type {Promise<void>} */
-          const waiting = new Promise((resolve) => {
-            wake = resolve;
-          });
-          await waiting;
-        }
-        const next = queue.shift();
-        if (!next) {
-          throw new Error("Expected a queued event");
-        }
-        yield next.event;
-        next.handled();
-      }
+      yield* streamQueued();
     },
   };
   /** @param {string} message */
@@ -266,7 +281,7 @@ void test("OpenCode never runs two generations at once", async () => {
   await host.created();
   assert.equal(host.calls.length, 1);
   assert.ok(host.calls[0]);
-  host.calls[0].done(null, "", "");
+  host.calls[0].complete([null, "", ""]);
   await host.created();
   assert.equal(host.calls.length, REPEATED_GENERATION_CALLS);
 });

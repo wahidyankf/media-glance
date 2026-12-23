@@ -16,23 +16,23 @@ const hostIo = { existsSync, homedir, realpathSync, spawnSync };
  */
 
 // The spaces that Pi's tools read as a plain space.
-const spaces = /[\u{a0}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]/gu;
+const spaces = /[\u{A0}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]/gu;
 
-// opened rewrites a path as Pi's tools do before they open it, so the endpoint judges the same file.
+// Opened rewrites a path as Pi's tools do before they open it, so the endpoint judges the same file.
 /**
  * @param {string} path - Path from the tool input.
  * @param {GuardIo} io - Host operations.
  * @returns {string} The path the tool opens.
  */
 function opened(path, io) {
-  const plain = path.replace(spaces, " ").replace(/^@/u, "");
+  const plain = path.replaceAll(spaces, " ").replace(/^@/u, "");
   if (plain === "~" || plain.startsWith("~/")) {
     return nodePath.join(io.homedir(), plain.slice("~/".length));
   }
   return plain.startsWith("file://") ? fileURLToPath(plain) : plain;
 }
 
-// physical resolves the links in the part of a path that exists.
+// Physical resolves the links in the part of a path that exists.
 /**
  * @param {string} path - Absolute path to resolve.
  * @param {GuardIo} io - Host operations.
@@ -73,7 +73,7 @@ const endpointNames = new Map([
   ["powershell", "bash"],
 ]);
 
-// refusal is why a call is refused before the endpoint is asked, or "". grep runs only without an including glob; a
+// Refusal is why a call is refused before the endpoint is asked, or "". grep runs only without an including glob; a
 // glob that starts with ! only excludes.
 /**
  * @param {string} tool - Tool name.
@@ -83,7 +83,7 @@ const endpointNames = new Map([
 function refusal(tool, input) {
   const known = declared.get(tool);
   const extra = known ? Object.keys(input).filter((name) => !known.includes(name)) : [];
-  if (extra.length) {
+  if (extra.length > 0) {
     return (
       `Repository policy refuses arguments that Pi's ${tool} tool does not declare: ${extra.join(", ")}. ` +
       "Remove them."
@@ -97,7 +97,7 @@ function refusal(tool, input) {
     : "";
 }
 
-// subject is what the endpoint judges: a shell command without its quotes, the path of a built-in file tool and the file
+// Subject is what the endpoint judges: a shell command without its quotes, the path of a built-in file tool and the file
 // that path really opens, or the whole input of any other tool. The text a file tool writes or searches for is left out.
 /**
  * @param {string} root - Repository root.
@@ -113,7 +113,7 @@ function subject(root, cwd, tool, input, io) {
     if (typeof command !== "string") {
       throw new TypeError("Expected a string command");
     }
-    return { command: command.replace(/["']/gu, "") };
+    return { command: command.replaceAll(/["']/gu, "") };
   }
   if (!declared.has(tool)) {
     return input;
@@ -128,7 +128,14 @@ function subject(root, cwd, tool, input, io) {
   };
 }
 
-// judge returns why the call is refused, or "" when it may run. Anything but a silent success of the endpoint refuses.
+// Judge returns why the call is refused, or "" when it may run. Anything but a silent success of the endpoint refuses.
+/**
+ * @param {string} _key - The property name, which the replacer does not use.
+ * @param {unknown} value - The property value.
+ * @returns {unknown} The value, with each whitespace run in text flattened to one space.
+ */
+const flattenWhitespace = (_key, value) => (typeof value === "string" ? value.replaceAll(/\s+/gu, " ") : value);
+
 /**
  * @param {string} root - Repository root.
  * @param {string} cwd - Tool working directory.
@@ -144,7 +151,7 @@ export function judge(root, cwd, tool, input, io = hostIo) {
     if (early) {
       return early;
     }
-    // tool_name comes last, because the endpoint reads the last one; whitespace is flattened, so that a name after a
+    // Tool_name comes last, because the endpoint reads the last one; whitespace is flattened, so that a name after a
     // line break or tab is still a word of its own.
     const payload = JSON.stringify(
       {
@@ -152,12 +159,12 @@ export function judge(root, cwd, tool, input, io = hostIo) {
         tool_input: subject(root, cwd, tool, input, io),
         tool_name: endpointNames.get(tool) ?? "read_file",
       },
-      (_key, value) => (typeof value === "string" ? value.replace(/\s+/gu, " ") : value)
+      flattenWhitespace
     );
     const run = io.spawnSync("/bin/bash", [nodePath.join(root, "scripts/agent-policy-hook.sh"), "--harness", "pi"], {
-      input: payload,
       encoding: "utf8",
-      timeout: 30000,
+      input: payload,
+      timeout: 30_000,
     });
     if (run.error || run.status !== 0) {
       return refused;

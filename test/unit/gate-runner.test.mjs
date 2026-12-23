@@ -117,16 +117,18 @@ void test("pushRanges starts a new branch at its merge base with origin/main", (
   assert.deepEqual(seen, [[SHA_A, "origin/main"]]);
 });
 
+// A merge base lookup that the case must never reach.
+const noMergeBase = () => assert.fail("no merge base is needed");
+
 void test("pushRanges adds no range for a deleted ref and refuses an empty or malformed input", () => {
-  const unused = () => assert.fail("no merge base is needed");
-  assert.deepEqual(pushRanges(`refs/heads/gone ${ZERO} refs/heads/gone ${SHA_B}`, unused), []);
+  assert.deepEqual(pushRanges(`refs/heads/gone ${ZERO} refs/heads/gone ${SHA_B}`, noMergeBase), []);
   assert.deepEqual(
-    pushRanges(`refs/heads/a ${SHA_A} refs/heads/a ${SHA_B}\nrefs/heads/b ${SHA_B} refs/heads/b ${SHA_C}`, unused)
+    pushRanges(`refs/heads/a ${SHA_A} refs/heads/a ${SHA_B}\nrefs/heads/b ${SHA_B} refs/heads/b ${SHA_C}`, noMergeBase)
       .length,
     EXPECTED_PUSHED_RANGES
   );
-  assert.throws(() => pushRanges(" \n ", unused), /no pushed range/u);
-  assert.throws(() => pushRanges("only two", unused), /malformed update line/u);
+  assert.throws(() => pushRanges(" \n ", noMergeBase), /no pushed range/u);
+  assert.throws(() => pushRanges("only two", noMergeBase), /malformed update line/u);
 });
 
 void test("a hook surface runs its one entry and names the command it runs", () => {

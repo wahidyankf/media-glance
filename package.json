@@ -81,6 +81,8 @@
   "imports": {
     "#test/*": "./test/*",
     "#web/*": "./web/*",
-    "#scripts/*": "./scripts/*"
+    "#scripts/*": "./scripts/*",
+    "#opencode/*": "./.opencode/plugins/*",
+    "#pi/*": "./.pi/extensions/*"
   }
 }
