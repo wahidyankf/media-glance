@@ -99,4 +99,5 @@ keeps the discussion on the record rather than on whoever speaks first.
 
 The practice is described further at [adr.github.io](https://adr.github.io/).
 
-[catalog-internal-links]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/writing/internal-links.md
+[catalog-internal-links]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/writing/internal-links.md

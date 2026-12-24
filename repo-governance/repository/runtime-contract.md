@@ -14,5 +14,5 @@ when_to_use: >-
 - Bundle pinned browser assets into the binary. Keep preview rendering available offline after installation.
 - Install explicitly from the plugin's matching release, verify binary checksums and binary version/protocol, and
   publish the installed binary atomically.
-- Preserve focused-file opening, external filesystem updates, media zoom, multiple-server isolation, and server
-  shutdown when its owning editor exits.
+- Preserve focused-file opening, external filesystem updates, media zoom, multiple-server isolation, and server shutdown
+  when its owning editor exits.

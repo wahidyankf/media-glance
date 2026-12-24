@@ -38,21 +38,22 @@ follows [Releases](../../CONTRIBUTING.md#releases): a tag run builds the artifac
 The stacks are [Go](../development/quality/stacks/golang-standards.md),
 [Lua](../development/quality/stacks/lua-standards.md) run inside Neovim,
 [JavaScript](../development/quality/stacks/javascript-standards.md), and
-[shell](../development/quality/stacks/shell-standards.md). The browser interface is plain JavaScript, so the React
-and TypeScript rules that an adopted skill points to do not apply.
+[shell](../development/quality/stacks/shell-standards.md). The browser interface is plain JavaScript, so the React and
+TypeScript rules that an adopted skill points to do not apply.
 
 ## Precedence
 
 Where an adopted document disagrees with [AGENTS.md](../../AGENTS.md), [CONTRIBUTING.md](../../CONTRIBUTING.md), a
-tracked configuration, the gate registry in `scripts/gates.mjs`, or a document in this directory, this repository
-wins. In particular:
+tracked configuration, the gate registry in `scripts/gates.mjs`, or a document in this directory, this repository wins.
+In particular:
 
 - The lint, type check, format, test, and coverage settings are the tracked ones. A stack standard asks for more in
   places, such as type-checked JavaScript; changing a gate is the owner's decision.
-- [Hook Verification](../development/workflow/hook-verification.md) describes an authorized bypass. This repository
-  has none.
-- Work happens in `{repository}/worktrees/<task>`. Set it up with `npm ci`, `npm run tools`, and `npm run setup`.
+- [Hook Verification](../development/workflow/hook-verification.md) describes an authorized bypass. This repository has
+  none.
+- Work happens in `{repository}/worktrees/<task>`. Set it up with `pnpm install --frozen-lockfile`, `pnpm run tools`,
+  and `pnpm run setup`.
 - Scratch files belong in the ignored `local-tmp/`.
 - This repository tracks no environment template and pins no compute guard.
-- A procedure that needs a plan, an agent, or a tool this repository did not adopt is not available here; say so
-  instead of improvising it.
+- A procedure that needs a plan, an agent, or a tool this repository did not adopt is not available here; say so instead
+  of improvising it.

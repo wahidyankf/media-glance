@@ -98,6 +98,9 @@ Run ui-web-quality-gate on the staging address and its checkout specification.
   specification states.
 - [API HTTP Quality Gate](api-http-quality-gate.md) judges the HTTP interface behind it.
 
-[catalog-ui-web-propagation]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/ui-web-propagation.md
-[catalog-002-sequence-and-termination]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md
-[catalog-002-sequence-and-termination-termination]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md#termination
+[catalog-ui-web-propagation]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/ui-web-propagation.md
+[catalog-002-sequence-and-termination]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md
+[catalog-002-sequence-and-termination-termination]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md#termination

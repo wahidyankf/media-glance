@@ -70,6 +70,9 @@ Where a stack has both a formatter and a linter, the linter's layout rules are d
 
 An adopter enforces the threshold in the linter configuration its own pull-request gate reads.
 
-[catalog-automation-over-manual]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
-[catalog-explicit-over-implicit]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[catalog-automated-quality-gates]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/checks/automated-quality-gates.md
+[catalog-automation-over-manual]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
+[catalog-explicit-over-implicit]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[catalog-automated-quality-gates]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/checks/automated-quality-gates.md

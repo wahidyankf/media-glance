@@ -11,17 +11,10 @@
   </head>
   <body>
     <header>
-      <button
-        id="sidebar-toggle"
-        class="sidebar-toggle"
-        type="button"
-        aria-controls="sidebar"
-        aria-expanded="true"
-      >
+      <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">
         Hide sidebar
       </button>
-      <strong id="workspace">media-glance.nvim</strong
-      ><span id="status" role="status">Connecting…</span>
+      <strong id="workspace">media-glance.nvim</strong><span id="status" role="status">Connecting…</span>
       <button
         id="search-files"
         class="search-files"
@@ -32,9 +25,7 @@
       >
         Search files <kbd aria-hidden="true">Ctrl+K</kbd>
       </button>
-      <button id="theme-toggle" class="theme-toggle" type="button">
-        Light mode
-      </button>
+      <button id="theme-toggle" class="theme-toggle" type="button">Light mode</button>
     </header>
     <dialog
       id="file-finder"
@@ -44,9 +35,7 @@
     >
       <div class="finder-heading">
         <h2 id="file-finder-title">Search files</h2>
-        <button id="file-finder-close" class="finder-close" type="button">
-          Close
-        </button>
+        <button id="file-finder-close" class="finder-close" type="button">Close</button>
       </div>
       <label for="file-finder-query">File name or path</label>
       <input
@@ -56,15 +45,8 @@
         spellcheck="false"
         aria-controls="file-finder-results"
       />
-      <p id="file-finder-status" role="status" aria-live="polite">
-        Type to search files.
-      </p>
-      <div
-        id="file-finder-results"
-        class="finder-results"
-        role="listbox"
-        aria-label="Files"
-      ></div>
+      <p id="file-finder-status" role="status" aria-live="polite">Type to search files.</p>
+      <div id="file-finder-results" class="finder-results" role="listbox" aria-label="Files"></div>
     </dialog>
     <div class="layout" data-sidebar="shown">
       <nav id="sidebar" aria-label="Workspace files"><div id="tree"></div></nav>

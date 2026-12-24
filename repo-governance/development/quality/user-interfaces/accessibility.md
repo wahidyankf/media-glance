@@ -61,8 +61,13 @@ Automated rules for missing names, missing labels, invalid attributes, and the c
 adopter's own lint and test gates. Automation catches only part of what fails in real use, which is why the
 [Release Check](accessibility/005-release-check.md) adds a manual pass it cannot replace.
 
-[catalog-accessibility-first]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/accessibility-first.md
-[catalog-explicit-over-implicit]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[catalog-evidence-over-assertion]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/evidence-over-assertion.md
-[catalog-001-focus-and-keyboard]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/accessibility/001-focus-and-keyboard.md
-[catalog-003-content-motion-and-announcements]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/accessibility/003-content-motion-and-announcements.md
+[catalog-accessibility-first]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/accessibility-first.md
+[catalog-explicit-over-implicit]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[catalog-evidence-over-assertion]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/evidence-over-assertion.md
+[catalog-001-focus-and-keyboard]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/accessibility/001-focus-and-keyboard.md
+[catalog-003-content-motion-and-announcements]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/user-interfaces/accessibility/003-content-motion-and-announcements.md

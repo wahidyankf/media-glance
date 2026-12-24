@@ -5,12 +5,8 @@
   "description": "media-glance.nvim development tooling",
   "type": "module",
   "license": "MIT",
-  "volta": {
-    "node": "24.16.0",
-    "npm": "11.11.0"
-  },
   "engines": {
-    "node": "24.16.0"
+    "node": "24.24.0"
   },
   "scripts": {
     "prepare": "bash scripts/generate-local-adapters.sh",
@@ -23,20 +19,26 @@
     "test:behaviour:coverage": "node scripts/cli.mjs test-behaviour-coverage",
     "release:build": "node scripts/cli.mjs release",
     "tools": "node scripts/cli.mjs tools",
-    "browser:install": "node scripts/cli.mjs browser-install"
+    "browser:install": "node scripts/cli.mjs browser-install",
+    "lint": "oxlint -c .oxlintrc.json --deny-warnings --type-aware ."
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
     "@commitlint/cli": "21.2.3",
     "@commitlint/config-conventional": "21.2.3",
-    "@playwright/test": "1.64.0",
+    "@playwright/test": "1.66.1",
     "c8": "12.0.0",
     "husky": "9.1.7",
     "jsdom": "30.1.2",
     "katex": "0.18.3",
     "lint-staged": "17.6.0",
     "mermaid": "11.16.1",
-    "prettier": "3.6.2"
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "oxfmt": "0.82.0",
+    "typescript": "7.0.2",
+    "js-yaml": "5.4.1",
+    "@types/node": "24.19.2",
+    "@types/jsdom": "30.0.0"
   },
   "overrides": {
     "mermaid": {
@@ -45,10 +47,10 @@
   },
   "lint-staged": {
     "*.{js,mjs,cjs,json,css,html}": [
-      "biome format --write --no-errors-on-unmatched"
+      "oxfmt --no-error-on-unmatched-pattern"
     ],
     "*.{md,yml,yaml}": [
-      "prettier --write"
+      "oxfmt --no-error-on-unmatched-pattern"
     ],
     "*.go": [
       "gofmt -w"
@@ -74,5 +76,13 @@
     ".husky/post-checkout": [
       "shfmt -w"
     ]
+  },
+  "packageManager": "pnpm@12.29.0",
+  "imports": {
+    "#test/*": "./test/*",
+    "#web/*": "./web/*",
+    "#scripts/*": "./scripts/*",
+    "#opencode/*": "./.opencode/plugins/*",
+    "#pi/*": "./.pi/extensions/*"
   }
 }

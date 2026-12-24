@@ -97,7 +97,11 @@ Run api-http-quality-gate on the staging address against its published contract.
 - [UI Web Quality Gate](ui-web-quality-gate.md) judges a web interface that consumes this one.
 - [PR Review Quality Gate][catalog-pr-review-quality-gate] judges the change itself; this gate judges what it does.
 
-[catalog-api-http-propagation]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/api-http-propagation.md
-[catalog-002-sequence-and-termination]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md
-[catalog-002-sequence-and-termination-termination]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md#termination
-[catalog-pr-review-quality-gate]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/pr-review-quality-gate.md
+[catalog-api-http-propagation]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/api-http-propagation.md
+[catalog-002-sequence-and-termination]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md
+[catalog-002-sequence-and-termination-termination]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/workflow/quality-gate-contract/002-sequence-and-termination.md#termination
+[catalog-pr-review-quality-gate]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/pr-review-quality-gate.md

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFileHistory } from "../../web/file-history.js";
+import { createFileHistory } from "#web/file-history.js";
 
-test("a new history starts on the initial file, or on nothing when no file is selected", () => {
+await test("a new history starts on the initial file, or on nothing when no file is selected", () => {
   const selected = createFileHistory("a.md");
   assert.equal(selected.current, "a.md");
   assert.equal(selected.peek(-1), null);
@@ -15,7 +15,7 @@ test("a new history starts on the initial file, or on nothing when no file is se
   assert.equal(createFileHistory().current, "");
 });
 
-test("visiting records a file and makes it current, and the first real file is recorded from an empty history", () => {
+await test("visiting records a file and makes it current, and the first real file is recorded from an empty history", () => {
   const history = createFileHistory("");
   assert.equal(history.visit("a.md"), true);
   assert.equal(history.current, "a.md");
@@ -25,7 +25,7 @@ test("visiting records a file and makes it current, and the first real file is r
   assert.equal(history.peek(1), null);
 });
 
-test("A to B to C: stepping back twice reaches A, and stepping forward twice returns to C", () => {
+await test("A to B to C: stepping back twice reaches A, and stepping forward twice returns to C", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.visit("c.md");
@@ -37,7 +37,7 @@ test("A to B to C: stepping back twice reaches A, and stepping forward twice ret
   assert.equal(history.current, "c.md");
 });
 
-test("stepping past either end returns null and leaves the current file unchanged", () => {
+await test("stepping past either end returns null and leaves the current file unchanged", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   assert.equal(history.move(1), null);
@@ -48,7 +48,7 @@ test("stepping past either end returns null and leaves the current file unchange
   assert.equal(history.peek(-1), null);
 });
 
-test("peek shows the neighbouring file in either direction without moving", () => {
+await test("peek shows the neighbouring file in either direction without moving", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.visit("c.md");
@@ -58,7 +58,7 @@ test("peek shows the neighbouring file in either direction without moving", () =
   assert.equal(history.current, "b.md");
 });
 
-test("going back and then visiting a new file drops every forward entry", () => {
+await test("going back and then visiting a new file drops every forward entry", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.visit("c.md");
@@ -72,7 +72,7 @@ test("going back and then visiting a new file drops every forward entry", () => 
   assert.equal(history.move(1), null);
 });
 
-test("revisiting the current file records nothing", () => {
+await test("revisiting the current file records nothing", () => {
   const history = createFileHistory("a.md");
   assert.equal(history.visit("a.md"), false);
   assert.equal(history.peek(-1), null);
@@ -83,7 +83,7 @@ test("revisiting the current file records nothing", () => {
   assert.equal(history.move(1), null);
 });
 
-test("an empty path is never recorded", () => {
+await test("an empty path is never recorded", () => {
   const history = createFileHistory("a.md");
   assert.equal(history.visit(""), false);
   assert.equal(history.current, "a.md");
@@ -91,7 +91,7 @@ test("an empty path is never recorded", () => {
   assert.equal(history.peek(1), null);
 });
 
-test("dropping an entry before the current file keeps the current file and its neighbours", () => {
+await test("dropping an entry before the current file keeps the current file and its neighbours", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.visit("c.md");
@@ -102,7 +102,7 @@ test("dropping an entry before the current file keeps the current file and its n
   assert.equal(history.move(1), "c.md");
 });
 
-test("dropping the current entry moves the position to the entry before it", () => {
+await test("dropping the current entry moves the position to the entry before it", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.visit("c.md");
@@ -113,7 +113,7 @@ test("dropping the current entry moves the position to the entry before it", () 
   assert.equal(history.move(1), "c.md");
 });
 
-test("dropping an entry after the current file leaves the current file in place", () => {
+await test("dropping an entry after the current file leaves the current file in place", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.visit("c.md");
@@ -123,7 +123,7 @@ test("dropping an entry after the current file leaves the current file in place"
   assert.equal(history.move(-1), "a.md");
 });
 
-test("dropping removes every occurrence of a path, and an absent or empty path changes nothing", () => {
+await test("dropping removes every occurrence of a path, and an absent or empty path changes nothing", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.visit("a.md");
@@ -139,7 +139,7 @@ test("dropping removes every occurrence of a path, and an absent or empty path c
   assert.equal(history.move(-1), "b.md");
 });
 
-test("dropping every entry leaves no current file and a later visit starts a fresh history", () => {
+await test("dropping every entry leaves no current file and a later visit starts a fresh history", () => {
   const history = createFileHistory("a.md");
   history.visit("b.md");
   history.drop("a.md");

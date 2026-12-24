@@ -1,11 +1,10 @@
 # Documentation assets
 
-`demo.gif` records the actual browser interface served by the current media-glance.nvim 0.4.0 source build. The
-isolated `media-glance-demo` workspace contains an invented Markdown diagram, small Python and Go examples, and a
-local SVG. The browser viewport was 1060 × 700 pixels. The recording lasts 39.4 seconds. The looping GIF samples it
-into 70 frames at 6 frames per second, so it lasts 11.67 seconds and plays at about one-third of the original speed
-for readability. It is resized to 800 × 528 pixels and uses a 96-color palette. No frames or interface elements are
-composited.
+`demo.gif` records the actual browser interface served by the current media-glance.nvim 0.4.0 source build. The isolated
+`media-glance-demo` workspace contains an invented Markdown diagram, small Python and Go examples, and a local SVG. The
+browser viewport was 1060 × 700 pixels. The recording lasts 39.4 seconds. The looping GIF samples it into 70 frames at 6
+frames per second, so it lasts 11.67 seconds and plays at about one-third of the original speed for readability. It is
+resized to 800 × 528 pixels and uses a 96-color palette. No frames or interface elements are composited.
 
 ## What the recording shows
 
@@ -25,9 +24,9 @@ the captured video.
 
 All file names, source code, Markdown text, diagram labels, and SVG artwork were created for this recording. The
 temporary workspace has only `README.md`, `docs/design.md`, `examples/hello.py`, `examples/hello.go`, and
-`assets/preview.svg`. No repository documents, personal paths, usernames, credentials, or live user files are
-included. The browser context closes, the local server exits, and the temporary workspace and state directory are
-removed after capture. For an accessible step-by-step equivalent, use the
+`assets/preview.svg`. No repository documents, personal paths, usernames, credentials, or live user files are included.
+The browser context closes, the local server exits, and the temporary workspace and state directory are removed after
+capture. For an accessible step-by-step equivalent, use the
 [first-preview tutorial](../tutorials/preview-your-first-document.md).
 
 ## Screenshots
@@ -38,8 +37,8 @@ recaptured at 1060 × 700 pixels from the current build, after the header gained
 invented `media-glance-demo` workspace with the same five files.
 
 `expanded-diagram.png` omits the page header and remains from the v0.2.0 candidate binary. `demo.gif` was recaptured
-from the current build, so its header shows the **Hide sidebar** button. Its `docs/design.md` has different diagram
-text from the screenshots' request-flow diagram.
+from the current build, so its header shows the **Hide sidebar** button. Its `docs/design.md` has different diagram text
+from the screenshots' request-flow diagram.
 
 `er-styles.png` is an earlier v0.1.3 candidate screenshot of explicit ER diagram fills and white labels. It remains a
 separate historical example and does not use the v0.2.0 demo workspace.

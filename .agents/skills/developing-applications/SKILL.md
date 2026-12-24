@@ -19,8 +19,8 @@ The standards own the rules.
 tests; [Dependency Selection](../../../repo-governance/development/quality/code/dependency-selection.md) governs what is
 added; and [Implementation Stages](../../../repo-governance/development/workflow/implementation-stages.md) orders the
 work. A language's stack standard, such as
-[Go Standards](../../../repo-governance/development/quality/stacks/golang-standards.md), adds its own
-choices. This skill covers the judgement those rules leave to whoever writes the code.
+[Go Standards](../../../repo-governance/development/quality/stacks/golang-standards.md), adds its own choices. This
+skill covers the judgement those rules leave to whoever writes the code.
 
 ## Place Code Before Writing It
 

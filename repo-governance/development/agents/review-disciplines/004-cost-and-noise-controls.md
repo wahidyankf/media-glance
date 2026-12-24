@@ -89,4 +89,5 @@ delimiter. Stripping supplements prompt-injection filtering; it does not replace
 The coordinator applies the tie-breaker and the rulings live, on every raw finding. An adopter enforces charter
 completeness — owned scope, routing, and a suppression block for every specialist — in its own agent-definition checker.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/review-disciplines/005-plan-document-route.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/agents/review-disciplines/005-plan-document-route.md

@@ -67,11 +67,19 @@ It also does not promise that conformance is free. Every runtime breaks some par
 different place and for a different reason, so a conforming tool overrides its runtime rather than inheriting from it.
 Each module names the defaults it has to correct.
 
-[catalog-001-exit-status-contract]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/001-exit-status-contract.md
-[catalog-002-stream-discipline]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/002-stream-discipline.md
-[catalog-003-standard-input]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/003-standard-input.md
-[catalog-004-machine-readable-output]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/004-machine-readable-output.md
-[catalog-005-arguments-and-flags]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/005-arguments-and-flags.md
-[catalog-006-errors-and-diagnostics]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/006-errors-and-diagnostics.md
-[catalog-007-terminal-and-environment]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/007-terminal-and-environment.md
-[catalog-008-help-and-discovery]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/008-help-and-discovery.md
+[catalog-001-exit-status-contract]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/001-exit-status-contract.md
+[catalog-002-stream-discipline]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/002-stream-discipline.md
+[catalog-003-standard-input]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/003-standard-input.md
+[catalog-004-machine-readable-output]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/004-machine-readable-output.md
+[catalog-005-arguments-and-flags]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/005-arguments-and-flags.md
+[catalog-006-errors-and-diagnostics]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/006-errors-and-diagnostics.md
+[catalog-007-terminal-and-environment]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/007-terminal-and-environment.md
+[catalog-008-help-and-discovery]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/command-line-interface-details/008-help-and-discovery.md

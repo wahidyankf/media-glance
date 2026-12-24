@@ -91,6 +91,8 @@ It never repairs a defect, edits a tracked file, skips or mutes a hook or gate, 
 reads secret-bearing files, commits, pushes, or opens a review. Its caller repairs a blocking defect as its own change,
 for example through [SWE Debugger](swe-debugger.md).
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plans/011-phase-boundaries-and-delivery-choices.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/plan/plan-execution.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plans/011-phase-boundaries-and-delivery-choices.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/plan/plan-execution.md
 [l1]: ../repo-governance/development/quality/evidence/preexisting-error-resolution/001-triage-and-investigation.md

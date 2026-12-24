@@ -71,5 +71,7 @@ review, never by a shape: an alias is an ordinary token no shape tells from code
 RD-A2 is gated; every other statement above is unenforced by decision, with its reason beside it. Whether a given
 attempt refused is judged from its record, since the check reads this rule and runs no dispatch.
 
-[catalog-no-machine-specific-values]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/no-machine-specific-values.md
-[catalog-public-outbound-safety]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/public-outbound-safety.md
+[catalog-no-machine-specific-values]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/no-machine-specific-values.md
+[catalog-public-outbound-safety]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/security/public-outbound-safety.md

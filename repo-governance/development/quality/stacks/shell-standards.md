@@ -9,13 +9,12 @@ when_to_use: >-
 
 # Shell Standards
 
-This standard is canonical for shell as a stack. It inherits [Shell Scripts][c1], which owns the
-declared interpreter, strict mode, executable bit, comments, JSON parsing, and output inspection, adding only the
-choices a shell stack leaves open. A shell programming skill defers to both.
+This standard is canonical for shell as a stack. It inherits [Shell Scripts][c1], which owns the declared interpreter,
+strict mode, executable bit, comments, JSON parsing, and output inspection, adding only the choices a shell stack leaves
+open. A shell programming skill defers to both.
 
-It implements [Fail Closed](../../../principles/fail-closed.md),
-[Simplicity Over Complexity][c2], and
-[Automation Over Manual][c3].
+It implements [Fail Closed](../../../principles/fail-closed.md), [Simplicity Over Complexity][c2], and [Automation Over
+Manual][c3].
 
 ## Gates
 
@@ -62,14 +61,12 @@ beyond counters, or growing past roughly a hundred lines, moves its logic to a l
 ## Tests
 
 An integration shell test runs the script as callers do and asserts exit status, output, and effects. Each is isolated
-per [Git Fixture Isolation][c5] and
-[Test Data Isolation](../testing/test-data-isolation.md), and is classified by the boundary it touches under
-[Test Boundaries and Gates](../testing/test-boundaries-and-gates.md). Example: bats-core.
+per [Git Fixture Isolation][c5] and [Test Data Isolation](../testing/test-data-isolation.md), and is classified by the
+boundary it touches under [Test Boundaries and Gates](../testing/test-boundaries-and-gates.md). Example: bats-core.
 
 Shell coverage is never a gate: available instruments report unreliably for shell
 ([kcov](https://raw.githubusercontent.com/SimonKagstrom/kcov/master/doc/kcov.1)), so no floor or surrogate figure is
-recorded, per [Meaningful Coverage][c6]. Behaviour tests over every documented exit path
-carry the evidence.
+recorded, per [Meaningful Coverage][c6]. Behaviour tests over every documented exit path carry the evidence.
 
 ## Hermetic Unit Tests
 
@@ -98,9 +95,15 @@ Record the choice in the repository adapter [Stack Packs](../../../conventions/s
 The analyser, formatter, and syntax check enforce the gates in the adopter's pull-request gate; review applies quoting,
 input checks, strict-mode gaps, and script size.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/shell-scripts.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
-[c3]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
-[c4]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
-[c5]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/git-fixture-isolation.md
-[c6]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/shell-scripts.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/simplicity-over-complexity.md
+[c3]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
+[c4]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
+[c5]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/git-fixture-isolation.md
+[c6]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage.md

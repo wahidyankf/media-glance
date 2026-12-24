@@ -73,4 +73,5 @@ longest locale, and the narrowest viewport are where fidelity most often breaks,
 Change nothing shared or live. Use synthetic data, stop a destructive flow at its confirmation step, and fix nothing
 found.
 
-[catalog-plan-ui-design]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-ui-design.md
+[catalog-plan-ui-design]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-ui-design.md

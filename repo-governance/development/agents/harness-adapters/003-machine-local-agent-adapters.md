@@ -61,4 +61,5 @@ The adapter validator refuses a tracked adapter, a tracked override or context f
 an invalid example. The staged-path guard refuses any forbidden path the Git index holds, staged or already committed.
 Tolerating absence is held by running the gates from a fresh clone.
 
-[catalog-002-surface-placement-c6-what-each-surface-holds]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/checks/test-and-gate-contract/002-surface-placement.md#c6-what-each-surface-holds
+[catalog-002-surface-placement-c6-what-each-surface-holds]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/checks/test-and-gate-contract/002-surface-placement.md#c6-what-each-surface-holds

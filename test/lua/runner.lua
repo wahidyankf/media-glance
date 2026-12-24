@@ -3,7 +3,7 @@
 -- calls. The hermetic scan reads the specs and not this file.
 return function(specs)
   vim.opt.rtp:prepend(vim.fn.getcwd())
-  assert(vim.uv.fs_stat '.deps/luacov/src/luacov/runner.lua', 'LuaCov is missing; run npm run tools explicitly')
+  assert(vim.uv.fs_stat '.deps/luacov/src/luacov/runner.lua', 'LuaCov is missing; run pnpm run tools explicitly')
   jit.off()
   package.path = '.deps/luacov/src/?.lua;.deps/luacov/src/?/init.lua;' .. package.path
   vim.fn.mkdir('.coverage', 'p')

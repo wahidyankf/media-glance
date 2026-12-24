@@ -35,15 +35,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Install Neovim
         shell: bash
         env:
@@ -89,15 +89,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Allow unprivileged user namespaces
         # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
         # unshare -rn, so the sysctl is set here, and the check fails the job if the namespace still cannot be made.
@@ -127,15 +127,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Install Neovim
         shell: bash
         env:
@@ -184,15 +184,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Allow unprivileged user namespaces
         # Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor. The unit gate denies the network with
         # unshare -rn, so the sysctl is set here, and the check fails the job if the namespace still cannot be made.
@@ -212,10 +212,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run behaviour-coverage
         run: node scripts/cli.mjs gate pull-request --entry behaviour-coverage
 
@@ -227,10 +228,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run staged-environment
         run: node scripts/cli.mjs gate pull-request --entry staged-environment
 
@@ -242,10 +244,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run repo-config
         run: node scripts/cli.mjs gate pull-request --entry repo-config
 
@@ -257,10 +260,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run word-budget
         run: node scripts/cli.mjs gate pull-request --entry word-budget
 
@@ -272,10 +276,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run harness-adapters
         run: node scripts/cli.mjs gate pull-request --entry harness-adapters
 
@@ -287,10 +292,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - name: Run remote-dispatch-refusal
         run: node scripts/cli.mjs gate pull-request --entry remote-dispatch-refusal
 
@@ -302,10 +308,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       # The Pi search probe needs ripgrep and reports a skip without it.
       - name: Install ripgrep
         run: |
@@ -314,6 +321,22 @@ jobs:
           sudo apt-get install -y ripgrep
       - name: Run harness-tests
         run: node scripts/cli.mjs gate pull-request --entry harness-tests
+
+  checker-integration:
+    name: checker-integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
+      - name: Run checker-integration
+        run: node scripts/cli.mjs gate pull-request --entry checker-integration
 
   integration-go:
     name: integration-go (${{ matrix.os }})
@@ -329,15 +352,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Run integration-go
         run: node scripts/cli.mjs gate pull-request --entry integration-go
 
@@ -359,15 +382,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Install Neovim
         shell: bash
         env:
@@ -408,17 +431,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       # Chromium and its system dependencies, installed into the project-local cache.
-      - run: npm run browser:install
+      - run: pnpm run browser:install
       - name: Run integration-js
         run: node scripts/cli.mjs gate pull-request --entry integration-js
 
@@ -431,15 +454,15 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Resolve the commit range
         id: range
         env:
@@ -482,15 +505,15 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Resolve the commit range
         id: range
         env:
@@ -532,15 +555,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Install shfmt
         run: |
           set -euo pipefail
@@ -557,15 +580,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run tools
+      - run: pnpm run tools
       - name: Run wiring
         run: node scripts/cli.mjs gate pull-request --entry wiring
 
@@ -585,6 +608,7 @@ jobs:
       - harness-adapters
       - remote-dispatch-refusal
       - harness-tests
+      - checker-integration
       - integration-go
       - integration-lua
       - integration-js
@@ -620,15 +644,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 24.16.0
-          cache: npm
+          version: 2026.12.6
+      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.26.12
-      - run: npm ci
-      - run: npm run release:build
+      - run: pnpm run release:build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-binaries

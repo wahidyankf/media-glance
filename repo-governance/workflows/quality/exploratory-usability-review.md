@@ -78,5 +78,6 @@ the two are easy to confuse from outside.
 It does not verify correctness; that is the programmatic layer's. It does not check device-specific rendering; that is
 its own layer. It does not fix anything it finds.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/delivery/live-service-continuity.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/delivery/live-service-continuity.md
 [l1]: ../../development/quality/manual-verification/008-usability-probes-and-completeness.md

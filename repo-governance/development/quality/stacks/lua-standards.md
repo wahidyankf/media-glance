@@ -12,10 +12,8 @@ when_to_use: >-
 This standard is canonical for Lua, standalone or embedded in a host program, and the Lua programming skill defers to
 it. Lua has no official style guide, so these rules rest on the reference manual and the example tools.
 
-It implements [Explicit Over Implicit][c1],
-[Fail Closed](../../../principles/fail-closed.md), and
-[Automation Over Manual][c2]. Runtime and tool versions follow
-[Native-First Toolchain](../../workflow/native-first-toolchain.md) and
+It implements [Explicit Over Implicit][c1], [Fail Closed](../../../principles/fail-closed.md), and [Automation Over
+Manual][c2]. Runtime and tool versions follow [Native-First Toolchain](../../workflow/native-first-toolchain.md) and
 [Reproducibility][c3].
 
 ## Runtime Version
@@ -37,8 +35,7 @@ carries its reason.
 
 ## Type and Boundary Safety
 
-Language-server annotations are Lua's static types under
-[Type and Boundary Safety][c4]:
+Language-server annotations are Lua's static types under [Type and Boundary Safety][c4]:
 
 - Every exported function annotates its parameters and returns; a fixed-shape table is a declared class.
 - `any` is never written in an annotation; unknown data is checked with `type()` before use.
@@ -70,9 +67,8 @@ logic runs under unit tests outside the host. Host-only code is tested through t
 states its reason. Example: busted.
 
 Lua coverage counts lines, not branches, so no branch figure is claimed. Code the instrument cannot reach inside a host
-moves behind the injected host API until a unit test reaches it, never exempted, per
-[Exclusions][c5]. Example: LuaCov. Any floor above the
-minimum is recorded under [Layers and Adapters][c6].
+moves behind the injected host API until a unit test reaches it, never exempted, per [Exclusions][c5]. Example: LuaCov.
+Any floor above the minimum is recorded under [Layers and Adapters][c6].
 
 ## Hermetic Unit Tests
 
@@ -84,8 +80,7 @@ file APIs, such as Neovim's `vim.fn.system` and `vim.uv`, with failing stubs.
 ## Documentation
 
 An exported function's annotations are its reference documentation, describing its behaviour and each failure it
-returns, and are updated with observable behaviour per
-[Specification Maintenance][c7].
+returns, and are updated with observable behaviour per [Specification Maintenance][c7].
 
 ## Adopter Decisions
 
@@ -97,10 +92,17 @@ Record the declared runtime, host library definitions, and linter in the reposit
 The adopter's own pull-request gate runs the language server, formatter, and linter gates. Review applies boundary
 checks, the failure convention, and the runtime-version rule.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
-[c3]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
-[c4]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
-[c5]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage/001-exclusions-and-exemptions.md
-[c6]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
-[c7]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/specification-maintenance.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/automation-over-manual.md
+[c3]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
+[c4]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/code/type-and-boundary-safety.md
+[c5]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/meaningful-coverage/001-exclusions-and-exemptions.md
+[c6]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
+[c7]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/evidence/specification-maintenance.md

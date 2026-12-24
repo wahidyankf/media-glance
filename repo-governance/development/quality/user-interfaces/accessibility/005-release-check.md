@@ -39,4 +39,5 @@ manual pass is dispositioned separately from it; neither stands in for the other
 
 A change with no web interface surface records this check as not applicable, with a reason.
 
-[catalog-002-verification-layers]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/manual-verification/002-verification-layers.md
+[catalog-002-verification-layers]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/manual-verification/002-verification-layers.md

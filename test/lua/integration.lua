@@ -1,6 +1,6 @@
 local repository = vim.uv.fs_realpath(vim.fn.getcwd())
 local binary = repository .. '/build/media-glance'
-assert(vim.fn.executable(binary) == 1, 'run npm run build explicitly before Lua integration')
+assert(vim.fn.executable(binary) == 1, 'run pnpm run build explicitly before Lua integration')
 local fixture = vim.fn.tempname() .. '-media-glance-host'
 local workspace_name = '/workspace with spaces and a path longer than the narrow server picker'
 local workspace, other, state = fixture .. workspace_name, fixture .. '/other', fixture .. '/state'

@@ -44,8 +44,8 @@ appears in the sidebar. The preview reads the file on disk; edits in an unsaved 
 
 ## Enlarge the diagram
 
-Click **+** beside the diagram. Only the diagram grows; the document text keeps its size. Click **Expand** to use
-more screen space, scroll within the diagram if needed, then press Escape. Click **Fit** to return to its fitted size.
+Click **+** beside the diagram. Only the diagram grows; the document text keeps its size. Click **Expand** to use more
+screen space, scroll within the diagram if needed, then press Escape. Click **Fit** to return to its fitted size.
 
 The same controls appear on previewed images and images embedded in Markdown.
 
@@ -70,8 +70,8 @@ Inside Neovim, run:
 :MediaGlanceClose
 ```
 
-Select this temporary workspace and confirm the selection. The server stops; a list can include other sessions,
-so choose the workspace you created. Exit Neovim, then remove only the tutorial directory:
+Select this temporary workspace and confirm the selection. The server stops; a list can include other sessions, so
+choose the workspace you created. Exit Neovim, then remove only the tutorial directory:
 
 ```bash
 cd "${TMPDIR:-/tmp}"

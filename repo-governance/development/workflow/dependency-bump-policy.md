@@ -61,7 +61,8 @@ request description or in the plan that introduces the bump:
 A waiver names the package and the pinned version, each vulnerability that requires the recent version with a link to
 its advisory, each severity, the pinned version's release date, a brief justification, and who applied it. It is kept in
 a long-lived waiver register at a location the adopter records, so the exception outlives the change that made it. In
-this repository the owner approves each waiver before the version is pinned.
+this repository the owner approves each waiver before the version is pinned. The
+[Dependency Security Waiver Register](dependency-security-waivers.md) records approved waivers.
 
 ## Pin Exactly
 
@@ -84,5 +85,7 @@ pinned major version, makes the reviewed version the installed one.
 An adopter checks the exact-pin form after every manifest edit in its own pull-request gate, and runs its ecosystem's
 vulnerability audit after every lockfile update.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/reproducibility.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/principles/explicit-over-implicit.md

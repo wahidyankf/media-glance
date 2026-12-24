@@ -69,4 +69,5 @@ head, and raise it if it still holds.
 
 How findings are answered afterwards belongs to [Answering Findings][catalog-002-answering-findings].
 
-[catalog-002-answering-findings]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/pr-review-quality-gate/002-answering-findings.md
+[catalog-002-answering-findings]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/pr-review-quality-gate/002-answering-findings.md

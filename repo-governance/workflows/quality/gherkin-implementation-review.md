@@ -83,6 +83,9 @@ A passing suite proves only that its tests pass, not that they match the agreed 
 scenario nobody implemented, which has no test to fail. Only walking the scenarios closes that gap. One canonical review
 does this; several overlapping versions give a scenario several places to be missed.
 
-[catalog-002-layers-and-adapters]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
-[catalog-003-bindings-and-exemptions]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/003-bindings-and-exemptions.md
-[catalog-004-compliance-and-reporting]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/004-compliance-and-reporting.md
+[catalog-002-layers-and-adapters]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/002-layers-and-adapters.md
+[catalog-003-bindings-and-exemptions]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/003-bindings-and-exemptions.md
+[catalog-004-compliance-and-reporting]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/testing/behaviour-driven-development/004-compliance-and-reporting.md

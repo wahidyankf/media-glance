@@ -77,4 +77,5 @@ Diagnose afterwards, against a service that is working again.
 
 Do not retry a failed candidate until its failure is understood. A retry that happens to pass has explained nothing.
 
-[catalog-001-source-inventory-and-contracts-migration-numbers-are-hints]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-migrations/001-source-inventory-and-contracts.md#migration-numbers-are-hints
+[catalog-001-source-inventory-and-contracts-migration-numbers-are-hints]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/conventions/structure/plan-migrations/001-source-inventory-and-contracts.md#migration-numbers-are-hints

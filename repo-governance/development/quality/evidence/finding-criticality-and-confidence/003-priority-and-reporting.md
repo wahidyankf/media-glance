@@ -53,4 +53,5 @@ most critical first. Each finding states:
 A finding is written so that someone else can act on it without asking a question. The [`plan-validating-quality`][c1]
 skill applies this to plan review.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/plan-validating-quality/SKILL.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/plan-validating-quality/SKILL.md

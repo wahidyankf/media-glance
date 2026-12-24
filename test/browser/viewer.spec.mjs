@@ -1,18 +1,84 @@
-import { resolve } from "node:path";
+import nodePath from "node:path";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { expect, test } from "@playwright/test";
-import {
-  captureMediaSnapshot,
-  mediaFitReady,
-  mediaViewerBrowserSpec,
-  requireNativeMathML,
-} from "./journey.mjs";
+import { captureMediaSnapshot, mediaFitReady, mediaViewerBrowserSpec, requireNativeMathML } from "./journey.mjs";
 import { createFixture } from "./process.mjs";
+import { inOrder, repeatInOrder } from "./in-order.mjs";
+import { erOpenHold, imageFitsHold, mathOpenHold, suppressInitialOpen } from "./init/index.mjs";
 
-test("focused workspace media, external saves, zoom and lifecycle", async ({
-  page,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
-  const watchdog = setTimeout(() => fixture.child.kill("SIGTERM"), 115000);
+// Diagram counts and render indexes that the Mermaid journeys hold to.
+const EXPECTED_DIAGRAM_COUNT = 5;
+const FIRST_REFRESH_RENDER = 6;
+const SECOND_REFRESH_RENDER = 10;
+const OBSERVED_AFTER_FIRST_RELEASE = 4;
+const SKIPPED_SNAPSHOT_COUNT = 3;
+
+const SIDEBAR_DRAG_INPUT_PX = 80;
+const EXPECTED_SIDEBAR_DRAG_GROWTH_PX = 80;
+const SIDEBAR_EDGE_PADDING_PX = 2;
+const EXPECTED_MINIMUM_SIDEBAR_PX = 176;
+const SIDEBAR_SECOND_DRAG_INPUT_PX = 124;
+const EXPECTED_SECOND_SIDEBAR_PX = 300;
+const FIXTURE_WATCHDOG_MS = 115_000;
+
+const MIDPOINT_DIVISOR = 2;
+const MAX_SIDEBAR_WIDTH_PX = 640;
+const MAX_SIDEBAR_VIEWPORT_RATIO = 0.6;
+const HTTP_OK = 200;
+const EXPECTED_WEB_FONT_COUNT = 7;
+const DIAGRAM_ZOOM_CLICKS = 5;
+
+/** @import { Page } from "@playwright/test" */
+
+/**
+ * @param {Page} page
+ * @param {string} fixtureUrl
+ * @returns {Promise<{viewerUrl: string}>} The viewer address returned by the fixture controller.
+ */
+async function fixtureInfo(page, fixtureUrl) {
+  const response = await page.request.get(new URL("info", fixtureUrl).href);
+  /** @type {unknown} */
+  const info = await response.json();
+  if (typeof info !== "object" || info === null || !("viewerUrl" in info) || typeof info.viewerUrl !== "string") {
+    throw new Error("Expected viewer URL in fixture information");
+  }
+  const address = new URL(info.viewerUrl);
+  if (address.protocol !== "http:" || address.hostname !== "127.0.0.1") {
+    throw new Error("Expected a loopback viewer URL");
+  }
+  return { viewerUrl: info.viewerUrl };
+}
+
+test("fixture information requires a loopback viewer URL", async ({ page }) => {
+  let body = '{"viewerUrl":"http://127.0.0.1:57300/v/token/"}';
+  const server = createServer((_request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(body);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Expected a TCP listener");
+  }
+  const fixtureUrl = `http://127.0.0.1:${address.port}/`;
+  try {
+    const info = await fixtureInfo(page, fixtureUrl);
+    expect(info.viewerUrl).toBe("http://127.0.0.1:57300/v/token/");
+    body = '{"viewerUrl":42}';
+    await expect(fixtureInfo(page, fixtureUrl)).rejects.toThrow("Expected viewer URL");
+    body = '{"viewerUrl":"https://example.test/"}';
+    await expect(fixtureInfo(page, fixtureUrl)).rejects.toThrow("Expected a loopback viewer URL");
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
+});
+
+test("focused workspace media, external saves, zoom and lifecycle", async ({ page }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
+  const watchdog = setTimeout(() => fixture.child.kill("SIGTERM"), FIXTURE_WATCHDOG_MS);
   try {
     const ready = await fixture.ready;
     await page.goto(ready.fixtureUrl);
@@ -30,58 +96,52 @@ test("external Markdown links open safe new contexts while local navigation stay
   page,
   context,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
+  /** @type {string[]} */
   const referrers = [];
   await context.route("https://example.test/**", async (route) => {
     referrers.push(route.request().headers().referer ?? "");
     await route.fulfill({
-      contentType: "text/html",
       body: "<!doctype html><title>External guide fixture</title><h1>External fixture</h1>",
+      contentType: "text/html",
     });
   });
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/links.md");
     await page.goto(address.href);
     const before = page.url();
-    for (const selector of [
-      'article a[href="https://example.test/guide"]',
-      'article a[href="https://example.test/auto"]',
-      '.media-canvas a[href="https://example.test/image"]',
-    ]) {
-      const link = page.locator(selector);
-      await expect(link).toHaveAttribute("target", "_blank");
-      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-      const opened = context.waitForEvent("page");
-      await link.click();
-      const other = await opened;
-      await other.waitForLoadState("domcontentloaded");
-      expect(
-        await other.evaluate(() => ({
-          openerIsNull: window.opener === null,
-          referrer: globalThis.document.referrer,
-        })),
-      ).toEqual({ openerIsNull: true, referrer: "" });
-      expect(page.url()).toBe(before);
-      await expect(
-        page.getByRole("heading", { name: "Link behavior", exact: true }),
-      ).toBeVisible();
-      await other.close();
-    }
+    await inOrder(
+      [
+        'article a[href="https://example.test/guide"]',
+        'article a[href="https://example.test/auto"]',
+        '.media-canvas a[href="https://example.test/image"]',
+      ],
+      async (selector) => {
+        const link = page.locator(selector);
+        await expect(link).toHaveAttribute("target", "_blank");
+        await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+        const opened = context.waitForEvent("page");
+        await link.click();
+        const other = await opened;
+        await other.waitForLoadState("domcontentloaded");
+        expect(
+          await other.evaluate(() => ({
+            openerIsNull: window.opener === null,
+            referrer: globalThis.document.referrer,
+          }))
+        ).toEqual({ openerIsNull: true, referrer: "" });
+        expect(page.url()).toBe(before);
+        await expect(page.getByRole("heading", { exact: true, name: "Link behavior" })).toBeVisible();
+        await other.close();
+      }
+    );
     expect(referrers).toEqual(["", "", ""]);
-    await expect(
-      page.locator('article a[href^="mailto:"]'),
-    ).not.toHaveAttribute("target", "_blank");
-    await page
-      .getByRole("link", { name: "Local document", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Second document", exact: true }),
-    ).toBeVisible();
+    await expect(page.locator('article a[href^="mailto:"]')).not.toHaveAttribute("target", "_blank");
+    await page.getByRole("link", { exact: true, name: "Local document" }).click();
+    await expect(page.getByRole("heading", { exact: true, name: "Second document" })).toBeVisible();
     expect(context.pages()).toEqual([page]);
   } finally {
     const stopped = await fixture.stop();
@@ -94,65 +154,61 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
   page,
   context,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   await page.emulateMedia({ colorScheme: "dark" });
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     await page.goto(info.viewerUrl);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(
-      page.getByRole("button", { name: "Light mode", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { exact: true, name: "Light mode" })).toBeVisible();
     const colors = () =>
       page.evaluate(() => {
-        const style = globalThis.getComputedStyle(
-          globalThis.document.documentElement,
-        );
+        const style = globalThis.getComputedStyle(globalThis.document.documentElement);
         return {
-          page: style.getPropertyValue("--page").trim(),
           ink: style.getPropertyValue("--ink").trim(),
+          page: style.getPropertyValue("--page").trim(),
           sidebar: style.getPropertyValue("--sidebar").trim(),
         };
       });
     expect(await colors()).toEqual({
-      page: "#182331",
       ink: "#e0e8f2",
+      page: "#182331",
       sidebar: "#202e3e",
     });
-    await expect.poll(() => page.evaluate(mediaFitReady)).toBeTruthy();
+    await expect.poll(() => page.evaluate(mediaFitReady, {})).toBeTruthy();
     const icon = await page.evaluate(async () => {
       const link = globalThis.document.querySelector('link[rel="icon"]');
+      if (!(link instanceof HTMLLinkElement)) {
+        throw new TypeError("Expected the favicon link");
+      }
       const response = await globalThis.fetch(link.href);
-      const svg = new globalThis.DOMParser().parseFromString(
-        await response.text(),
-        "image/svg+xml",
-      );
+      const svg = new globalThis.DOMParser().parseFromString(await response.text(), "image/svg+xml");
       const image = new globalThis.Image();
       image.src = link.href;
       await image.decode();
       return {
-        status: response.status,
-        mime: response.headers.get("content-type"),
-        viewBox: svg.documentElement.getAttribute("viewBox"),
-        scripts: svg.querySelectorAll("script, parsererror").length,
         decoded: image.naturalWidth > 0,
+        mime: response.headers.get("content-type"),
+        scripts: svg.querySelectorAll("script, parsererror").length,
+        status: response.status,
+        viewBox: svg.documentElement.getAttribute("viewBox"),
       };
     });
     expect(icon).toEqual({
-      status: 200,
-      mime: "image/svg+xml",
-      viewBox: "0 0 32 32",
-      scripts: 0,
       decoded: true,
+      mime: "image/svg+xml",
+      scripts: 0,
+      status: 200,
+      viewBox: "0 0 32 32",
     });
     const diagramPalette = () =>
       page.locator(".mermaid svg").evaluate((svg) => {
-        const label = globalThis.getComputedStyle(
-          svg.querySelector(".nodeLabel"),
-        );
+        const node = svg.querySelector(".nodeLabel");
+        if (!node) {
+          throw new Error("Expected a diagram label");
+        }
+        const label = globalThis.getComputedStyle(node);
         return {
           background: globalThis
             .getComputedStyle(globalThis.document.documentElement)
@@ -169,29 +225,46 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
     });
     const initialFile = page.url();
     await page.evaluate(() => {
-      globalThis.document.querySelector("#panel").scrollTop = 120;
-      globalThis.document.querySelector("nav").scrollTop = 80;
+      const panel = globalThis.document.querySelector("#panel");
+      const nav = globalThis.document.querySelector("nav");
+      if (!panel || !nav) {
+        throw new Error("Expected viewer scroll containers");
+      }
+      panel.scrollTop = 120;
+      nav.scrollTop = 80;
     });
     const image = page
       .locator(".media-viewer")
       .filter({ has: page.locator("img") })
       .first();
-    await image.getByRole("button", { name: /^Zoom in / }).click();
+    await image.getByRole("button", { name: /^Zoom in /u }).click();
     const zoom = await image.locator("output").textContent();
+    if (zoom === null) {
+      throw new Error("Expected image zoom text");
+    }
     await page.evaluate(() => {
-      globalThis.document.querySelector("#panel").scrollTop = 120;
-      globalThis.document.querySelector("nav").scrollTop = 80;
+      const panel = globalThis.document.querySelector("#panel");
+      const nav = globalThis.document.querySelector("nav");
+      if (!panel || !nav) {
+        throw new Error("Expected viewer scroll containers");
+      }
+      panel.scrollTop = 120;
+      nav.scrollTop = 80;
     });
-    const positions = await page.evaluate(() => ({
-      document: globalThis.document.querySelector("#panel").scrollTop,
-      explorer: globalThis.document.querySelector("nav").scrollTop,
-    }));
-    await page.getByRole("button", { name: "Light mode", exact: true }).click();
+    const positions = await page.evaluate(() => {
+      const panel = globalThis.document.querySelector("#panel");
+      const nav = globalThis.document.querySelector("nav");
+      if (!panel || !nav) {
+        throw new Error("Expected viewer scroll containers");
+      }
+      return { document: panel.scrollTop, explorer: nav.scrollTop };
+    });
+    await page.getByRole("button", { exact: true, name: "Light mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect.poll(() => page.locator(".mermaid svg").count()).toBe(1);
     expect(await colors()).toEqual({
-      page: "#fffefc",
       ink: "#37352f",
+      page: "#fffefc",
       sidebar: "#f7f7f5",
     });
     await expect.poll(diagramPalette).toEqual({
@@ -204,18 +277,18 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
       text: "rgb(36, 41, 47)",
       weight: "600",
     });
-    expect(
-      await image
-        .locator("img")
-        .evaluate((img) => globalThis.getComputedStyle(img).filter),
-    ).toBe("none");
+    expect(await image.locator("img").evaluate((img) => globalThis.getComputedStyle(img).filter)).toBe("none");
     expect(page.url()).toBe(initialFile);
     await expect(image.locator("output")).toHaveText(zoom);
     expect(
-      await page.evaluate(() => ({
-        document: globalThis.document.querySelector("#panel").scrollTop,
-        explorer: globalThis.document.querySelector("nav").scrollTop,
-      })),
+      await page.evaluate(() => {
+        const panel = globalThis.document.querySelector("#panel");
+        const nav = globalThis.document.querySelector("nav");
+        if (!panel || !nav) {
+          throw new Error("Expected viewer scroll containers");
+        }
+        return { document: panel.scrollTop, explorer: nav.scrollTop };
+      })
     ).toEqual(positions);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -223,42 +296,32 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
     await other.goto(info.viewerUrl);
     await expect(other.locator("html")).toHaveAttribute("data-theme", "light");
     await other.close();
-    await expect.poll(() => page.evaluate(mediaFitReady)).toBeTruthy();
+    await expect.poll(() => page.evaluate(mediaFitReady, {})).toBeTruthy();
     const diagram = page
       .locator(".media-viewer")
       .filter({ has: page.locator("svg") })
       .first();
-    await diagram
-      .getByRole("button", { name: "Zoom in Mermaid diagram", exact: true })
-      .click();
+    await diagram.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).click();
     const diagramZoom = await diagram.locator("output").textContent();
-    await diagram
-      .getByRole("button", { name: "Expand Mermaid diagram", exact: true })
-      .click();
+    if (diagramZoom === null) {
+      throw new Error("Expected diagram zoom text");
+    }
+    await diagram.getByRole("button", { exact: true, name: "Expand Mermaid diagram" }).click();
     await expect(
-      page
-        .locator(".media-dialog")
-        .getByRole("button", { name: /^(Light|Dark) mode$/ }),
+      page.locator(".media-dialog").getByRole("button", { name: /^(?<mode>Light|Dark) mode$/u })
     ).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog")).toBeVisible();
     await expect(page.locator(".media-dialog output")).toHaveText(diagramZoom);
     await page.request.post(new URL("edit-diagram", ready.fixtureUrl).href);
-    await expect(page.locator(".media-dialog")).toContainText(
-      "externally_updated_field",
-    );
+    await expect(page.locator(".media-dialog")).toContainText("externally_updated_field");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator(".media-dialog output")).toHaveText(diagramZoom);
     await expect(
-      page
-        .locator(".media-dialog")
-        .getByRole("button", { name: /^(Light|Dark) mode$/ }),
+      page.locator(".media-dialog").getByRole("button", { name: /^(?<mode>Light|Dark) mode$/u })
     ).toHaveCount(0);
-    await page
-      .locator(".media-dialog")
-      .getByRole("button", { name: "Close expanded view", exact: true })
-      .click();
-    await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await page.locator(".media-dialog").getByRole("button", { exact: true, name: "Close expanded view" }).click();
+    await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   } finally {
     const stopped = await fixture.stop();
@@ -267,89 +330,59 @@ test("system theme, manual persistence, diagram rendering and expanded media sur
   }
 });
 
-test("sidebar toggle hides the explorer, keeps document scroll, and persists across reloads", async ({
-  page,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+test("sidebar toggle hides the explorer, keeps document scroll, and persists across reloads", async ({ page }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     // The app subscribes to live updates only after its initial render has
     // settled. Dropping the stream's open listener keeps the open-triggered
     // refresh from restoring an older document scroll during this case.
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          if (type === "open") {
-            globalThis.liveSubscribed = true;
-            return;
-          }
-          super.addEventListener(type, listener, options);
-        }
-      };
-    });
+    await page.addInitScript(suppressInitialOpen);
     await page.goto(info.viewerUrl);
     await page.waitForFunction(() => globalThis.liveSubscribed);
     const layout = page.locator(".layout");
     const shown = page.getByRole("button", {
-      name: "Hide sidebar",
       exact: true,
+      name: "Hide sidebar",
     });
     await expect(shown).toHaveAttribute("aria-controls", "sidebar");
     await expect(shown).toHaveAttribute("aria-expanded", "true");
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
-    const scrollTop = () =>
-      page.evaluate(
-        () => globalThis.document.querySelector("#panel").scrollTop,
-      );
-    await page.evaluate(() => {
-      globalThis.document.querySelector("#panel").scrollTop = 240;
+    const scrollTop = () => page.locator("#panel").evaluate((panel) => panel.scrollTop);
+    await page.locator("#panel").evaluate((panel) => {
+      panel.scrollTop = 240;
     });
     const before = await scrollTop();
     expect(before).toBeGreaterThan(0);
     await shown.click();
     await expect(layout).toHaveAttribute("data-sidebar", "collapsed");
-    await expect(
-      page.getByRole("button", { name: "Show sidebar", exact: true }),
-    ).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("button", { exact: true, name: "Show sidebar" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
     await expect(page.locator("#sidebar")).toBeHidden();
     expect(await scrollTop()).toBe(before);
     expect(
-      await page.evaluate(
-        () =>
-          globalThis.document.querySelector("#panel").getBoundingClientRect()
-            .width -
-          globalThis.document.querySelector(".layout").getBoundingClientRect()
-            .width,
-      ),
+      await page.evaluate(() => {
+        const panel = globalThis.document.querySelector("#panel");
+        const layoutElement = globalThis.document.querySelector(".layout");
+        if (!panel || !layoutElement) {
+          throw new Error("Expected viewer layout");
+        }
+        return panel.getBoundingClientRect().width - layoutElement.getBoundingClientRect().width;
+      })
     ).toBe(0);
-    await page
-      .getByRole("button", { name: "Show sidebar", exact: true })
-      .click();
+    await page.getByRole("button", { exact: true, name: "Show sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     expect(await scrollTop()).toBe(before);
-    await page
-      .getByRole("button", { name: "Hide sidebar", exact: true })
-      .click();
+    await page.getByRole("button", { exact: true, name: "Hide sidebar" }).click();
     await page.reload();
     await expect(layout).toHaveAttribute("data-sidebar", "collapsed");
-    expect(
-      await page.evaluate(() =>
-        globalThis.localStorage.getItem("media-glance.sidebar"),
-      ),
-    ).toBe("hidden");
-    await page
-      .getByRole("button", { name: "Show sidebar", exact: true })
-      .click();
+    expect(await page.evaluate(() => globalThis.localStorage.getItem("media-glance.sidebar"))).toBe("hidden");
+    await page.getByRole("button", { exact: true, name: "Show sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
-    expect(
-      await page.evaluate(() =>
-        globalThis.localStorage.getItem("media-glance.sidebar"),
-      ),
-    ).toBe("shown");
+    expect(await page.evaluate(() => globalThis.localStorage.getItem("media-glance.sidebar"))).toBe("shown");
     await page.reload();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     await expect(page.locator("#sidebar")).toBeVisible();
@@ -363,92 +396,76 @@ test("sidebar toggle hides the explorer, keeps document scroll, and persists acr
 test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll, and survives reloads and collapse", async ({
   page,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     // Same live-subscription gate as the sidebar toggle journey, so the
     // open-triggered refresh cannot restore an older document scroll.
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          if (type === "open") {
-            globalThis.liveSubscribed = true;
-            return;
-          }
-          super.addEventListener(type, listener, options);
-        }
-      };
-    });
+    await page.addInitScript(suppressInitialOpen);
     await page.goto(info.viewerUrl);
     await page.waitForFunction(() => globalThis.liveSubscribed);
     const layout = page.locator(".layout");
     const handle = page.locator("#sidebar-resizer");
     const sidebar = page.locator("#sidebar");
-    const width = () =>
-      sidebar.evaluate((node) => node.getBoundingClientRect().width);
+    const width = () => sidebar.evaluate((node) => node.getBoundingClientRect().width);
     const handleX = async () => {
       const box = await handle.boundingBox();
-      return box.x + box.width / 2;
+      if (!box) {
+        throw new Error("Expected a visible sidebar resizer");
+      }
+      return box.x + box.width / MIDPOINT_DIVISOR;
     };
+    /** @param {number} targetX */
     const dragTo = async (targetX) => {
       const box = await handle.boundingBox();
-      const y = box.y + box.height / 2;
-      await page.mouse.move(box.x + box.width / 2, y);
+      if (!box) {
+        throw new Error("Expected a visible sidebar resizer");
+      }
+      const y = box.y + box.height / MIDPOINT_DIVISOR;
+      await page.mouse.move(box.x + box.width / MIDPOINT_DIVISOR, y);
       await page.mouse.down();
       await page.mouse.move(targetX, y, { steps: 5 });
       await page.mouse.up();
     };
     const viewport = await page.evaluate(() => globalThis.innerWidth);
-    const maximum = Math.min(640, Math.floor(viewport * 0.6));
-    const scrollTop = () =>
-      page.evaluate(
-        () => globalThis.document.querySelector("#panel").scrollTop,
-      );
-    await page.evaluate(() => {
-      globalThis.document.querySelector("#panel").scrollTop = 240;
+    const maximum = Math.min(MAX_SIDEBAR_WIDTH_PX, Math.floor(viewport * MAX_SIDEBAR_VIEWPORT_RATIO));
+    const scrollTop = () => page.locator("#panel").evaluate((panel) => panel.scrollTop);
+    await page.locator("#panel").evaluate((panel) => {
+      panel.scrollTop = 240;
     });
     const before = await scrollTop();
     expect(before).toBeGreaterThan(0);
     const initial = await width();
     await expect(handle).toHaveAttribute("aria-valuenow", String(initial));
 
-    await dragTo((await handleX()) + 80);
-    await expect.poll(width).toBeCloseTo(initial + 80, 0);
+    await dragTo((await handleX()) + SIDEBAR_DRAG_INPUT_PX);
+    await expect.poll(width).toBeCloseTo(initial + EXPECTED_SIDEBAR_DRAG_GROWTH_PX, 0);
     expect(await scrollTop()).toBe(before);
-    expect(
-      await page.evaluate(() =>
-        globalThis.localStorage.getItem("media-glance.sidebar-width"),
-      ),
-    ).toBe(String(initial + 80));
+    expect(await page.evaluate(() => globalThis.localStorage.getItem("media-glance.sidebar-width"))).toBe(
+      String(initial + EXPECTED_SIDEBAR_DRAG_GROWTH_PX)
+    );
 
-    await dragTo(viewport - 2);
+    await dragTo(viewport - SIDEBAR_EDGE_PADDING_PX);
     await expect.poll(width).toBeCloseTo(maximum, 0);
     expect(await scrollTop()).toBe(before);
 
     await dragTo(0);
-    await expect.poll(width).toBeCloseTo(176, 0);
+    await expect.poll(width).toBeCloseTo(EXPECTED_MINIMUM_SIDEBAR_PX, 0);
 
-    await dragTo((await handleX()) + 124);
-    await expect.poll(width).toBeCloseTo(300, 0);
+    await dragTo((await handleX()) + SIDEBAR_SECOND_DRAG_INPUT_PX);
+    await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
     await page.reload();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
-    await expect.poll(width).toBeCloseTo(300, 0);
+    await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
 
-    await page
-      .getByRole("button", { name: "Hide sidebar", exact: true })
-      .click();
+    await page.getByRole("button", { exact: true, name: "Hide sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "collapsed");
     await expect(handle).toBeHidden();
-    await page
-      .getByRole("button", { name: "Show sidebar", exact: true })
-      .click();
+    await page.getByRole("button", { exact: true, name: "Show sidebar" }).click();
     await expect(layout).toHaveAttribute("data-sidebar", "shown");
     await expect(handle).toBeVisible();
-    await expect.poll(width).toBeCloseTo(300, 0);
+    await expect.poll(width).toBeCloseTo(EXPECTED_SECOND_SIDEBAR_PX, 0);
   } finally {
     const stopped = await fixture.stop();
     expect(stopped.code, stopped.stderr).toBe(0);
@@ -457,177 +474,134 @@ test("sidebar resizer drags with the mouse, clamps at both limits, keeps scroll,
 });
 
 // @scenario specs/behaviours/mermaid.feature: An explicit fill on an ER entity applies to every attribute row
-test("explicit ER fills and label colors remain readable while unstyled rows keep theme stripes", async ({
-  page,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+test("explicit ER fills and label colors remain readable while unstyled rows keep theme stripes", async ({ page }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   await page.emulateMedia({ colorScheme: "light" });
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/er-styles.md");
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      const pending = [];
-      let holdOpen = true;
-      globalThis.releaseInitialEROpen = () => {
-        holdOpen = false;
-        for (const callback of pending.splice(0)) callback();
-      };
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          super.addEventListener(
-            type,
-            type === "open"
-              ? (event) => {
-                  const apply = () => listener.call(this, event);
-                  if (holdOpen) {
-                    pending.push(apply);
-                    globalThis.initialEROpenQueued = true;
-                  } else apply();
-                }
-              : listener,
-            options,
-          );
-        }
-      };
-      let renders = 0;
-      globalThis.loadMermaid = async () => {
-        const { default: mermaid } = await import(
-          new URL("./vendor/mermaid.esm.min.mjs", globalThis.location.href).href
-        );
-        return {
-          default: {
-            initialize: (config) => mermaid.initialize(config),
-            render: async (...args) => {
-              const result = await mermaid.render(...args);
-              // Hold the first SSE refresh before its first and fifth SVGs attach.
-              if ([6, 10].includes(++renders))
-                await new Promise((resolve) => {
-                  globalThis.pendingERRender = renders;
-                  globalThis.releaseERRender = resolve;
-                });
-              return result;
-            },
-          },
-        };
-      };
-    });
+    await page.addInitScript(erOpenHold);
     await page.goto(address.href);
     const colors = () =>
       page.locator(".mermaid svg").evaluateAll((svgs) =>
         svgs.map((svg) => {
           const node = svg.querySelector("g.node");
-          if (!node) return { labels: [], rows: [], odd: [], even: [] };
+          if (!node) {
+            return { even: [], labels: [], odd: [], rows: [] };
+          }
+          /**
+           * @param {string} selector
+           * @returns {string[]} The matched fills.
+           */
           const painted = (selector) =>
             [...node.querySelectorAll(selector)]
               .filter((path) => path.getAttribute("fill") !== "none")
               .map((path) => globalThis.getComputedStyle(path).fill);
           return {
-            labels: [...node.querySelectorAll(".nodeLabel")].map(
-              (label) => globalThis.getComputedStyle(label).color,
-            ),
-            rows: painted(".row-rect-odd path, .row-rect-even path"),
-            odd: painted(".row-rect-odd path"),
             even: painted(".row-rect-even path"),
+            labels: [...node.querySelectorAll(".nodeLabel")].map((label) => globalThis.getComputedStyle(label).color),
+            odd: painted(".row-rect-odd path"),
+            rows: painted(".row-rect-odd path, .row-rect-even path"),
           };
-        }),
+        })
       );
-    for (const mode of ["light", "dark"]) {
+    await inOrder(["light", "dark"], async (mode) => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
-      await expect.poll(() => page.locator(".mermaid svg").count()).toBe(5);
-      const expectedLabel =
-        mode === "light" ? "rgb(36, 41, 47)" : "rgb(224, 232, 242)";
+      await expect.poll(() => page.locator(".mermaid svg").count()).toBe(EXPECTED_DIAGRAM_COUNT);
+      const expectedLabel = mode === "light" ? "rgb(36, 41, 47)" : "rgb(224, 232, 242)";
+      const releaseRender = () =>
+        page.evaluate(() => {
+          if (!globalThis.releaseERRender) {
+            throw new Error("Expected render release");
+          }
+          globalThis.releaseERRender();
+        });
       if (mode === "light") {
         await page.waitForFunction(() => globalThis.initialEROpenQueued);
-        await page.evaluate(() => globalThis.releaseInitialEROpen());
-        await page.waitForFunction(() => globalThis.pendingERRender === 6);
+        await page.evaluate(() => {
+          if (!globalThis.releaseInitialEROpen) {
+            throw new Error("Expected initial event release");
+          }
+          globalThis.releaseInitialEROpen();
+        });
+        await page.waitForFunction((expected) => globalThis.pendingERRender === expected, FIRST_REFRESH_RENDER);
         expect(await page.locator(".mermaid svg").count()).toBe(0);
       }
-      const fills = [
-        "rgb(1, 115, 178)",
-        "rgb(40, 100, 60)",
-        "rgb(96, 64, 128)",
-      ];
+      const fills = ["rgb(1, 115, 178)", "rgb(40, 100, 60)", "rgb(96, 64, 128)"];
+      /** @type {Awaited<ReturnType<typeof colors>> | undefined} */
       let samples;
+      /** @type {number[]} */
       const observedCounts = [];
       let settled = false;
-      const readiness = expect
-        .poll(async () => {
-          samples = await colors();
-          observedCounts.push(samples.length);
-          return samples.map((sample, index) => {
-            const fill = fills[index];
-            return {
-              labels:
-                sample.labels.length > 0 &&
-                sample.labels.every(
-                  (value) =>
-                    value === (fill ? "rgb(255, 255, 255)" : expectedLabel),
-                ),
-              rows:
-                sample.rows.length > 0 &&
-                (fill
-                  ? sample.rows.every((value) => value === fill)
-                  : sample.odd.length > 0 &&
-                    sample.even.length > 0 &&
-                    sample.odd.every((value) => value === sample.odd[0]) &&
-                    sample.even.every((value) => value === sample.even[0]) &&
-                    sample.odd[0] !== sample.even[0]),
-            };
-          });
-        })
-        .toEqual(
-          Array.from({ length: 5 }, () => ({ labels: true, rows: true })),
-        )
-        .then(
-          () => {
-            settled = true;
-            return null;
-          },
-          (error) => {
-            settled = true;
-            return error;
-          },
-        );
+      const readiness = (async () => {
+        try {
+          await expect
+            .poll(async () => {
+              samples = await colors();
+              observedCounts.push(samples.length);
+              return samples.map((sample, index) => {
+                const fill = fills[index];
+                return {
+                  labels:
+                    sample.labels.length > 0 &&
+                    sample.labels.every((value) => value === (fill ? "rgb(255, 255, 255)" : expectedLabel)),
+                  rows:
+                    sample.rows.length > 0 &&
+                    (fill
+                      ? sample.rows.every((value) => value === fill)
+                      : sample.odd.length > 0 &&
+                        sample.even.length > 0 &&
+                        sample.odd.every((value) => value === sample.odd[0]) &&
+                        sample.even.every((value) => value === sample.even[0]) &&
+                        sample.odd[0] !== sample.even[0]),
+                };
+              });
+            })
+            .toEqual(Array.from({ length: EXPECTED_DIAGRAM_COUNT }, () => ({ labels: true, rows: true })));
+          settled = true;
+          return null;
+        } catch (error) {
+          settled = true;
+          return error;
+        }
+      })();
       if (mode === "light") {
         await expect.poll(() => observedCounts.includes(0)).toBe(true);
         expect(settled).toBe(false);
-        await page.evaluate(() => globalThis.releaseERRender());
-        await page.waitForFunction(() => globalThis.pendingERRender === 10);
-        await expect.poll(() => observedCounts.includes(4)).toBe(true);
+        await releaseRender();
+        await page.waitForFunction((expected) => globalThis.pendingERRender === expected, SECOND_REFRESH_RENDER);
+        await expect.poll(() => observedCounts.includes(OBSERVED_AFTER_FIRST_RELEASE)).toBe(true);
         expect(settled).toBe(false);
-        await page.evaluate(() => globalThis.releaseERRender());
+        await releaseRender();
       }
       expect(await readiness).toBeNull();
       // Assert the successful poll's snapshot; a fresh read can race another redraw.
-      for (const [index, fill] of fills.entries()) {
-        expect(samples[index].rows.length).toBeGreaterThan(0);
-        expect(samples[index].labels.length).toBeGreaterThan(0);
-        expect(samples[index].rows.every((value) => value === fill)).toBe(true);
-        expect(
-          samples[index].labels.every(
-            (value) => value === "rgb(255, 255, 255)",
-          ),
-        ).toBe(true);
+      if (!samples) {
+        throw new Error("Expected the completed diagram snapshot");
       }
-      for (const sample of samples.slice(3)) {
+      for (const [index, fill] of fills.entries()) {
+        const sample = samples[index];
+        if (!sample) {
+          throw new Error(`Expected diagram snapshot ${index}`);
+        }
+        expect(sample.rows.length).toBeGreaterThan(0);
+        expect(sample.labels.length).toBeGreaterThan(0);
+        expect(sample.rows.every((value) => value === fill)).toBe(true);
+        expect(sample.labels.every((value) => value === "rgb(255, 255, 255)")).toBe(true);
+      }
+      for (const sample of samples.slice(SKIPPED_SNAPSHOT_COUNT)) {
         expect(sample.labels.length).toBeGreaterThan(0);
         expect(sample.odd.length).toBeGreaterThan(0);
         expect(sample.even.length).toBeGreaterThan(0);
         expect(sample.odd[0]).not.toBe(sample.even[0]);
-        expect(sample.labels.every((value) => value === expectedLabel)).toBe(
-          true,
-        );
+        expect(sample.labels.every((value) => value === expectedLabel)).toBe(true);
       }
-      if (mode === "light")
-        await page
-          .getByRole("button", { name: "Dark mode", exact: true })
-          .click();
-    }
+      if (mode === "light") {
+        await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
+      }
+    });
   } finally {
     const stopped = await fixture.stop();
     expect(stopped.code, stopped.stderr).toBe(0);
@@ -639,12 +613,10 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
   page,
   context,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/hello.py");
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
@@ -652,13 +624,9 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
     });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(address.href);
-    await expect(
-      page.locator('link[rel="stylesheet"][href="syntax.css"]'),
-    ).toHaveCount(1);
-    const stylesheet = await page.request.get(
-      new URL("syntax.css", address).href,
-    );
-    expect(stylesheet.status()).toBe(200);
+    await expect(page.locator('link[rel="stylesheet"][href="syntax.css"]')).toHaveCount(1);
+    const stylesheet = await page.request.get(new URL("syntax.css", address).href);
+    expect(stylesheet.status()).toBe(HTTP_OK);
     const code = page.locator("#panel pre > code");
     const python = 'def answer():\n\treturn "test"\n';
     // Live refresh can replace the preview between locator calls. Sample both
@@ -668,20 +636,20 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
         page.evaluate(() => {
           const current = document.querySelector("#panel pre > code");
           const pre = current?.parentElement;
-          if (!current?.isConnected || !pre?.isConnected) return null;
+          if (!current?.isConnected || !pre?.isConnected) {
+            return null;
+          }
           const codeStyle = getComputedStyle(current);
           const preStyle = getComputedStyle(pre);
           return {
-            fontSizeInherited:
-              preStyle.fontSize !== "" &&
-              codeStyle.fontSize === preStyle.fontSize,
             background: codeStyle.backgroundColor,
+            fontSizeInherited: preStyle.fontSize !== "" && codeStyle.fontSize === preStyle.fontSize,
           };
-        }),
+        })
       )
       .toEqual({
-        fontSizeInherited: true,
         background: "rgba(0, 0, 0, 0)",
+        fontSizeInherited: true,
       });
     await expect(code).toContainText(python.trim());
     await expect(code.locator("span").first()).toBeVisible();
@@ -690,12 +658,10 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
       .first()
       .evaluate((token) => globalThis.getComputedStyle(token).color);
     expect(darkToken).not.toBe("");
-    await page.getByRole("button", { name: "Copy code", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Copy code" }).click();
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      python,
-    );
-    await page.getByRole("button", { name: "Light mode", exact: true }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(python);
+    await page.getByRole("button", { exact: true, name: "Light mode" }).click();
     const lightToken = await code
       .locator("span")
       .first()
@@ -708,33 +674,25 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
     const crlfCode = page.locator("#panel pre > code");
     const crlfPython = 'def answer():\r\n\treturn "test"\r\n';
     await expect(crlfCode.locator("span").first()).toBeVisible();
-    expect(await crlfCode.evaluate((element) => element.textContent)).toBe(
-      crlfPython,
-    );
-    await page.getByRole("button", { name: "Copy code", exact: true }).click();
+    expect(await crlfCode.evaluate((element) => element.textContent)).toBe(crlfPython);
+    await page.getByRole("button", { exact: true, name: "Copy code" }).click();
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      crlfPython,
-    );
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(crlfPython);
 
     address.searchParams.set("file", "zz-selected/nested/hello-no-final.py");
     await page.goto(address.href);
     const noFinalCode = page.locator("#panel pre > code");
     const noFinalPython = 'print("no final newline")';
-    expect(await noFinalCode.evaluate((element) => element.textContent)).toBe(
-      noFinalPython,
-    );
-    await page.getByRole("button", { name: "Copy code", exact: true }).click();
+    expect(await noFinalCode.evaluate((element) => element.textContent)).toBe(noFinalPython);
+    await page.getByRole("button", { exact: true, name: "Copy code" }).click();
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      noFinalPython,
-    );
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(noFinalPython);
 
     address.searchParams.set("file", "zz-selected/nested/hello.go");
     await page.goto(address.href);
     await expect(code.locator("span").first()).toBeVisible();
     expect(await code.evaluate((element) => element.textContent)).toBe(
-      'package main\n\nfunc main() {\n\tprintln("hello")\n}\n',
+      'package main\n\nfunc main() {\n\tprintln("hello")\n}\n'
     );
 
     address.searchParams.set("file", "zz-selected/nested/copy.md");
@@ -742,16 +700,14 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
     await expect(page.locator("article pre code span").first()).toBeVisible();
     const fenced = page.locator("article pre > code");
     expect(await fenced.evaluate((element) => element.textContent)).toContain(
-      'GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n',
+      'GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n'
     );
 
     address.searchParams.set("file", "zz-selected/nested/unknown.odd");
     await page.goto(address.href);
     const plain = page.locator("#panel pre > code");
     await expect(plain.locator("span")).toHaveCount(0);
-    expect(await plain.evaluate((element) => element.textContent)).toBe(
-      "<script>plain text only</script>\n",
-    );
+    expect(await plain.evaluate((element) => element.textContent)).toBe("<script>plain text only</script>\n");
     await expect(plain.locator("script")).toHaveCount(0);
   } finally {
     const stopped = await fixture.stop();
@@ -763,16 +719,14 @@ test("code previews highlight Python, Go, and Markdown while copying exact sourc
 test("file finder searches closed folders, supports repeat searches, and stacks over expanded diagrams", async ({
   page,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     await page.goto(info.viewerUrl);
     const searchButton = page.getByRole("button", {
-      name: "Search files",
       exact: true,
+      name: "Search files",
     });
     const dialog = page.getByRole("dialog", { name: "Search files" });
     const query = page.getByRole("searchbox", { name: "File name or path" });
@@ -786,65 +740,44 @@ test("file finder searches closed folders, supports repeat searches, and stacks 
     await searchButton.click();
     await expect(dialog).toBeVisible();
     await expect(query).toBeFocused();
-    await expect(
-      page.getByRole("status").filter({ hasText: /type/i }),
-    ).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /type/iu })).toBeVisible();
 
     await query.fill("hello");
-    const goResult = page
-      .getByRole("option")
-      .filter({ hasText: "zz-selected/nested/hello.go" });
+    const goResult = page.getByRole("option").filter({ hasText: "zz-selected/nested/hello.go" });
     await expect(goResult).toBeVisible();
     await goResult.focus();
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(page.locator(".file-title")).toHaveText(
-      "zz-selected/nested/hello.go",
-    );
+    await expect(page.locator(".file-title")).toHaveText("zz-selected/nested/hello.go");
 
     await searchButton.click();
     await query.fill("hidden.py");
-    await expect(
-      page.getByRole("option").filter({ hasText: "a000-directory/hidden.py" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Close", exact: true }).focus();
+    await expect(page.getByRole("option").filter({ hasText: "a000-directory/hidden.py" })).toBeVisible();
+    await page.getByRole("button", { exact: true, name: "Close" }).focus();
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(page.locator(".file-title")).toHaveText(
-      "zz-selected/nested/hello.go",
-    );
+    await expect(page.locator(".file-title")).toHaveText("zz-selected/nested/hello.go");
 
     await searchButton.click();
     await query.fill("hidden.py");
-    const hidden = page
-      .getByRole("option")
-      .filter({ hasText: "a000-directory/hidden.py" });
+    const hidden = page.getByRole("option").filter({ hasText: "a000-directory/hidden.py" });
     await expect(hidden).toBeVisible();
     await expect(hidden).toContainText("a000-directory/hidden.py");
     await query.press("ArrowDown");
     await query.press("Enter");
     await expect(dialog).toBeHidden();
-    await expect(page.locator(".file-title")).toHaveText(
-      "a000-directory/hidden.py",
-    );
-    await expect(page.locator("#panel pre > code")).toContainText(
-      "found in a closed folder",
-    );
+    await expect(page.locator(".file-title")).toHaveText("a000-directory/hidden.py");
+    await expect(page.locator("#panel pre > code")).toContainText("found in a closed folder");
 
     await searchButton.click();
     await query.fill("hello.go");
     await page.getByRole("option").filter({ hasText: "hello.go" }).click();
-    await expect(page.locator(".file-title")).toHaveText(
-      "zz-selected/nested/hello.go",
-    );
+    await expect(page.locator(".file-title")).toHaveText("zz-selected/nested/hello.go");
 
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/current.md");
     await page.goto(address.href);
-    await page
-      .getByRole("button", { name: "Expand Mermaid diagram" })
-      .first()
-      .click();
+    await page.getByRole("button", { name: "Expand Mermaid diagram" }).first().click();
     const expanded = page.locator(".media-dialog");
     await expect(expanded).toBeVisible();
     await page.keyboard.press("Control+k");
@@ -861,100 +794,82 @@ test("file finder searches closed folders, supports repeat searches, and stacks 
   }
 });
 
-test("Mermaid defaults use strong theme labels and keep authored styles and multiline labels", async ({
-  page,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+test("Mermaid defaults use strong theme labels and keep authored styles and multiline labels", async ({ page }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/mermaid-labels.md");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(address.href);
-    const defaultLabel = page
-      .locator(".mermaid .nodeLabel")
-      .filter({ hasText: "Default first line" });
+    const defaultLabel = page.locator(".mermaid .nodeLabel").filter({ hasText: "Default first line" });
     await expect(defaultLabel).toBeVisible();
-    const renderedStyles = await page
-      .locator(".mermaid svg style")
-      .first()
-      .textContent();
-    expect(renderedStyles).toMatch(/\.nodeLabel[^}]*font-weight:600/);
+    const renderedStyles = await page.locator(".mermaid svg style").first().textContent();
+    expect(renderedStyles).toMatch(/\.nodeLabel[^}]*font-weight:600/u);
     await expect
       .poll(() =>
-        defaultLabel.evaluate((label) => ({
-          color: getComputedStyle(label).color,
-          weight: getComputedStyle(label).fontWeight,
-          height: label.getBoundingClientRect().height,
-          text: label.innerText,
-        })),
+        defaultLabel.evaluate((label) => {
+          if (!(label instanceof HTMLElement)) {
+            throw new TypeError("Expected HTML diagram label");
+          }
+          return {
+            color: getComputedStyle(label).color,
+            height: label.getBoundingClientRect().height,
+            weight: getComputedStyle(label).fontWeight,
+          };
+        })
       )
       .toEqual({
         color: "rgb(224, 232, 242)",
-        weight: "600",
         height: expect.any(Number),
-        text: "Default first line\nDefault second line",
+        weight: "600",
       });
+    await expect(defaultLabel).toHaveText(/^Default first line\nDefault second line$/u, { useInnerText: true });
     expect(
       await defaultLabel.evaluate((label) => {
         const box = label.getBoundingClientRect();
-        const container = label
-          .closest("foreignObject")
-          .getBoundingClientRect();
+        const foreign = label.closest("foreignObject");
+        if (!foreign) {
+          throw new Error("Expected diagram label container");
+        }
+        const container = foreign.getBoundingClientRect();
         return {
+          fits: box.top >= container.top - 1 && box.bottom <= container.bottom + 1,
           height: box.height,
-          fits:
-            box.top >= container.top - 1 && box.bottom <= container.bottom + 1,
         };
-      }),
-    ).toEqual({ height: expect.any(Number), fits: true });
-    for (const [selector, text] of [
-      ["svg text", "Default title"],
-      [".edgeLabels span.edgeLabel", "Default edge"],
-    ]) {
-      const label = page
-        .locator(`.mermaid ${selector}`)
-        .filter({ hasText: text });
-      await expect(label).toHaveCSS("font-weight", "600");
-      await expect(label).toHaveCSS("color", "rgb(224, 232, 242)");
-    }
-    const explicitLabel = page
-      .locator(".mermaid .nodeLabel")
-      .filter({ hasText: "Explicit style" });
+      })
+    ).toEqual({ fits: true, height: expect.any(Number) });
+    await inOrder(
+      [
+        ["svg text", "Default title"],
+        [".edgeLabels span.edgeLabel", "Default edge"],
+      ],
+      async ([selector, text]) => {
+        const label = page.locator(`.mermaid ${selector}`).filter({ hasText: text });
+        await expect(label).toHaveCSS("font-weight", "600");
+        await expect(label).toHaveCSS("color", "rgb(224, 232, 242)");
+      }
+    );
+    const explicitLabel = page.locator(".mermaid .nodeLabel").filter({ hasText: "Explicit style" });
     await expect(explicitLabel).toHaveCSS("color", "rgb(255, 221, 0)");
     await expect(explicitLabel).toHaveCSS("font-weight", "400");
-    const classDefLabel = page
-      .locator(".mermaid .nodeLabel")
-      .filter({ hasText: "ClassDef style" });
+    const classDefLabel = page.locator(".mermaid .nodeLabel").filter({ hasText: "ClassDef style" });
     await expect(classDefLabel).toHaveCSS("color", "rgb(119, 255, 153)");
     await expect(classDefLabel).toHaveCSS("font-weight", "400");
 
-    await page.getByRole("button", { name: "Light mode", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Light mode" }).click();
     await expect(defaultLabel).toHaveCSS("color", "rgb(36, 41, 47)");
     await expect(defaultLabel).toHaveCSS("font-weight", "600");
-    const zoom = page
-      .getByRole("button", { name: "Zoom in Mermaid diagram" })
-      .first();
+    const zoom = page.getByRole("button", { name: "Zoom in Mermaid diagram" }).first();
     await zoom.click();
     const percent = page.locator(".mermaid output").first();
     await expect(percent).not.toHaveText("100%");
-    await page
-      .getByRole("button", { name: "Expand Mermaid diagram" })
-      .first()
-      .click();
-    const expandedDefaultLabel = page
-      .locator(".media-dialog .nodeLabel")
-      .filter({ hasText: "Default first line" });
+    await page.getByRole("button", { name: "Expand Mermaid diagram" }).first().click();
+    const expandedDefaultLabel = page.locator(".media-dialog .nodeLabel").filter({ hasText: "Default first line" });
     await expect(expandedDefaultLabel).toHaveCSS("font-weight", "600");
-    await page.request.post(
-      new URL("edit-mermaid-labels", ready.fixtureUrl).href,
-    );
-    await expect(page.locator(".media-dialog")).toContainText(
-      "Externally updated style",
-    );
+    await page.request.post(new URL("edit-mermaid-labels", ready.fixtureUrl).href);
+    await expect(page.locator(".media-dialog")).toContainText("Externally updated style");
   } finally {
     const stopped = await fixture.stop();
     expect(stopped.code, stopped.stderr).toBe(0);
@@ -962,46 +877,44 @@ test("Mermaid defaults use strong theme labels and keep authored styles and mult
   }
 });
 
-test("fenced code copy preserves exact text and refreshes after outside saves", async ({
-  page,
-  context,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+test("fenced code copy preserves exact text and refreshes after outside saves", async ({ page, context }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/copy.md");
     await page.goto(address.href);
-    const button = page.getByRole("button", { name: "Copy code", exact: true });
+    const button = page.getByRole("button", { exact: true, name: "Copy code" });
     await expect(button).toHaveCount(1);
     expect(await page.locator("p code").count()).toBe(1);
     await button.focus();
     await button.press("Space");
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
-    expect(
-      await page.evaluate(() => globalThis.navigator.clipboard.readText()),
-    ).toBe('GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n');
+    expect(await page.evaluate(() => globalThis.navigator.clipboard.readText())).toBe(
+      'GET /notes?x=1&y=2\n\t{"label":"<safe>"}\n'
+    );
     const placement = await page.locator("pre").evaluate((pre) => {
-      const parent = pre.getBoundingClientRect(),
-        control = pre.querySelector("button").getBoundingClientRect(),
-        code = pre.querySelector("code").getBoundingClientRect();
+      const copyControl = pre.querySelector("button");
+      const codeElement = pre.querySelector("code");
+      if (!copyControl || !codeElement) {
+        throw new Error("Expected code and copy control");
+      }
+      const parent = pre.getBoundingClientRect();
+      const control = copyControl.getBoundingClientRect();
+      const code = codeElement.getBoundingClientRect();
       return {
-        topRight: control.top < code.top && control.right <= parent.right,
         clear: control.bottom <= code.top,
+        topRight: control.top < code.top && control.right <= parent.right,
       };
     });
-    expect(placement).toEqual({ topRight: true, clear: true });
-    expect(
-      await page
-        .locator("pre code")
-        .evaluate((code) => globalThis.getComputedStyle(code).fontFamily),
-    ).toContain("Source Code Pro");
+    expect(placement).toEqual({ clear: true, topRight: true });
+    expect(await page.locator("pre code").evaluate((code) => globalThis.getComputedStyle(code).fontFamily)).toContain(
+      "Source Code Pro"
+    );
     const lightBlock = await page.locator("pre").elementHandle();
-    await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await page.getByRole("button", { exact: true, name: "Dark mode" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     // The theme switch sets data-theme at once, then re-renders the document
     // and replaces every code block. Wait for that replacement, and read the
@@ -1009,11 +922,15 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
     // computed colors.
     await page.waitForFunction((block) => !block.isConnected, lightBlock);
     const darkPlacement = await page.evaluate(() => {
-      const pre = document.querySelector("pre"),
-        button = pre.querySelector("button"),
-        control = button.getBoundingClientRect(),
-        code = pre.querySelector("code").getBoundingClientRect();
-      const style = globalThis.getComputedStyle(button);
+      const pre = document.querySelector("pre");
+      const copyControl = pre?.querySelector("button");
+      const codeElement = pre?.querySelector("code");
+      if (!copyControl || !codeElement) {
+        throw new Error("Expected code and copy control");
+      }
+      const control = copyControl.getBoundingClientRect();
+      const code = codeElement.getBoundingClientRect();
+      const style = globalThis.getComputedStyle(copyControl);
       return {
         clear: control.bottom <= code.top,
         readable: style.color !== style.backgroundColor,
@@ -1024,9 +941,9 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
     await expect(page.locator("pre code")).toContainText("external update");
     await button.click();
     await expect(page.locator("pre [role=status]")).toHaveText("Copied");
-    expect(
-      await page.evaluate(() => globalThis.navigator.clipboard.readText()),
-    ).toBe('{\n\t"saved": "external update"\n}\n');
+    expect(await page.evaluate(() => globalThis.navigator.clipboard.readText())).toBe(
+      '{\n\t"saved": "external update"\n}\n'
+    );
   } finally {
     const stopped = await fixture.stop();
     expect(stopped.code, stopped.stderr).toBe(0);
@@ -1034,22 +951,21 @@ test("fenced code copy preserves exact text and refreshes after outside saves", 
   }
 });
 
-test("bundled free fonts load offline for prose, controls, code, Mermaid and native MathML", async ({
-  page,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+test("bundled free fonts load offline for prose, controls, code, Mermaid and native MathML", async ({ page }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
+  /** @type {string[]} */
   const outbound = [];
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (url.hostname === "127.0.0.1") return route.continue();
+    if (url.hostname === "127.0.0.1") {
+      return route.continue();
+    }
     outbound.push(url.hostname);
     return route.abort();
   });
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/math.md");
     await page.goto(address.href);
@@ -1067,79 +983,74 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
       const loaded = await Promise.all(
         specs.map(async (value) => {
           const faces = await globalThis.document.fonts.load(value);
-          return (
-            faces.length > 0 && faces.every((face) => face.status === "loaded")
-          );
-        }),
+          return faces.length > 0 && faces.every((face) => face.status === "loaded");
+        })
       );
       await globalThis.document.fonts.ready;
       return loaded;
     });
-    expect(fonts).toEqual(Array(7).fill(true));
+    expect(fonts).toEqual(Array.from({ length: EXPECTED_WEB_FONT_COUNT }, () => true));
     const familiesHandle = await page.waitForFunction(() => {
-      if (
-        !globalThis.document.querySelector(".mermaid .media-viewer math") ||
-        !globalThis.document.querySelector(".mermaid .nodeLabel")
-      )
+      const prose = globalThis.document.querySelector("article");
+      const ui = globalThis.document.querySelector("#theme-toggle");
+      const diagramMath = globalThis.document.querySelector(".mermaid .media-viewer math");
+      const math = globalThis.document.querySelector("math");
+      const diagram = globalThis.document.querySelector(".mermaid .nodeLabel");
+      if (!prose || !ui || !math || !diagram || !diagramMath) {
         return false;
+      }
       return {
-        prose: globalThis.getComputedStyle(
-          globalThis.document.querySelector("article"),
-        ).fontFamily,
-        ui: globalThis.getComputedStyle(
-          globalThis.document.querySelector("#theme-toggle"),
-        ).fontFamily,
-        math: globalThis.getComputedStyle(
-          globalThis.document.querySelector("math"),
-        ).fontFamily,
-        diagram: globalThis.getComputedStyle(
-          globalThis.document.querySelector(".mermaid .nodeLabel"),
-        ).fontFamily,
+        diagram: globalThis.getComputedStyle(diagram).fontFamily,
+        math: globalThis.getComputedStyle(math).fontFamily,
+        prose: globalThis.getComputedStyle(prose).fontFamily,
+        ui: globalThis.getComputedStyle(ui).fontFamily,
       };
     });
     const families = await familiesHandle.jsonValue();
     await familiesHandle.dispose();
+    if (!families) {
+      throw new Error("Expected loaded font families");
+    }
     expect(families.prose).toContain("Source Serif 4");
     expect(families.ui).toContain("Source Sans 3");
     expect(families.math).toContain("STIX Two Math");
     expect(families.diagram).toContain("Source Sans 3");
+    /**
+     * @param {string} selector
+     * @returns {Promise<{viewBox: string | null, labels: Array<{family: string, width: number}>, math: string[]}>} The rendered diagram geometry.
+     */
     const geometry = (selector) =>
       page.locator(selector).evaluate((svg) => ({
+        labels: [...svg.querySelectorAll(".nodeLabel")].map((label) => {
+          if (!(label instanceof HTMLElement)) {
+            throw new TypeError("Expected HTML diagram label");
+          }
+          return { family: globalThis.getComputedStyle(label).fontFamily, width: label.offsetWidth };
+        }),
+        math: [...svg.querySelectorAll("math")].map((node) => globalThis.getComputedStyle(node).fontFamily),
         viewBox: svg.getAttribute("viewBox"),
-        labels: [...svg.querySelectorAll(".nodeLabel")].map((label) => ({
-          family: globalThis.getComputedStyle(label).fontFamily,
-          width: label.offsetWidth,
-        })),
-        math: [...svg.querySelectorAll("math")].map(
-          (node) => globalThis.getComputedStyle(node).fontFamily,
-        ),
       }));
     const ordinary = await geometry(".mermaid svg");
     expect(ordinary.labels.length).toBeGreaterThan(0);
     expect(ordinary.math.length).toBeGreaterThan(0);
-    await page
-      .getByRole("button", { name: "Expand Mermaid diagram", exact: true })
-      .click();
+    await page.getByRole("button", { exact: true, name: "Expand Mermaid diagram" }).click();
     const expanded = await geometry("dialog svg");
     expect(expanded.viewBox).toBe(ordinary.viewBox);
-    expect(expanded.labels.map((label) => label.family)).toEqual(
-      ordinary.labels.map((label) => label.family),
-    );
+    expect(expanded.labels.map((label) => label.family)).toEqual(ordinary.labels.map((label) => label.family));
     expect(expanded.math).toEqual(ordinary.math);
-    expect(
-      expanded.math.every((family) => family.includes("STIX Two Math")),
-    ).toBe(true);
+    expect(expanded.math.every((family) => family.includes("STIX Two Math"))).toBe(true);
     // Expansion must retain label metrics, not just a font name declaration.
     for (const [index, label] of expanded.labels.entries()) {
-      expect(label.width).toBeCloseTo(ordinary.labels[index].width, 1);
+      const original = ordinary.labels[index];
+      if (!original) {
+        throw new Error(`Expected original diagram label ${index}`);
+      }
+      expect(label.width).toBeCloseTo(original.width, 1);
     }
-    await expect(
-      page.locator(".media-dialog [data-theme-control]"),
-    ).toHaveCount(0);
-    await page
-      .getByRole("button", { name: "Close expanded view", exact: true })
-      .click();
-    expect((await geometry(".mermaid svg")).labels).toEqual(ordinary.labels);
+    await expect(page.locator(".media-dialog [data-theme-control]")).toHaveCount(0);
+    await page.getByRole("button", { exact: true, name: "Close expanded view" }).click();
+    const restored = await geometry(".mermaid svg");
+    expect(restored.labels).toEqual(ordinary.labels);
     expect(outbound).toEqual([]);
   } finally {
     const stopped = await fixture.stop();
@@ -1148,82 +1059,44 @@ test("bundled free fonts load offline for prose, controls, code, Mermaid and nat
   }
 });
 
-test("native MathML readiness survives an initial SSE refresh between renders", async ({
-  page,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+test("native MathML readiness survives an initial SSE refresh between renders", async ({ page }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
-    await page.addInitScript(() => {
-      const Source = globalThis.EventSource;
-      const pending = [];
-      let holdOpen = true;
-      globalThis.releaseInitialOpen = () => {
-        holdOpen = false;
-        for (const callback of pending.splice(0)) callback();
-      };
-      globalThis.EventSource = class extends Source {
-        addEventListener(type, listener, options) {
-          super.addEventListener(
-            type,
-            type === "open"
-              ? (event) => {
-                  const apply = () => listener.call(this, event);
-                  if (holdOpen) {
-                    pending.push(apply);
-                    globalThis.initialOpenQueued = true;
-                  } else apply();
-                }
-              : listener,
-            options,
-          );
-        }
-      };
-      let renders = 0;
-      globalThis.loadMermaid = async () => {
-        const { default: mermaid } = await import(
-          new URL("./vendor/mermaid.esm.min.mjs", globalThis.location.href).href
-        );
-        return {
-          default: {
-            initialize: (config) => mermaid.initialize(config),
-            render: async (...args) => {
-              const result = await mermaid.render(...args);
-              if (++renders === 2)
-                await new Promise((resolve) => {
-                  globalThis.releaseSecondMathRender = resolve;
-                });
-              return result;
-            },
-          },
-        };
-      };
-    });
+    const info = await fixtureInfo(page, ready.fixtureUrl);
+    await page.addInitScript(mathOpenHold);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/math.md");
     await page.goto(address.href);
-    await page
-      .getByRole("button", { name: "Zoom in Mermaid diagram", exact: true })
-      .waitFor();
+    await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).waitFor();
     await requireNativeMathML(page);
     await page.waitForFunction(() => globalThis.initialOpenQueued, undefined, {
-      timeout: 10000,
+      timeout: 10_000,
     });
-    await page.evaluate(() => globalThis.releaseInitialOpen());
-    await page.waitForFunction(
-      () => typeof globalThis.releaseSecondMathRender === "function",
-      undefined,
-      { timeout: 10000 },
-    );
+    await page.evaluate(() => {
+      if (!globalThis.releaseInitialOpen) {
+        throw new Error("Expected initial event release");
+      }
+      globalThis.releaseInitialOpen();
+    });
+    await page.waitForFunction(() => typeof globalThis.releaseSecondMathRender === "function", undefined, {
+      timeout: 10_000,
+    });
     expect(await page.locator(".mermaid math").count()).toBe(0);
-    const outcome = requireNativeMathML(page).then(
-      () => null,
-      (error) => error,
-    );
-    await page.evaluate(() => globalThis.releaseSecondMathRender());
+    const outcome = (async () => {
+      try {
+        await requireNativeMathML(page);
+        return null;
+      } catch (error) {
+        return error;
+      }
+    })();
+    await page.evaluate(() => {
+      if (!globalThis.releaseSecondMathRender) {
+        throw new Error("Expected math render release");
+      }
+      globalThis.releaseSecondMathRender();
+    });
     expect(await outcome).toBeNull();
     expect(await page.locator(".mermaid math").count()).toBeGreaterThan(0);
   } finally {
@@ -1233,137 +1106,80 @@ test("native MathML readiness survives an initial SSE refresh between renders", 
   }
 });
 
-test("downloaded images are not ready until their fit callbacks have applied", async ({
-  page,
-}) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+test("downloaded images are not ready until their fit callbacks have applied", async ({ page }) => {
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
     await page.goto(ready.fixtureUrl);
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
-    await page.addInitScript(() => {
-      const queued = [];
-      globalThis.holdImageFits = () => {
-        globalThis.releaseImageFits = () => {
-          globalThis.releaseImageFits = undefined;
-          for (const callback of queued.splice(0)) callback();
-        };
-      };
-      globalThis.holdImageFits();
-      const Observer = globalThis.ResizeObserver;
-      globalThis.ResizeObserver = class extends Observer {
-        constructor(callback) {
-          super((entries, observer) => {
-            const apply = () => callback(entries, observer);
-            if (
-              globalThis.releaseImageFits &&
-              entries.some((entry) => entry.target.querySelector("img"))
-            )
-              queued.push(apply);
-            else apply();
-          });
-        }
-      };
-      const add = globalThis.HTMLImageElement.prototype.addEventListener;
-      globalThis.HTMLImageElement.prototype.addEventListener = function (
-        type,
-        listener,
-        options,
-      ) {
-        const wrapped =
-          type === "load"
-            ? (event) => {
-                const apply = () => listener.call(this, event);
-                if (globalThis.releaseImageFits) queued.push(apply);
-                else apply();
-              }
-            : listener;
-        return add.call(this, type, wrapped, options);
-      };
-    });
+    const info = await fixtureInfo(page, ready.fixtureUrl);
+    await page.addInitScript(imageFitsHold);
     await page.goto(info.viewerUrl);
-    await page
-      .getByRole("button", { name: "Zoom in Mermaid diagram", exact: true })
-      .waitFor();
+    await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).waitFor();
     await page.waitForFunction(() =>
-      [...globalThis.document.querySelectorAll("img")].every(
-        (image) => image.complete && image.naturalWidth > 0,
-      ),
+      [...globalThis.document.querySelectorAll("img")].every((image) => image.complete && image.naturalWidth > 0)
     );
     const pending = await page
       .locator("img")
       .first()
-      .evaluate((image) => ({
-        width: image.getBoundingClientRect().width,
-        style: image.style.width,
-        fit: image.closest(".media-viewer").querySelector("output").textContent,
-      }));
-    expect(
-      await page.evaluate(mediaFitReady, { requireFit: true }),
-      JSON.stringify(pending),
-    ).toBe(false);
+      .evaluate((image) => {
+        const output = image.closest(".media-viewer")?.querySelector("output");
+        if (!output) {
+          throw new Error("Expected the image zoom output");
+        }
+        return { fit: output.textContent, style: image.style.width, width: image.getBoundingClientRect().width };
+      });
+    expect(await page.evaluate(mediaFitReady, { requireFit: true }), JSON.stringify(pending)).toBe(false);
     expect(pending.style).toBe("");
     expect(pending.fit).toBe("");
-    await page.evaluate(() => globalThis.releaseImageFits());
-    await page.waitForFunction(
-      mediaFitReady,
-      { requireFit: true },
-      { timeout: 10000 },
-    );
-    const waitForFunction = page.waitForFunction.bind(page);
+    const releaseFits = () =>
+      page.evaluate(() => {
+        if (!globalThis.releaseImageFits) {
+          throw new Error("Expected image fit release");
+        }
+        globalThis.releaseImageFits();
+      });
+    await releaseFits();
+    await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10_000 });
     let refreshed = false;
     // Force a real redraw after polling returns, while the replacement images await fitting.
-    page.waitForFunction = async (...args) => {
-      const value = await waitForFunction(...args);
-      if (args[0] === mediaFitReady && !refreshed) {
+    const baseline = await captureMediaSnapshot(page, {
+      async afterReady() {
         refreshed = true;
-        await page.evaluate(() => globalThis.holdImageFits());
-        const changed = await page.request.post(
-          new URL("edit-prose", ready.fixtureUrl).href,
-        );
+        await page.evaluate(() => {
+          if (!globalThis.holdImageFits) {
+            throw new Error("Expected image fit hold");
+          }
+          globalThis.holdImageFits();
+        });
+        const changed = await page.request.post(new URL("edit-prose", ready.fixtureUrl).href);
         expect(changed.ok()).toBe(true);
-        await page
-          .getByText("External sidebar-refresh marker.", { exact: true })
-          .waitFor();
-        await waitForFunction(() => {
+        await page.getByText("External sidebar-refresh marker.", { exact: true }).waitFor();
+        await page.waitForFunction(() => {
           const images = [...globalThis.document.querySelectorAll("img")];
+          const expectedImages = 2;
           return (
             globalThis.document.querySelector(".mermaid svg") &&
-            images.length === 2 &&
+            images.length === expectedImages &&
             images.every((image) => image.complete && image.naturalWidth > 0) &&
-            images[0].style.width === ""
+            images[0]?.style.width === ""
           );
         });
-      }
-      return value;
-    };
-    let baseline;
-    try {
-      baseline = await captureMediaSnapshot(page);
-    } finally {
-      page.waitForFunction = waitForFunction;
-    }
+      },
+    });
     expect(refreshed).toBe(true);
     expect(baseline.imageFit).toBe("100%");
     expect(baseline.imageStyle).not.toBe("");
-    await page.evaluate(() => globalThis.releaseImageFits());
-    await page.waitForFunction(
-      mediaFitReady,
-      { requireFit: true },
-      { timeout: 10000 },
-    );
+    await releaseFits();
+    await page.waitForFunction(mediaFitReady, { requireFit: true }, { timeout: 10_000 });
     const before = baseline.imageWidth;
-    for (let index = 0; index < 5; index++)
-      await page
-        .getByRole("button", { name: "Zoom in Mermaid diagram", exact: true })
-        .click();
+    await repeatInOrder(DIAGRAM_ZOOM_CLICKS, async () => {
+      await page.getByRole("button", { exact: true, name: "Zoom in Mermaid diagram" }).click();
+    });
     expect(
       await page
         .locator("img")
         .first()
-        .evaluate((image) => image.getBoundingClientRect().width),
+        .evaluate((image) => image.getBoundingClientRect().width)
     ).toBe(before);
   } finally {
     const stopped = await fixture.stop();
@@ -1375,29 +1191,28 @@ test("downloaded images are not ready until their fit callbacks have applied", a
 test("Ctrl+O and Ctrl+I step through opened files, drop forward entries after a new visit, and yield to the finder", async ({
   page,
 }) => {
-  const fixture = createFixture(resolve("build/media-glance"));
+  const fixture = createFixture(nodePath.resolve("build/media-glance"));
   try {
     const ready = await fixture.ready;
-    const info = await (
-      await page.request.get(new URL("info", ready.fixtureUrl).href)
-    ).json();
+    const info = await fixtureInfo(page, ready.fixtureUrl);
     const address = new URL(info.viewerUrl);
     address.searchParams.set("file", "zz-selected/nested/current.md");
     await page.goto(address.href);
     const title = page.locator(".file-title");
+    /** @param {string} name */
     const openFromFinder = async (name) => {
-      await page
-        .getByRole("button", { name: "Search files", exact: true })
-        .click();
-      await page
-        .getByRole("searchbox", { name: "File name or path" })
-        .fill(`zz-selected/nested/${name}`);
+      await page.getByRole("button", { exact: true, name: "Search files" }).click();
+      await page.getByRole("searchbox", { name: "File name or path" }).fill(`zz-selected/nested/${name}`);
       await page
         .getByRole("option")
         .filter({ hasText: `zz-selected/nested/${name}` })
         .click();
       await expect(title).toHaveText(`zz-selected/nested/${name}`);
     };
+    /**
+     * @param {string} key
+     * @returns {Promise<void>} The key press.
+     */
     const press = (key) => page.keyboard.press(`Control+${key}`);
 
     await openFromFinder("hello.go");

@@ -5,7 +5,7 @@
 -- scenarios that need a server to fail in a chosen way, a fake viewer script.
 local REPO = vim.uv.fs_realpath(vim.fn.getcwd())
 local BUILD = REPO .. '/build/media-glance'
-assert(vim.fn.executable(BUILD) == 1, 'run npm run build explicitly before behaviour integration')
+assert(vim.fn.executable(BUILD) == 1, 'run pnpm run build explicitly before behaviour integration')
 local FIXTURE = vim.fn.tempname() .. '-media-glance-behaviour'
 vim.fn.mkdir(FIXTURE, 'p')
 FIXTURE = vim.uv.fs_realpath(FIXTURE)

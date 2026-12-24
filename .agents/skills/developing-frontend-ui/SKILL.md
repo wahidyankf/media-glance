@@ -10,10 +10,8 @@ compatibility: Requires a React project with component, accessibility, and brows
 
 # Developing Frontend UI
 
-This skill is scoped to React interfaces, and every rule it applies is owned elsewhere:
-[React Standards][c1] for components, state, tests,
-and browser security;
-[TypeScript Standards][c2] for typing;
+This skill is scoped to React interfaces, and every rule it applies is owned elsewhere: [React Standards][c1] for
+components, state, tests, and browser security; [TypeScript Standards][c2] for typing;
 [Accessibility](../../../repo-governance/development/quality/user-interfaces/accessibility.md) and its modules;
 [Design Tokens](../../../repo-governance/development/quality/user-interfaces/design-tokens.md);
 [Utility-First Styling](../../../repo-governance/development/quality/user-interfaces/utility-first-styling.md) where
@@ -80,5 +78,7 @@ method. Confirm every state is reachable by keyboard and every target meets [For
 [l2]: ../../../repo-governance/development/quality/user-interfaces/accessibility/004-component-roles-and-keys.md
 [l3]: ../../../repo-governance/development/quality/user-interfaces/accessibility/002-forms-and-targets.md
 [l4]: ../../../repo-governance/development/quality/manual-verification/006-behaviour-change-verification.md
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/react-standards.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/typescript-standards.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/react-standards.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/stacks/typescript-standards.md

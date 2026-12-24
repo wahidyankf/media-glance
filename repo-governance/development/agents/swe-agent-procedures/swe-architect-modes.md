@@ -40,6 +40,8 @@ judges each candidate with [Producing Review Findings](../../../../.agents/skill
 gives each finding what [Finding Requirements](../review-disciplines/003-finding-requirements.md) lists, and returns
 them to the coordinator. In this mode it writes nothing.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/evolving-database-schemas/SKILL.md
-[c2]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/pr-review.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/.agents/skills/evolving-database-schemas/SKILL.md
+[c2]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/workflows/quality/pr-review.md
 [l1]: ../../../conventions/writing/repository-documentation-files/003-architecture-decision-records.md

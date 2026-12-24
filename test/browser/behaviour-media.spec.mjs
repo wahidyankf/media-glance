@@ -7,23 +7,17 @@ test("An image file is shown as an image", async ({ page }) => {
 });
 
 // @scenario specs/behaviours/media-viewer.feature: A PDF file is shown in an embedded frame titled with its name
-test("A PDF file is shown in an embedded frame titled with its name", async ({
-  page,
-}) => {
+test("A PDF file is shown in an embedded frame titled with its name", async ({ page }) => {
   await media.pdfFrame(page);
 });
 
 // @scenario specs/behaviours/media-viewer.feature: Audio and video files get the browser player controls
-test("Audio and video files get the browser player controls", async ({
-  page,
-}) => {
+test("Audio and video files get the browser player controls", async ({ page }) => {
   await media.players(page);
 });
 
 // @scenario specs/behaviours/media-viewer.feature: Each image keeps its own zoom, pan and expanded state
-test("Each image keeps its own zoom, pan and expanded state", async ({
-  page,
-}) => {
+test("Each image keeps its own zoom, pan and expanded state", async ({ page }) => {
   await media.ownZoom(page);
 });
 
@@ -38,16 +32,12 @@ test("Zoom stops at 25 percent and 800 percent of fit", async ({ page }) => {
 });
 
 // @scenario specs/behaviours/media-viewer.feature: The zoom readout shows the size as a percent of fit
-test("The zoom readout shows the size as a percent of fit", async ({
-  page,
-}) => {
+test("The zoom readout shows the size as a percent of fit", async ({ page }) => {
   await media.readout(page);
 });
 
 // @scenario specs/behaviours/media-viewer.feature: The zoom button for a direction is disabled at its limit
-test("The zoom button for a direction is disabled at its limit", async ({
-  page,
-}) => {
+test("The zoom button for a direction is disabled at its limit", async ({ page }) => {
   await media.limitButtons(page);
 });
 
@@ -67,29 +57,21 @@ test("Expand opens the image in a modal view", async ({ page }) => {
 });
 
 // @scenario specs/behaviours/media-viewer.feature: Escape or the Close button returns the image to the document and restores focus
-test("Escape or the Close button returns the image to the document and restores focus", async ({
-  page,
-}) => {
+test("Escape or the Close button returns the image to the document and restores focus", async ({ page }) => {
   await media.escapeOrClose(page);
 });
 
 // @scenario specs/behaviours/media-viewer.feature: Zoom and expanded state survive a refresh of the same file
-test("Zoom and expanded state survive a refresh of the same file", async ({
-  page,
-}) => {
+test("Zoom and expanded state survive a refresh of the same file", async ({ page }) => {
   await media.refresh(page);
 });
 
 // @scenario specs/behaviours/media-viewer.feature: An unsupported or binary file offers only a download
-test("An unsupported or binary file offers only a download", async ({
-  page,
-}) => {
+test("An unsupported or binary file offers only a download", async ({ page }) => {
   await media.downloadOnly(page);
 });
 
 // @scenario specs/behaviours/media-viewer.feature: A media file keeps a Download file link beside its player
-test("A media file keeps a Download file link beside its player", async ({
-  page,
-}) => {
+test("A media file keeps a Download file link beside its player", async ({ page }) => {
   await media.downloadLink(page);
 });

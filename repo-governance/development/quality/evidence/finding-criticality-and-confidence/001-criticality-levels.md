@@ -70,4 +70,5 @@ afterwards looks exactly like oversight.
 Some checkers also mark each item's observed status, such as verified or broken. Those labels say what was seen;
 criticality says how much it matters. A report keeps both.
 
-[c1]: https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/manual-verification/001-quality-gate-results.md
+[c1]:
+  https://github.com/wahidyankf/ose-rules/blob/3fc68b4ccc2b0a4920e5a3b0ea8c794ad9d80b7f/repo-governance/development/quality/manual-verification/001-quality-gate-results.md
