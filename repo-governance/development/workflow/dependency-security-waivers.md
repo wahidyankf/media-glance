@@ -92,7 +92,7 @@ its headless shell to 161.0.8219.4, revision 1260, as recorded in the
 - `playwright` 1.66.1 was published 2026-12-17 at 23:43:04.519 UTC.
 - `playwright-core` 1.66.1 was published 2026-12-17 at 23:46:01.714 UTC.
 
-The three exact version selectors exempt these packages from the seven-day release-age floor until 2026-12-24 at
-23:46:02 UTC. Remove the selectors after that time. The migration agent verified the registry integrity values and
-exact-version OSV queries, and the isolated frozen graph returned zero findings from `pnpm audit --audit-level low`. No
-unrelated dependency version changed.
+The three exact version selectors exempted these packages from the seven-day release-age floor until 2026-12-24 at
+23:46:02 UTC. The exclusions were removed after that time. The migration agent verified the registry integrity values
+and exact-version OSV queries, and the isolated frozen graph returned zero findings from `pnpm audit --audit-level low`.
+No unrelated dependency version changed.
