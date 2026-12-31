@@ -300,6 +300,7 @@ await test("The checker requires the typecheck step and the repo-config entry to
     { ...base, "repo-config.yml": typecheckConfig.replace("id: js-typecheck", "id: js-lint") },
     { ...base, "repo-config.yml": typecheckConfig.replace("executable: pnpm", "executable: npx") },
     { ...base, "repo-config.yml": "gates: [" },
+    { ...base, "repo-config.yml": "gates: {}\n" },
   ]) {
     assert.ok(inspect(files).failures.some((finding) => finding.includes("js-typecheck")));
   }

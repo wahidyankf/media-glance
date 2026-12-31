@@ -268,8 +268,8 @@ jobs:
       - name: Run word-budget
         run: node scripts/cli.mjs gate pull-request --entry word-budget
 
-  harness-adapters:
-    name: harness-adapters
+  protected-paths-tests:
+    name: protected-paths-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -281,46 +281,8 @@ jobs:
           version: 2026.12.6
       - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
       - run: pnpm install --frozen-lockfile
-      - name: Run harness-adapters
-        run: node scripts/cli.mjs gate pull-request --entry harness-adapters
-
-  remote-dispatch-refusal:
-    name: remote-dispatch-refusal
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          version: 2026.12.6
-      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
-      - run: pnpm install --frozen-lockfile
-      - name: Run remote-dispatch-refusal
-        run: node scripts/cli.mjs gate pull-request --entry remote-dispatch-refusal
-
-  harness-tests:
-    name: harness-tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          version: 2026.12.6
-      - run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
-      - run: pnpm install --frozen-lockfile
-      # The Pi search probe needs ripgrep and reports a skip without it.
-      - name: Install ripgrep
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y ripgrep
-      - name: Run harness-tests
-        run: node scripts/cli.mjs gate pull-request --entry harness-tests
+      - name: Run protected-paths-tests
+        run: node scripts/cli.mjs gate pull-request --entry protected-paths-tests
 
   checker-integration:
     name: checker-integration
@@ -605,9 +567,7 @@ jobs:
       - staged-environment
       - repo-config
       - word-budget
-      - harness-adapters
-      - remote-dispatch-refusal
-      - harness-tests
+      - protected-paths-tests
       - checker-integration
       - integration-go
       - integration-lua

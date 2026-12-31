@@ -1,6 +1,8 @@
 [tools]
 node = "24.24.0"
 pnpm = "12.29.0"
+# The protected-path ignore test searches with ripgrep and fails without it.
+ripgrep = "15.2.0"
 
 # Match the public registry and empty configuration used by the locked dependency installer.
 # npm refuses one file loaded as both the user and the global configuration, so the global file is a path

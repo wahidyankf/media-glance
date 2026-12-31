@@ -23,10 +23,9 @@ otherwise blocks unprivileged user namespaces, and then checks that `unshare -rn
 cannot be made fails its entry. macOS has no `unshare`, so its legs print the platform limit and rely on the lint layer,
 which bans network calls in unit tests.
 
-The staged-environment, repo-config, word-budget, harness-adapters, remote-dispatch-refusal, and harness-tests jobs
-check the coding-agent setup. They use Git, Node.js, and the pinned `./rhino` launcher directly. The harness-tests job
-installs ripgrep for one search probe. A fresh checkout holds no generated agent adapter, and none of these jobs needs
-one.
+The staged-environment, repo-config, word-budget, and protected-paths-tests jobs check the repository itself. They use
+Git, Node.js, and the pinned `./rhino` launcher directly. The protected-paths-tests job also needs ripgrep, which the
+pinned mise action installs from `.mise.toml`.
 
 The global checker-integration job installs the frozen pnpm dependencies and runs the JavaScript toolchain checker's Git
 and subprocess fixtures. These are integration tests. The independent unit-js job measures production coverage against

@@ -20,7 +20,7 @@ cat > "$preview_workspace/README.md" <<'MARKDOWN'
 This document is saved on disk.
 
 ```mermaid
-flowchart LR
+flowchart TD
   Editor --> File[Saved file]
   File --> Browser[Live preview]
 ```

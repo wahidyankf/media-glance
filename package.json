@@ -9,7 +9,6 @@
     "node": "24.24.0"
   },
   "scripts": {
-    "prepare": "bash scripts/generate-local-adapters.sh",
     "setup": "node scripts/cli.mjs setup",
     "vendor": "node scripts/cli.mjs vendor",
     "build": "node scripts/cli.mjs build",
@@ -69,20 +68,12 @@
     ],
     ".husky/pre-push": [
       "shfmt -w"
-    ],
-    ".husky/post-merge": [
-      "shfmt -w"
-    ],
-    ".husky/post-checkout": [
-      "shfmt -w"
     ]
   },
   "packageManager": "pnpm@12.29.0",
   "imports": {
     "#test/*": "./test/*",
     "#web/*": "./web/*",
-    "#scripts/*": "./scripts/*",
-    "#opencode/*": "./.opencode/plugins/*",
-    "#pi/*": "./.pi/extensions/*"
+    "#scripts/*": "./scripts/*"
   }
 }

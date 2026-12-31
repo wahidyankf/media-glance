@@ -89,5 +89,4 @@ fakes, so the whole program runs in memory in unit tests and against the real sy
   and the application, and `web` imports no other package of the module.
 - golangci-lint `depguard` rules repeat the layer rules per path, forbid network, process, and randomness packages in
   unit tests, and keep third-party libraries in the adapters that wrap them.
-- NilAway and govulncheck run in the same lint gate. See
-  [checks and coverage](../../repo-governance/repository/checks-and-coverage.md).
+- NilAway and govulncheck run in the same lint gate. See [checks and coverage](checks-and-coverage.md).
