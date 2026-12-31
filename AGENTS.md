@@ -21,18 +21,18 @@ pnpm run test:e2e         # scheduled workflow: downloads the real release
 pnpm run test:behaviour:coverage
 ```
 
-`scripts/gates.mjs` declares every gate entry, and hooks and CI run it. The stacks are Go, Lua, JavaScript, and shell.
+`scripts/gates.mjs` declares every gate entry, and hooks and CI run it. Stacks: Go, Lua, JavaScript, shell.
 
 ## Development and Delivery
 
 - Check Git status before changing files and preserve unrelated changes. Sync from the latest `origin/main` before plan
   execution or creating a worktree.
 - Use a task branch in a worktree at `{repository}/worktrees/<task>`; keep `/worktrees/` ignored. Deliver through a pull
-  request, pass required CI, and merge to `main`. Whoever merges immediately removes what that delivery created — clean
-  task-owned worktree and branches, build output and cache, and `local-tmp/` scratch — in the same session, then proves
-  they are gone. Waiting violates this; no check gates it, because only the delivering actor can prove authorship. When
-  the owner says propagate, propagasi, adopt, or adopsi to {{some projects}}, land it on `origin/main` where one exists,
-  else local `main` (uncommitted is fine), and clean up the delivery's artifacts, build cache, and worktrees.
+  request, pass required CI, and merge to `main`. Whoever merges immediately removes what that delivery created (clean
+  task-owned worktree and branches, build output and cache, and `local-tmp/` scratch) in the same session, then proves
+  they are gone. When the owner says propagate, propagasi, adopt, or adopsi to {{some projects}}, land it on
+  `origin/main` where one exists, else local `main` (uncommitted is fine), and clean up the delivery's artifacts, build
+  cache, and worktrees.
 - Follow [Git delivery](docs/reference/git-delivery.md) for task authority, owned branch sync, and recovery. Beyond it,
   deleting what the task did not create, a destructive Git operation, a push, merge, or release, and a write in another
   repository each need the owner's authorization for that one operation.
@@ -81,13 +81,16 @@ configuration and the gate registry win over a general convention; changing a ga
   anywhere, and never print environment variables. A secret that reaches history is rotated first.
 - Never connect to, query, inspect, or change a production database or other production data store directly, whether by
   direct connection, CLI, ORM, script, or MCP/database tool, not even read-only. Give the human only the command text,
-  what it does, and what result to paste back. This does not cover authorized release or deploy tooling, health probes,
-  or local, test, and ephemeral data.
+  what it does, and what result to paste back; the human reviews and runs it. This does not cover authorized release or
+  deploy tooling, health probes, or local, test, and agent-created ephemeral databases.
 - Hand each secret step to the operator as one command to run in their own terminal. Never request, handle, or record
-  secret values or full outputs; without proper secrets management, stop at the secret boundary.
+  secret values, full outputs, or screenshots, and avoid any script or interaction that prints, echoes, logs, or
+  otherwise exposes a secret to the session; diagnose by exit and error codes alone. Without proper secrets management,
+  stop at the secret boundary.
 - Before every push and merge, a fresh reviewer with no part in the change, run from the maintainer's command center,
-  reads every commit at the pinned head against the three leak classes and posts its verdict unchanged. A self-judged
-  record, or one without that reading, is fabrication; a review that cannot start blocks like a finding.
+  reads every commit at the pinned head against the three leak classes. That reviewer is read-only and never posts; the
+  author may post its verdict unchanged. A self-judged record, or one without that reading, is fabrication; a review
+  that cannot start blocks like a finding.
 - Document real, tested commands. A partial or failing gate is not a passing result. Diagrams are Mermaid, top to
   bottom.
 
