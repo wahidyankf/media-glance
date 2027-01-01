@@ -96,3 +96,37 @@ The three exact version selectors exempted these packages from the seven-day rel
 23:46:02 UTC. The exclusions were removed after that time. The migration agent verified the registry integrity values
 and exact-version OSV queries, and the isolated frozen graph returned zero findings from `pnpm audit --audit-level low`.
 No unrelated dependency version changed.
+
+## 2027-01-01 glob, minimatch, and js-yaml security update
+
+The bump date is 2027-01-01 and the 60-day cutoff is 2026-11-02. The repository owner approved these waivers on
+2027-01-01 at 09:18 UTC, each at least seven days old: `js-yaml` 4.3.3, `glob` 15.0.5 or later, `minimatch` 11.0.25, and
+`@isaacs/nonrecursive-glob-match` 1.1.11 or later. The migration agent applied the versions below.
+
+Every version below falls after the cutoff and was at least seven days old when locked. No patched version meets the
+cutoff. All are development dependencies. The overrides take `glob` and `minimatch` past the major versions that
+`test-exclude` declares.
+
+### Covered by the 2027-01-01 approval
+
+- `js-yaml` 4.3.3, published 2026-12-06. Replaces 4.3.2 under the commitlint configuration loader.
+  - [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j) — high.
+- `glob` 15.0.14, published 2026-12-25 at 21:52:52 UTC. The first version that fixes both advisories.
+  - [GHSA-ph72-6qx5-m2gq](https://github.com/advisories/GHSA-ph72-6qx5-m2gq) — moderate.
+  - [GHSA-w4g8-mp59-hhc3](https://github.com/advisories/GHSA-w4g8-mp59-hhc3) — low.
+- `@isaacs/nonrecursive-glob-match` 1.1.13, published 2026-12-25.
+  - [GHSA-69rp-mmxg-f33g](https://github.com/advisories/GHSA-69rp-mmxg-f33g) — moderate.
+
+### Forced by glob 15.0.14
+
+The 2027-01-01 approval does not name these versions. The migration agent applied them under the owner's standing rule
+of 2026-12-23: a transitive dependency forced by an approved pin, at least seven days old and with no advisory, counts
+as approved.
+
+- `minimatch` 11.0.26, published 2026-12-25 at 21:36:08 UTC. `glob` 15.0.14 requires `^11.0.26`, so the approved 11.0.25
+  cannot satisfy it. It fixes these advisories in the 11.0.13 that it replaces:
+  - [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr) — moderate.
+  - [GHSA-69rp-mmxg-f33g](https://github.com/advisories/GHSA-69rp-mmxg-f33g) — moderate.
+  - [GHSA-x3pc-7mcg-p4r2](https://github.com/advisories/GHSA-x3pc-7mcg-p4r2) — moderate.
+- `brace-expansion` 5.1.6, published 2026-12-17, required by `minimatch` 11.0.26.
+- `path-scurry` 4.1.5, published 2026-12-22, required by `glob` 15.0.14.
