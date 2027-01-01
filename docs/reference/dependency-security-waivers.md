@@ -130,3 +130,19 @@ as approved.
   - [GHSA-x3pc-7mcg-p4r2](https://github.com/advisories/GHSA-x3pc-7mcg-p4r2) — moderate.
 - `brace-expansion` 5.1.6, published 2026-12-17, required by `minimatch` 11.0.26.
 - `path-scurry` 4.1.5, published 2026-12-22, required by `glob` 15.0.14.
+
+## 2027-01-01 one-off review age exception
+
+The pull request review applies a 14-day age floor. The repository owner approved merging pull request #44 while the
+four pins below are still under it. The migration agent recorded the approval as the coordinating agent reported it.
+
+- Approver: the repository owner, in chat, 2027-01-01.
+- Scope: only these exact versions in pull request #44. It is no precedent, and the 14-day floor is unchanged.
+- Review date: 2027-01-08. Re-check the advisories for all four versions then.
+
+| Package                                  | Published  | Clears 14 days |
+| ---------------------------------------- | ---------- | -------------- |
+| `glob` 15.0.14                           | 2026-12-25 | 2027-01-08     |
+| `minimatch` 11.0.26                      | 2026-12-25 | 2027-01-08     |
+| `@isaacs/nonrecursive-glob-match` 1.1.13 | 2026-12-25 | 2027-01-08     |
+| `path-scurry` 4.1.5                      | 2026-12-22 | 2027-01-05     |
