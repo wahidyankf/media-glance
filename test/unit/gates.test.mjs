@@ -334,16 +334,12 @@ await test("the staged-path guard runs before a commit, after formatting, and on
   assert.deepEqual(preCommit, ["format-staged", "staged-environment"]);
 });
 
-await test("each harness check is a pull-request entry with its own command", () => {
+await test("each repository check is a pull-request entry with its own command", () => {
   const expected = {
-    "harness-adapters": ["./rhino harness adapters validate"],
-    "harness-tests": [
+    "protected-paths-tests": [
       "bash scripts/check-tracked-paths.test.sh",
-      "bash scripts/generate-local-adapters.test.sh",
-      "bash scripts/pi-agent-policy.test.sh",
-      "bash scripts/check-remote-dispatch-refusal.test.sh",
+      "bash scripts/protected-paths-ignore.test.sh",
     ],
-    "remote-dispatch-refusal": ["bash scripts/check-remote-dispatch-refusal.sh"],
     "repo-config": ["./rhino repo-config validate"],
     "word-budget": ["./rhino governance word-budget validate"],
   };
@@ -353,24 +349,37 @@ await test("each harness check is a pull-request entry with its own command", ()
     assert.ok(item);
     assert.deepEqual(item.surfaces, ["pull-request"], id);
   }
-  for (const id of ["repo-config", "word-budget", "harness-adapters", "remote-dispatch-refusal"]) {
+  for (const id of ["repo-config", "word-budget"]) {
     assert.ok(targets["test-quick"].includes(id), id);
   }
-  assert.ok(targets["test-integration"].includes("harness-tests"));
+  const protectedPaths = registry.find((item) => item.id === "protected-paths-tests");
+  assert.ok(protectedPaths);
+  assert.equal(protectedPaths.scope, "global");
+  assert.equal(protectedPaths.group, "integration");
+  assert.ok(targets["test-integration"].includes("protected-paths-tests"));
 });
 
-await test("the shell checks cover every shell file the harness setup added", () => {
-  for (const file of [
-    ".husky/post-merge",
-    ".husky/post-checkout",
+await test("the shell checks cover every shell file the repository ships outside the plugin", () => {
+  assert.deepEqual(shellFiles, [
+    ".husky/pre-push",
+    ".husky/pre-commit",
+    ".husky/commit-msg",
     "scripts/check-tracked-paths.sh",
     "scripts/check-tracked-paths.test.sh",
-    "scripts/generate-local-adapters.sh",
-    "scripts/generate-local-adapters.test.sh",
-    "scripts/pi-agent-policy.test.sh",
-    "scripts/check-remote-dispatch-refusal.sh",
-    "scripts/check-remote-dispatch-refusal.test.sh",
-  ]) {
-    assert.ok(shellFiles.includes(file), file);
-  }
+    "scripts/protected-paths-ignore.test.sh",
+    "scripts/public-safety/check.sh",
+    "scripts/public-safety/outbound-preflight.sh",
+  ]);
+});
+
+await test("unit-js measures every authored JavaScript source and nothing is left out of it", () => {
+  const argv = commandsOf("unit-js")?.at(-1)?.split(" ") ?? [];
+  assert.deepEqual(
+    argv.filter((part) => part.startsWith("--include=")),
+    ["--include=web/*.js", "--include=scripts/*.mjs"]
+  );
+  assert.deepEqual(
+    argv.filter((part) => part.startsWith("--exclude=")),
+    ["--exclude=web/vendor/**", "--exclude=scripts/*.test.mjs", "--exclude=scripts/check-js-toolchain.mjs"]
+  );
 });

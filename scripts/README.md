@@ -19,12 +19,9 @@ attribute rows; unstyled rows keep normal theme stripes. It verifies the exact e
 the copied graph. Installed upstream files remain unchanged. Update the patch only after inspecting a changed renderer
 and rerunning the style-preservation regressions.
 
-The harness scripts serve the coding-agent setup, and each has a test beside it or in the `harness-tests` entry:
+Two shell checks keep protected paths out of Git, and the `protected-paths-tests` entry tests both:
 
-- `agent-policy-hook.sh`: the path policy that the Muse hook and the Pi extension ask.
-- `pi-guard.mjs`: what the Pi extension asks that policy about; it is part of the JavaScript coverage inventory.
-- `check-tracked-paths.sh`: refuses a secret or machine-local path anywhere in the Git index.
-- `generate-local-adapters.sh`: generates this machine's agent adapters; Git hooks, `prepare`, and session starts call
-  it, and it never fails them.
-- `check-remote-dispatch-refusal.sh`: keeps the refusals that the remote-dispatch rule states.
-- `pi-agent-policy.test.sh`: loads the Pi guard against a disposable checkout.
+- `check-tracked-paths.sh`: refuses a secret or machine-local path anywhere in the Git index;
+  `check-tracked-paths.test.sh` proves it.
+- `protected-paths-ignore.test.sh`: proves that Git ignores every protected path, in any letter case, so that a search
+  which follows the ignore rules lists none of them.

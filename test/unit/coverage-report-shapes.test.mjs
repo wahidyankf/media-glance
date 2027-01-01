@@ -61,14 +61,7 @@ await test("Coverage inventories Go, Lua, then JavaScript before reading reports
     },
   };
   assert.throws(() => checkCoverage("/repo", 0, io), /stop before report read/u);
-  assert.deepEqual(visited, [
-    "/repo",
-    "/repo/lua",
-    "/repo/web",
-    "/repo/scripts",
-    "/repo/.pi/extensions",
-    "/repo/.opencode/plugins",
-  ]);
+  assert.deepEqual(visited, ["/repo", "/repo/lua", "/repo/web", "/repo/scripts"]);
 });
 
 await test("Coverage rejects duplicate aliases for the same source", () => {

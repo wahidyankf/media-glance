@@ -23,18 +23,8 @@ export const localAllowed = {
 export const targets = {
   "test-behaviour-coverage": ["behaviour-coverage"],
   "test-e2e": ["e2e"],
-  "test-integration": ["integration-go", "integration-lua", "integration-js", "harness-tests"],
-  "test-quick": [
-    "lint-format",
-    "unit-go",
-    "unit-lua",
-    "unit-js",
-    "behaviour-coverage",
-    "repo-config",
-    "word-budget",
-    "harness-adapters",
-    "remote-dispatch-refusal",
-  ],
+  "test-integration": ["integration-go", "integration-lua", "integration-js", "protected-paths-tests"],
+  "test-quick": ["lint-format", "unit-go", "unit-lua", "unit-js", "behaviour-coverage", "repo-config", "word-budget"],
 };
 
 // Every shell file the repository ships, checked by bash -n, shellcheck, and
@@ -43,20 +33,11 @@ export const shellFiles = [
   ".husky/pre-push",
   ".husky/pre-commit",
   ".husky/commit-msg",
-  ".husky/post-merge",
-  ".husky/post-checkout",
-  "scripts/agent-policy-hook.sh",
   "scripts/check-tracked-paths.sh",
   "scripts/check-tracked-paths.test.sh",
-  "scripts/generate-local-adapters.sh",
-  "scripts/generate-local-adapters.test.sh",
-  "scripts/pi-agent-policy.test.sh",
-  "scripts/check-remote-dispatch-refusal.sh",
-  "scripts/check-remote-dispatch-refusal.test.sh",
+  "scripts/protected-paths-ignore.test.sh",
   "scripts/public-safety/check.sh",
   "scripts/public-safety/outbound-preflight.sh",
-  ".muse/hooks/run-policy-hook.sh",
-  ".muse/hooks/run-policy-hook.test.sh",
 ];
 
 // The published scanner is a byte-identical copy; its README gates it at warning severity.
@@ -176,7 +157,6 @@ export const registry = [
         env: (live) => ({ VIMRUNTIME: live.captured.VIMRUNTIME }),
       }
     ),
-    cmd(["bash", ".muse/hooks/run-policy-hook.test.sh"]),
     cmd(["bash", "-n", ...shellFiles]),
     cmd(["shellcheck", ...shellFiles.filter((file) => !publicSafetyFiles.includes(file))]),
     cmd(["shellcheck", "--severity=warning", ...publicSafetyFiles]),
@@ -227,8 +207,6 @@ export const registry = [
       "--all",
       "--include=web/*.js",
       "--include=scripts/*.mjs",
-      "--include=.pi/extensions/**",
-      "--include=.opencode/plugins/**",
       "--exclude=web/vendor/**",
       ...jsCoverageExcludes.map((pattern) => `--exclude=${pattern}`),
       "--reports-dir=.coverage/js",
@@ -248,19 +226,10 @@ export const registry = [
   entry("word-budget", ["pull-request"], "global", "lint", () => [
     cmd(["./rhino", "governance", "word-budget", "validate"]),
   ]),
-  entry("harness-adapters", ["pull-request"], "global", "lint", () => [
-    cmd(["./rhino", "harness", "adapters", "validate"]),
-  ]),
-  entry("remote-dispatch-refusal", ["pull-request"], "global", "lint", () => [
-    cmd(["bash", "scripts/check-remote-dispatch-refusal.sh"]),
-  ]),
-  entry("harness-tests", ["pull-request"], "global", "integration", () =>
-    [
-      "scripts/check-tracked-paths.test.sh",
-      "scripts/generate-local-adapters.test.sh",
-      "scripts/pi-agent-policy.test.sh",
-      "scripts/check-remote-dispatch-refusal.test.sh",
-    ].map((script) => cmd(["bash", script]))
+  entry("protected-paths-tests", ["pull-request"], "global", "integration", () =>
+    ["scripts/check-tracked-paths.test.sh", "scripts/protected-paths-ignore.test.sh"].map((script) =>
+      cmd(["bash", script])
+    )
   ),
   entry("checker-integration", ["pull-request"], "global", "integration", (ctx) => [
     cmd([ctx.execPath, "--test", "scripts/check-js-toolchain.test.mjs"]),

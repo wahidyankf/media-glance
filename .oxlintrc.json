@@ -192,7 +192,7 @@
     },
     {
       // (c) it bans the platform the code runs on, scoped here to the Node tooling paths.
-      "files": ["scripts/**", "test/**", ".opencode/plugins/**", ".pi/extensions/**"],
+      "files": ["scripts/**", "test/**"],
       "rules": {
         // These paths are Node tooling, and Node tooling imports the Node standard library.
         "import/no-nodejs-modules": "off",
@@ -207,14 +207,6 @@
       "files": ["commitlint.config.mjs", "playwright.config.mjs"],
       "rules": {
         // Commitlint and Playwright load their configurations from the default export.
-        "import/no-default-export": "off"
-      }
-    },
-    {
-      // (c) it bans the platform the code runs on; OpenCode and Pi load these plugins by their default export.
-      "files": [".opencode/plugins/**", ".pi/extensions/**"],
-      "rules": {
-        // The host loader reads each plugin through its default export.
         "import/no-default-export": "off"
       }
     }

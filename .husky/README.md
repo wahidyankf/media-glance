@@ -9,9 +9,5 @@ hooks and workflows in step with it.
 - The commit-msg hook lints the message against Conventional Commits through commitlint.
 - The pre-push hook scans the pushed range for leaks with the public-safety scanner.
 
-The `post-merge` and `post-checkout` hooks are no gates and call no gate runner. They run
-`scripts/generate-local-adapters.sh`, which generates this machine's coding-agent adapters and never fails the Git
-operation.
-
 Tests and the full lint run in `pnpm run test:quick`, outside the hooks. Do not bypass failed checks. The contributor
 setup command activates this directory through `core.hooksPath`.

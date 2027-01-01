@@ -12,7 +12,6 @@
     "test-results/",
     "playwright-report/",
     "local-tmp/",
-    ".claude/skills/",
     ".claude/agents/",
     ".codex/agents/",
     ".opencode/agents/",

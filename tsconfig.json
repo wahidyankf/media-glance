@@ -12,13 +12,6 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": [
-    "scripts/**/*",
-    "web/**/*",
-    "test/**/*",
-    ".pi/extensions/**/*",
-    ".opencode/plugins/**/*",
-    "commitlint.config.mjs"
-  ],
+  "include": ["scripts/**/*", "web/**/*", "test/**/*", "commitlint.config.mjs"],
   "exclude": ["node_modules", "web/vendor", "worktrees", "local-tmp"]
 }

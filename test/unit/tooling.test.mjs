@@ -57,22 +57,11 @@ function scratch(fn) {
  * @param {string} root
  */
 function source(fs, root) {
-  for (const dir of [
-    "scripts",
-    "web",
-    "lua",
-    "internal",
-    "node_modules",
-    "test/lua",
-    ".pi/extensions",
-    ".opencode/plugins",
-  ]) {
+  for (const dir of ["scripts", "web", "lua", "internal", "node_modules", "test/lua"]) {
     fs.mkdirSync(nodePath.join(root, dir), { recursive: true });
   }
   fs.writeFileSync(nodePath.join(root, "web/app.js"), "");
   fs.writeFileSync(nodePath.join(root, "scripts/tool.mjs"), "");
-  fs.writeFileSync(nodePath.join(root, ".pi/extensions/guard.js"), "");
-  fs.writeFileSync(nodePath.join(root, ".opencode/plugins/session.ts"), "");
   fs.writeFileSync(nodePath.join(root, "lua/init.lua"), "");
   fs.writeFileSync(nodePath.join(root, "main.go"), "");
   fs.writeFileSync(nodePath.join(root, "main_test.go"), "");
@@ -100,13 +89,6 @@ function reports(fs, root, alter = {}) {
         [nodePath.join(root, "web/app.js")]: { lines: { covered: 99, total: 100 } },
         [nodePath.join(root, "scripts/tool.mjs")]: {
           lines: { covered: 100, total: 100 },
-        },
-        // Present with no lines, so the totals each case asserts stay its own.
-        [nodePath.join(root, ".pi/extensions/guard.js")]: {
-          lines: { covered: 0, total: 0 },
-        },
-        [nodePath.join(root, ".opencode/plugins/session.ts")]: {
-          lines: { covered: 0, total: 0 },
         },
       }
     )
@@ -164,12 +146,6 @@ void test("coverage uses raw independent metrics and rejects every language belo
       } else {
         bad = {
           js: {
-            ".opencode/plugins/session.ts": {
-              lines: { covered: 0, total: 0 },
-            },
-            ".pi/extensions/guard.js": {
-              lines: { covered: 0, total: 0 },
-            },
             "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
             "web/app.js": { lines: { covered: 97, total: 100 } },
           },
@@ -179,16 +155,12 @@ void test("coverage uses raw independent metrics and rejects every language belo
       assert.throws(() => checkCoverage(root, 0, fs), new RegExp(`${lang} coverage below`, "u"));
     }
   }));
-void test("harness bindings are part of the JavaScript coverage inventory", () =>
+void test("every web and scripts source is part of the JavaScript coverage inventory", () =>
   scratch((root, fs) => {
     source(fs, root);
-    for (const left of [".pi/extensions/guard.js", ".opencode/plugins/session.ts"]) {
+    for (const left of ["web/app.js", "scripts/tool.mjs"]) {
       /** @type {Record<string, unknown>} */
       const entries = {
-        ".opencode/plugins/session.ts": {
-          lines: { covered: 100, total: 100 },
-        },
-        ".pi/extensions/guard.js": { lines: { covered: 100, total: 100 } },
         "scripts/tool.mjs": { lines: { covered: 100, total: 100 } },
         total: {},
         "web/app.js": { lines: { covered: 100, total: 100 } },

@@ -181,8 +181,6 @@ function sourceInventory(root, reader) {
   const js = [
     ...inventory(root, "web", /\.js$/u, reader),
     ...inventory(root, "scripts", /\.mjs$/u, reader).filter((file) => !jsCoverageExcluded(file)),
-    ...inventory(root, ".pi/extensions", /\.[cm]?[jt]s$/u, reader),
-    ...inventory(root, ".opencode/plugins", /\.[cm]?[jt]s$/u, reader),
   ];
   return { go, js, lua };
 }
